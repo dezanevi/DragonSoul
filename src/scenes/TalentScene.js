@@ -4,6 +4,7 @@ import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import {
   TALENT_TREES,
   TALENT_MAX_RANK,
+  talentMaxRank,
   TREE_POINT_LIMIT,
   TIER_REQUIREMENTS,
   TIER_NAMES
@@ -39,6 +40,7 @@ import {
   HEADER,
   CLOSE_AREA
 } from '../ui/talentCardLayout.js';
+import { tr } from '../i18n/lang.js';
 
 // Karta Talenty (klávesa T): tři stromy – Souboj, Řemesla, Kouzelník.
 // Podklad je obrázek karty (assets/ui/talents): barevná verze, přes zamčené a neaktivní
@@ -150,17 +152,17 @@ export default class TalentScene extends Phaser.Scene {
       })
     );
     this.layer.add(
-      text(this, 1488, HEADER.spentY, `Utraceno ${progress.pointsSpent} z ${progress.pointsEarned} · 1 bod za každou sudou úroveň`, {
+      text(this, 1488, HEADER.spentY, tr("Utraceno {pointsSpent} z {pointsEarned} · 1 bod za každou sudou úroveň", { pointsSpent: tr(progress.pointsSpent), pointsEarned: tr(progress.pointsEarned) }), {
         size: 14, color: '#c9d3dd', originX: 1
       })
     );
 
     const main = TALENT_TREES.find((tree) => tree.id === progress.specialization);
     const subtitle = main
-      ? `Hlavní specializace: ${main.name} – ${main.passive}`
+      ? tr("Hlavní specializace: {name} – {passive}", { name: tr(main.name), passive: tr(main.passive) })
       : canChooseSpecialization(this.state).ok
         ? 'Zvol hlavní specializaci (tlačítko Zvolit u stromu). Její pasivní bonus bude jediný aktivní, do ostatních stromů se dostaneš až po jejím dokončení.'
-        : `${canChooseSpecialization(this.state).reason} Body se zatím ukládají.`;
+        : tr("{reason} Body se zatím ukládají.", { reason: tr(canChooseSpecialization(this.state).reason) });
     this.layer.add(text(this, HEADER.subtitleX, HEADER.subtitleY, subtitle, { size: 17, color: '#dbe6f3', wrap: 840, originY: 0.5 }));
 
     TALENT_TREES.forEach((tree, index) => this.renderTree(tree, index));
@@ -217,7 +219,7 @@ export default class TalentScene extends Phaser.Scene {
     this.layer.add(headerZone);
 
     this.layer.add(
-      text(this, right, HEADER.investedY, invested >= TREE_POINT_LIMIT ? `${invested} bodů` : `${invested} / ${TREE_POINT_LIMIT}`, {
+      text(this, right, HEADER.investedY, invested >= TREE_POINT_LIMIT ? tr("{invested} bodů", { invested: tr(invested) }) : `${invested} / ${TREE_POINT_LIMIT}`, {
         size: 26, bold: true, originX: 1, strokeThickness: 4,
         color: invested >= TREE_POINT_LIMIT ? '#8ff0b0' : '#f3e4bd'
       })
@@ -251,7 +253,7 @@ export default class TalentScene extends Phaser.Scene {
     if (!done && !treeLocked) this.addGray(box);
     if (done) this.addFrame(TALENT_CARD.frameActive, box);
     // Popis se musí vejít do rámečku (dlouhý popis = menší písmo).
-    const finalText = done ? tree.final.text : `Po ${TREE_POINT_LIMIT} bodech: ${tree.final.text}`;
+    const finalText = done ? tree.final.text : tr("Po {TREE_POINT_LIMIT} bodech: {text}", { TREE_POINT_LIMIT: tr(TREE_POINT_LIMIT), text: tr(tree.final.text) });
     const maxH = box.h - 40 - 12;
     let desc = null;
     for (let size = 13; size >= 10; size--) {
@@ -265,7 +267,8 @@ export default class TalentScene extends Phaser.Scene {
   renderNode(tree, talent, tierIndex, rect, treeLocked) {
     const rank = getTalentRank(this.state, talent.id);
     const check = canInvestTalent(this.state, talent.id);
-    const maxed = rank >= TALENT_MAX_RANK;
+    const maxRank = talentMaxRank(talent);
+    const maxed = rank >= maxRank;
     const tierUnlocked = isTreeOpen(this.state, tree.id) && isTierUnlocked(this.state, tree.id, tierIndex);
 
     // Šedě: zamčený nebo neaktivní talent (bez bodů a teď nejde přidat).
@@ -278,8 +281,8 @@ export default class TalentScene extends Phaser.Scene {
       const g = this.add.graphics();
       const { textLeft, textRight, step } = RANK_DIAMONDS;
       const centerX = rect.x + (textLeft + rect.w - textRight) / 2;
-      const firstX = centerX - ((TALENT_MAX_RANK - 1) * step) / 2;
-      for (let i = 0; i < TALENT_MAX_RANK; i++) {
+      const firstX = centerX - ((maxRank - 1) * step) / 2;
+      for (let i = 0; i < maxRank; i++) {
         const cx = firstX + i * step;
         const cy = rect.y + RANK_DIAMONDS.dy;
         const h = RANK_DIAMONDS.half;
@@ -292,7 +295,7 @@ export default class TalentScene extends Phaser.Scene {
     }
 
     if (talent.needsSystem) {
-      this.layer.add(text(this, rect.x + rect.w - 12, rect.y + rect.h - 9, 'brzy', { // uvnitř rámečku dlaždice
+      this.layer.add(text(this, rect.x + rect.w - 12, rect.y + rect.h - 9, tr('brzy'), { // uvnitř rámečku dlaždice
         size: 11, color: '#9fb3c4', originX: 1, originY: 1, strokeThickness: 2
       }));
     }
@@ -315,32 +318,32 @@ export default class TalentScene extends Phaser.Scene {
     const progress = this.state.talentProgress;
     const isMain = progress.specialization === tree.id;
     const invested = getTreeInvestment(this.state, tree.id);
-    const lines = [`${tree.title ?? ''}${tree.title ? ' · ' : ''}${invested} bodů ve stromu`];
-    lines.push(`Pasivní bonus${isMain ? '' : ' (jen jako hlavní specializace)'}: ${tree.passive}`);
+    const lines = [tr("{v}{v2}{invested} bodů ve stromu", { v: tr(tree.title ?? ''), v2: tr(tree.title ? ' · ' : ''), invested: tr(invested) })];
+    lines.push(tr("Pasivní bonus{v}: {passive}", { v: tr(isMain ? '' : ' (jen jako hlavní specializace)'), passive: tr(tree.passive) }));
     const owned = tree.tiers.flatMap((tier) => tier.talents).filter((talent) => getTalentRank(this.state, talent.id) > 0);
     lines.push('');
     if (owned.length) {
       lines.push('Aktivní talenty:');
-      for (const talent of owned) lines.push(`• ${talent.name} – hodnost ${getTalentRank(this.state, talent.id)}/${TALENT_MAX_RANK}`);
+      for (const talent of owned) lines.push(tr("• {name} – hodnost {getTalentRank}/{TALENT_MAX_RANK}", { name: tr(talent.name), getTalentRank: tr(getTalentRank(this.state, talent.id)), TALENT_MAX_RANK: tr(talentMaxRank(talent)) }));
     } else {
       lines.push('Zatím žádné talenty s body.');
     }
     const done = isTreeComplete(this.state, tree.id);
-    lines.push('', `${tree.final.name}${done ? ' (získáno)' : ` (po ${TREE_POINT_LIMIT} bodech)`}: ${tree.final.text}`);
+    lines.push('', `${tr(tree.final.name)}${done ? tr(' (získáno)') : tr(" (po {TREE_POINT_LIMIT} bodech)", { TREE_POINT_LIMIT: tr(TREE_POINT_LIMIT) })}: ${tr(tree.final.text)}`);
     const top = toScreen(rect.x + rect.w / 2, rect.y);
     const bottom = toScreen(rect.x, rect.y + rect.h);
     this.tooltip.show(top.x, top.y, bottom.y, tree.name, lines);
   }
 
   showTalentTip(talent, rect, check, rank, tierIndex, tierUnlocked) {
-    const lines = [talent.text, `Hodnost ${rank} / ${TALENT_MAX_RANK} · 1 bod za hodnost`];
+    const lines = [talent.text, tr("Hodnost {rank} / {TALENT_MAX_RANK} · 1 bod za hodnost", { rank: tr(rank), TALENT_MAX_RANK: tr(talentMaxRank(talent)) })];
     if (!tierUnlocked && TIER_REQUIREMENTS[tierIndex]) {
-      lines.push(`${TIER_NAMES[tierIndex]}: otevře se od ${TIER_REQUIREMENTS[tierIndex]} bodů ve stromu.`);
+      lines.push(tr("{tierIndex}: otevře se od {tierIndex2} bodů ve stromu.", { tierIndex: tr(TIER_NAMES[tierIndex]), tierIndex2: tr(TIER_REQUIREMENTS[tierIndex]) }));
     }
     if (talent.choosesSchool && this.state.talentProgress.focusSchool) {
-      lines.push(`Vybraná škola: ${elementName(this.state.talentProgress.focusSchool)}`);
+      lines.push(tr("Vybraná škola: {elementName}", { elementName: tr(elementName(this.state.talentProgress.focusSchool)) }));
     }
-    if (talent.needsSystem) lines.push(`Účinek začne platit se systémem: ${talent.needsSystem}.`);
+    if (talent.needsSystem) lines.push(tr("Účinek začne platit se systémem: {needsSystem}.", { needsSystem: tr(talent.needsSystem) }));
     lines.push(check.ok ? 'Klikni pro přidání hodnosti.' : check.reason);
     const top = toScreen(rect.x + rect.w / 2, rect.y);
     const bottom = toScreen(rect.x, rect.y + rect.h);
@@ -369,14 +372,14 @@ export default class TalentScene extends Phaser.Scene {
     }
     SaveSystem.save(this.state);
     this.render();
-    if (result.finalTalent) this.flash(`Strom dokončen! Získáváš ${result.finalTalent.name}.`, '#ffd76a');
+    if (result.finalTalent) this.flash(tr("Strom dokončen! Získáváš {name}.", { name: tr(result.finalTalent.name) }), '#ffd76a');
   }
 
   confirmSpecialization(tree) {
     this.openModal(
-      `Zvolit specializaci ${tree.name}?`,
+      tr("Zvolit specializaci {name}?", { name: tr(tree.name) }),
       [
-        `Pasivní bonus: ${tree.passive}`,
+        tr("Pasivní bonus: {passive}", { passive: tr(tree.passive) }),
         'Ostatní stromy se otevřou až po dokončení tohoto stromu (30 bodů).',
         'Volbu zatím nejde vrátit (respec ještě není navržený).'
       ],

@@ -4,6 +4,8 @@
 // Den = 05:00–23:00 (18 minut hraní), noc = 23:00–05:00 (6 minut hraní).
 // Stav: state.time = { day: 1…, minute: 0…1439 } (minuty od půlnoci). Nová hra začíná úsvitem.
 
+import { tr } from '../i18n/lang.js';
+
 export const MINUTES_PER_DAY = 24 * 60;
 export const REAL_MS_PER_GAME_MINUTE = 1000; // 60 s hraní = 1 herní hodina
 export const DAWN = 5 * 60;      // 05:00 – začátek dne (nová hra, ráno v hostinci)
@@ -78,7 +80,7 @@ export function clockText(state) {
 
 // „Den 3 · 21:40 · Soumrak“
 export function dayClockLabel(state) {
-  return `Den ${normalizeTime(state).day} · ${clockText(state)} · ${timePhase(state).name}`;
+  return tr('Den {day} · {clock} · {phase}', { day: normalizeTime(state).day, clock: clockText(state), phase: tr(timePhase(state).name) });
 }
 
 // Doba v herním čase (1 s hraní = 1 herní minuta): „40 min“, „11 h 20 min“, „1 den 12 h“.
@@ -91,6 +93,6 @@ export function formatGameDuration(realMs) {
   if (hours < 24) return minutes ? `${hours} h ${minutes} min` : `${hours} h`;
   const days = Math.floor(hours / 24);
   const restHours = hours % 24;
-  const dayWord = days === 1 ? 'den' : days < 5 ? 'dny' : 'dní';
+  const dayWord = tr(days === 1 ? 'den' : days < 5 ? 'dny' : 'dní');
   return restHours ? `${days} ${dayWord} ${restHours} h` : `${days} ${dayWord}`;
 }

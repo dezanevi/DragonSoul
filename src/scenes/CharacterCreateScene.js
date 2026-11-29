@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { createTestGame } from '../systems/TestGameSystem.js';
+import { tr } from '../i18n/lang.js';
 
 // Vytvoření postavy po kliknutí na „Nová hra“: jméno a volba muž / žena.
 // Podklad je tabulka name-panel.png (rám s drakem, nápis Jméno a pole pro jméno),
@@ -154,7 +155,7 @@ export default class CharacterCreateScene extends Phaser.Scene {
     this.caret = this.add.rectangle(cx, cy, 3, 40, 0xf9e6b8).setOrigin(0, 0.5);
     this.tweens.add({ targets: this.caret, alpha: 0, duration: 520, yoyo: true, repeat: -1 });
 
-    this.add.text(cx, y + h + 18, `Nejvýše ${MAX_NAME_LENGTH} znaků · Enter potvrdí`, {
+    this.add.text(cx, y + h + 18, tr("Nejvýše {MAX_NAME_LENGTH} znaků · Enter potvrdí", { MAX_NAME_LENGTH: tr(MAX_NAME_LENGTH) }), {
       fontFamily: FONT, fontSize: '17px', color: '#9fb3c4'
     }).setOrigin(0.5).setResolution(2);
   }
@@ -252,7 +253,7 @@ export default class CharacterCreateScene extends Phaser.Scene {
     state.gender = this.gender;
     SaveSystem.save(state);
 
-    this.status.setText(`${testGame ? 'Testovací hra: ' : ''}Postava ${name} (${this.gender === 'male' ? 'muž' : 'žena'}) je připravena.`).setColor('#dceaff');
+    this.status.setText(tr("{v}Postava {name} ({v2}) je připravena.", { v: tr(testGame ? 'Testovací hra: ' : ''), name: tr(name), v2: tr(this.gender === 'male' ? 'muž' : 'žena') })).setColor('#dceaff');
     this.game.events.emit('dragonSouls:newGame', { name, gender: this.gender });
 
     this.cameras.main.fadeOut(450, 5, 11, 20);

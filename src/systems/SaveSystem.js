@@ -9,7 +9,7 @@ import {
 import { normalizeHeroStats } from './HeroProgressionSystem.js';
 import spellRows from '../data/spells.json';
 import { normalizeMagicSchools, unlockMagicSchool } from './MagicMasterySystem.js';
-import { HERO_ATTRIBUTE_DEFAULTS, normalizeHeroAttributes } from './HeroStatsSystem.js';
+import { HERO_ATTRIBUTE_DEFAULTS, normalizeHeroAttributes, syncIntellectMana } from './HeroStatsSystem.js';
 import {
   createInitialTalentProgress,
   normalizeTalentProgress
@@ -24,6 +24,8 @@ import { normalizeMining } from './MiningSystem.js';
 import { normalizeHerbalism } from './HerbalismSystem.js';
 import { normalizeCrafting } from './CraftingSystem.js';
 import { normalizeSmithing } from './SmithingSystem.js';
+import { backupKey } from './saveBackup.js';
+import { rebuildTableSkills, openSkillChoices } from './MonsterSkillSystem.js';
 
 
 
@@ -100,6 +102,8 @@ magicAttack: 7,
 magicResistance: 3,
 intellect: 5,
 magicPower: 0,
+      intellectMana: 0,
+      spellPowerFromIntellect: true,
       // Rychlost, Štěstí, Charisma – viz HeroStatsSystem.js.
       ...HERO_ATTRIBUTE_DEFAULTS,
 gold: 25,
@@ -194,6 +198,10 @@ data.unlockedRegions = normalizeUnlockedRegions(
 
       for (const monster of [...data.party, ...data.monsterStorage]) {
         migrateMonsterStats(monster);
+        // Schopnosti podle tabulky: podpisová od startu (verze 3), bez dřívějšího výběru 1 ze 4.
+        rebuildTableSkills(monster);
+        // Výběr milníků 20/40/80 od současné úrovně (dřívější milníky zůstávají podle tabulky).
+        openSkillChoices(monster);
 
         // Nejvýš 510 (celkový strop tréninku; testovací hra dává vlkovi všech 510).
         monster.unspentTrainingPoints = Math.max(
@@ -229,6 +237,13 @@ data.unlockedRegions = normalizeUnlockedRegions(
       data.magicMastery.air.exp ??= 0;
       normalizeMagicSchools(data);
       normalizeHeroAttributes(data);
+      // Spell Power teď roste s Intelektem: dřívější +1 Spell Power za každou 5. úroveň
+      // (state.magicPower) se odečte, aby se nepočítal dvakrát. Mana z Intelektu se dorovná.
+      if (!data.spellPowerFromIntellect) {
+        data.magicPower = Math.max(0, (Number(data.magicPower) || 0) - Math.max(0, (Number(data.intellect) || 5) - 5));
+        data.spellPowerFromIntellect = true;
+      }
+      syncIntellectMana(data);
 
       // Kouzla, na která už hrdina má mistrovství (např. nově přidaná
       // podpůrná kouzla), patří do Spellbooku – stejně jako při postupu školy.
@@ -255,7 +270,9 @@ data.unlockedRegions = normalizeUnlockedRegions(
         savedAt: new Date().toISOString()
       };
 
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      const raw = JSON.stringify(payload);
+      localStorage.setItem(SAVE_KEY, raw);
+      backupKey(SAVE_KEY, raw); // kopie na disk (saves/, jen při vývoji)
       return true;
     } catch (error) {
       console.error('Hru se nepodařilo uložit:', error);
@@ -277,7 +294,9 @@ data.unlockedRegions = normalizeUnlockedRegions(
         preview: localStorage.getItem(PREVIEW_KEY),
         savedAt
       };
-      localStorage.setItem(slotKey(index), JSON.stringify(entry));
+      const raw = JSON.stringify(entry);
+      localStorage.setItem(slotKey(index), raw);
+      backupKey(slotKey(index), raw);
       return true;
     } catch (error) {
       console.error('Hru se nepodařilo uložit do slotu:', error);
@@ -322,7 +341,9 @@ data.unlockedRegions = normalizeUnlockedRegions(
           canvas.width = PREVIEW_SIZE.w;
           canvas.height = PREVIEW_SIZE.h;
           canvas.getContext('2d').drawImage(image, 0, 0, PREVIEW_SIZE.w, PREVIEW_SIZE.h);
-          localStorage.setItem(PREVIEW_KEY, canvas.toDataURL('image/jpeg', 0.72));
+          const preview = canvas.toDataURL('image/jpeg', 0.72);
+          localStorage.setItem(PREVIEW_KEY, preview);
+          backupKey(PREVIEW_KEY, preview);
         } catch (error) {
           console.warn('Náhled hry se nepodařilo uložit:', error);
         }

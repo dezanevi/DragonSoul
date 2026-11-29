@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { tr } from '../i18n/lang.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem } from '../data/items.js';
@@ -57,7 +58,7 @@ export default class FishingShopScene extends Phaser.Scene {
     uiSection(this, X + 1180, Y + 84, 660, H - 188);
     uiSection(this, X + 570, Y + 84, W - 1270, H - 188);
 
-    uiTitle(this, X + 36, Y + 24, `${this.merchantName} – obchod`, { icon: 'coins', size: 34 });
+    uiTitle(this, X + 36, Y + 24, tr('{name} – obchod', { name: tr(this.merchantName) }), { icon: 'coins', size: 34 });
     this.goldText = cardText(this, X + W - 36, Y + 32, '', { size: 24, bold: true, color: '#ffd76a', originX: 1 });
     cardText(this, X + 36, Y + 104, 'Koupit', { size: 24, bold: true });
     cardText(this, X + 1210, Y + 104, 'Prodat (ryby a vodní suroviny)', { size: 24, bold: true });
@@ -152,8 +153,8 @@ export default class FishingShopScene extends Phaser.Scene {
   }
 
   addSell(itemId, qty) {
-    this.cart.addSell(itemId, qty);
-    this.messageText.setText('');
+    const { capped } = this.cart.addSell(itemId, qty);
+    this.messageText.setText(capped ? this.cart.limitMessage() : '');
     this.refresh();
   }
 

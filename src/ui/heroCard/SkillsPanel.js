@@ -1,5 +1,6 @@
 import FantasyButton from './FantasyButton.js';
 import { SKILLS } from './cardLayout.js';
+import { tr } from '../../i18n/lang.js';
 
 // Ukazatel úrovně v tlačítku dovednosti (relativně k tlačítku) – větší než namalovaný
 // rámeček v podkladu, který překryje: od ikony po pravý okraj, s úrovní a procenty.
@@ -9,6 +10,7 @@ import { skillStateKey, spriteState } from './heroButtonSprites.js';
 import { miningClass, MINING_SPECIALIZATIONS } from '../../data/mining.js';
 import { herbClass, HERB_SPECIALIZATIONS, HERB_CATALOG } from '../../data/herbalism.js';
 import { craftingClass } from '../../data/crafting.js';
+import { professionToolsText } from '../../systems/InventorySystem.js';
 
 // Osm tlačítek dovedností. Kliknutí jen vyšle událost – samotné řemeslo
 // obslouží jeho systém (crafting zatím není naprogramovaný).
@@ -102,22 +104,23 @@ export default class SkillsPanel {
   showTooltip(skill) {
     const { level, exp, next } = this.skillData(skill.id);
     this.tooltip.show(skill.area, skill.label, [
-      this.isLocked(skill.id) ? 'Zamčeno – dovednost se odemkne později.' : `Úroveň ${level} • zkušenosti ${exp} / ${next}`,
+      this.isLocked(skill.id) ? 'Zamčeno – dovednost se odemkne později.' : tr("Úroveň {level} • zkušenosti {exp} / {next}", { level: tr(level), exp: tr(exp), next: tr(next) }),
       skill.id === 'fishing'
-        ? `Deník: ${Object.keys(this.state?.fishing?.log ?? {}).length} chycených druhů. Rybaří se u vody (modrý kruh, E).`
+        ? tr("Deník: {length} chycených druhů. Rybaří se u vody (modrý kruh, E).", { length: tr(Object.keys(this.state?.fishing?.log ?? {}).length) })
         : skill.id === 'mining'
-          ? `Třída ${miningClass(level).id} – ${miningClass(level).name}. Vytěžených nalezišť: ${Object.keys(this.state?.mining?.log ?? {}).length}. Naleziště: hnědý kruh, E. Hornický mistr je v kovárně.${this.state?.mining?.specialization ? ` Specializace: ${MINING_SPECIALIZATIONS.find((s) => s.id === this.state.mining.specialization)?.name}.` : ''}`
+          ? tr("Třída {id} – {name}. Vytěžených nalezišť: {length}. Naleziště: hnědý kruh, E. Hornický mistr je v kovárně.{v}", { id: tr(miningClass(level).id), name: tr(miningClass(level).name), length: tr(Object.keys(this.state?.mining?.log ?? {}).length), v: tr(this.state?.mining?.specialization ? tr(" Specializace: {v}.", { v: tr(MINING_SPECIALIZATIONS.find((s) => s.id === this.state.mining.specialization)?.name) }) : '') })
         : skill.id === 'herbalism'
-          ? `Třída ${herbClass(level).id} – ${herbClass(level).name}. Herbář: ${Object.keys(this.state?.herbalism?.log ?? {}).length} / ${HERB_CATALOG.length} rostlin. Naleziště: zelený kruh, E. Bylinkářka bydlí v Greenvale.${this.state?.herbalism?.specialization ? ` Specializace: ${HERB_SPECIALIZATIONS.find((s) => s.id === this.state.herbalism.specialization)?.name}.` : ''}`
+          ? tr("Třída {id} – {name}. Herbář: {length} / {length2} rostlin. Naleziště: zelený kruh, E. Bylinkářka bydlí v Greenvale.{v}", { id: tr(herbClass(level).id), name: tr(herbClass(level).name), length: tr(Object.keys(this.state?.herbalism?.log ?? {}).length), length2: tr(HERB_CATALOG.length), v: tr(this.state?.herbalism?.specialization ? tr(" Specializace: {v}.", { v: tr(HERB_SPECIALIZATIONS.find((s) => s.id === this.state.herbalism.specialization)?.name) }) : '') })
         : skill.id === 'crafting'
-          ? `Třída ${craftingClass(level).id} – ${craftingClass(level).name}. Vyrobeno receptů: ${Object.keys(this.state?.crafting?.made ?? {}).length} / 107. Řemeslná dílna je u radnice, Soul Crystaly v Hvězdárně.`
+          ? tr("Třída {id} – {name}. Vyrobeno receptů: {length} / 109. Řemeslná dílna je u radnice, Soul Crystaly v Hvězdárně.", { id: tr(craftingClass(level).id), name: tr(craftingClass(level).name), length: tr(Object.keys(this.state?.crafting?.made ?? {}).length) })
         : skill.id === 'smithing'
-          ? `Vykováno receptů: ${Object.keys(this.state?.smithing?.made ?? {}).length}. Výheň je v kovárně Greenvale.${this.state?.reinforcement ? ` Výztuha: ${this.state.reinforcement.name} (${this.state.reinforcement.battlesLeft} soubojů).` : ''}`
+          ? tr("Vykováno receptů: {length}. Výheň je v kovárně Greenvale.{v}", { length: tr(Object.keys(this.state?.smithing?.made ?? {}).length), v: tr(this.state?.reinforcement ? tr(" Výztuha: {name} ({battlesLeft} soubojů).", { name: tr(this.state.reinforcement.name), battlesLeft: tr(this.state.reinforcement.battlesLeft) }) : '') })
         : skill.id === 'alchemy'
-          ? `Vyrobeno receptů: ${Object.keys(this.state?.alchemy?.made ?? {}).length}. Alchymistický stůl je v Alchymistickém obchodě.${this.state?.elixir ? ` Elixír: ${this.state.elixir.name}.` : ''}`
+          ? tr("Vyrobeno receptů: {length}. Alchymistický stůl je v Alchymistickém obchodě.{v}", { length: tr(Object.keys(this.state?.alchemy?.made ?? {}).length), v: tr(this.state?.elixir ? tr(" Elixír: {name}.", { name: tr(this.state.elixir.name) }) : '') })
           : skill.id === 'cooking'
-          ? `Uvařeno receptů: ${Object.keys(this.state?.cooking?.cooked ?? {}).length}. Vaří se u ohniště (V ve světě), sporáku nebo v hostinci.${this.state?.meal ? ` Najedený: ${this.state.meal.name}.` : ''}`
-          : 'Systém řemesel se připravuje.'
+          ? tr("Uvařeno receptů: {length}. Vaří se u ohniště (V ve světě), sporáku nebo v hostinci.{v}", { length: tr(Object.keys(this.state?.cooking?.cooked ?? {}).length), v: tr(this.state?.meal ? tr(" Najedený: {name}.", { name: tr(this.state.meal.name) }) : '') })
+          : 'Systém řemesel se připravuje.',
+      ...(this.isLocked(skill.id) ? [] : [professionToolsText(this.state, skill.id)].filter(Boolean))
     ]);
   }
 
@@ -129,7 +132,7 @@ export default class SkillsPanel {
       const { level, exp, next } = this.skillData(skill.id);
       this.updateSprite(index, this.buttons[index]);
 
-      this.levels[index].setText(this.isLocked(skill.id) ? "" : level >= 100 ? `Úr. ${level} · max.` : `Úr. ${level} · ${Math.floor((exp / next) * 100)} %`);
+      this.levels[index].setText(this.isLocked(skill.id) ? "" : level >= 100 ? tr("Úr. {level} · max.", { level: tr(level) }) : tr("Úr. {level} · {v} %", { level: tr(level), v: tr(Math.floor((exp / next) * 100)) }));
       if (this.isLocked(skill.id)) return;
       const bx = skill.area.x + SKILL_BAR.x;
       const by = skill.area.y + SKILL_BAR.y;

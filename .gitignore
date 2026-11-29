@@ -8,6 +8,9 @@ archiv/
 # Hlášení chyb z vývojové hry (Pauza → Nahlásit chybu) – zůstávají jen na disku
 bug-reports/
 
+# Záloha uložených her a kreseb z editoru map (vývojová hra) – zůstává jen na disku
+saves/
+
 # Místní nastavení
 .claude/settings.local.json
 .vscode/

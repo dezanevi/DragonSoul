@@ -5,6 +5,7 @@
 // Karta Party ukazuje zeleně „+N“ = o kolik je statistika v souboji vyšší než základ.
 // ======================================================================
 
+import { tr } from '../i18n/lang.js';
 import { mealBuff } from './CookingSystem.js';
 import { elixirBuff, STAT_STACK_CAP } from './AlchemySystem.js';
 import { gearBonus } from './SmithingSystem.js';
@@ -42,9 +43,9 @@ export function monsterStatBonuses(state, monster) {
     const gear = gearBonus(state, key);
     const multiplier = (1 + consumable / 100) * (1 + gear / 100);
     const value = multiplier > 1 ? Math.ceil(withFlat * multiplier - 1e-9) : Math.round(withFlat * multiplier);
-    const texts = parts.map(([label, v]) => `${label} +${v}`);
-    if (consumable > 0) texts.push(`jídlo / elixír +${consumable} %`);
-    if (gear > 0) texts.push(`výbava hrdiny +${gear} %`);
+    const texts = parts.map(([label, v]) => `${tr(label)} +${v}`);
+    if (consumable > 0) texts.push(tr("jídlo / elixír +{consumable} %", { consumable: tr(consumable) }));
+    if (gear > 0) texts.push(tr("výbava hrdiny +{gear} %", { gear: tr(gear) }));
     result[stat] = { base, value, bonus: value - base, parts: texts };
   }
   return result;

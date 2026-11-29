@@ -3,10 +3,13 @@ import {
   TALENT_TREE_BY_ID,
   TALENT_INDEX,
   TALENT_MAX_RANK,
+  talentMaxRank,
   TREE_POINT_LIMIT,
   TIER_REQUIREMENTS
 } from "../data/talents.js";
 import { areTalentTreesUnlocked } from './QuestSystem.js';
+import { tr } from '../i18n/lang.js';
+import { getItem } from '../data/items.js';
 
 export const TALENT_SPECIALIZATIONS = [
   { id: 'combat', name: 'Souboj' },
@@ -188,10 +191,14 @@ export function canInvestTalent(state, talentId) {
   if (!isTreeOpen(state, tree.id)) {
     return { ok: false, reason: 'Tento strom se otevře po dokončení hlavního stromu (30 bodů).' };
   }
-  if (!isTierUnlocked(state, tree.id, tierIndex)) {
-    return { ok: false, reason: `Stupeň se odemkne po ${TIER_REQUIREMENTS[tierIndex]} bodech v tomto stromu.` };
+  // Talent jen pro hlavní specializaci (Očarování): ne po dokončení jiného stromu.
+  if (entry.talent.mainOnly && progress.specialization !== tree.id) {
+    return { ok: false, reason: tr('{name} může vzít jen hlavní specializace {tree}.', { name: tr(entry.talent.name), tree: tr(tree.name) }) };
   }
-  if (getTalentRank(state, talentId) >= TALENT_MAX_RANK) return { ok: false, reason: 'Talent má maximální hodnost.' };
+  if (!isTierUnlocked(state, tree.id, tierIndex)) {
+    return { ok: false, reason: tr("Stupeň se odemkne po {tierIndex} bodech v tomto stromu.", { tierIndex: tr(TIER_REQUIREMENTS[tierIndex]) }) };
+  }
+  if (getTalentRank(state, talentId) >= talentMaxRank(entry.talent)) return { ok: false, reason: 'Talent má maximální hodnost.' };
   // 30 bodů strom dokončí (závěrečný talent, otevřou se ostatní stromy), další body jdou přidávat dál.
   if (progress.pointsAvailable <= 0) return { ok: false, reason: 'Nemáš volný talentový bod.' };
   return { ok: true };
@@ -251,6 +258,7 @@ export function getTalentBonuses(state) {
     elementalAdvantageBonus: 0,
     monsterTempo: 0,
     spellPower: 0,
+    spellPowerPct: 0, // Soustředěné / Mocné seslání: +2 % Spell Power za hodnost
     spellDamage: 0,
     focusSchoolDamage: 0,
     manaCostReduction: 0,
@@ -315,9 +323,24 @@ export function materialSaving(state, amount, random = Math.random) {
   return Math.min(saved, amount - 1);
 }
 
-// Spell Power včetně talentů.
+// Ploché body hrdiny z nasazené výbavy (gear.bonus.spellPower / .intellect).
+function gearPoints(state, stat) {
+  let total = 0;
+  for (const equipped of Object.values(state?.equipment ?? {})) total += Number(getItem(equipped?.id)?.gear?.bonus?.[stat]) || 0;
+  return total;
+}
+export const gearSpellPower = (state) => gearPoints(state, 'spellPower');
+
+// Spell Power bez procent z talentů: 1 za každý bod Intelektu nad 5 (úroveň + výbava) + výbava
+// + ploché talenty (Dračí arkanista) + state.magicPower (jen zbytek ze starých uložených her).
+export function getBaseSpellPower(state) {
+  const intellect = (Number.isFinite(Number(state?.intellect)) ? Number(state.intellect) : 5) + gearPoints(state, 'intellect');
+  return (Number(state?.magicPower) || 0) + Math.max(0, intellect - 5) + getTalentBonuses(state).spellPower + gearSpellPower(state);
+}
+
+// Celkový Spell Power: základ × (1 + 2 % za každou hodnost Soustředěného a Mocného seslání), zaokrouhleno.
 export function getEffectiveSpellPower(state) {
-  return (Number(state?.magicPower) || 0) + getTalentBonuses(state).spellPower;
+  return Math.round(getBaseSpellPower(state) * (1 + getTalentBonuses(state).spellPowerPct));
 }
 
 // Cena kouzla po slevě z talentů, nikdy pod 1 MP.

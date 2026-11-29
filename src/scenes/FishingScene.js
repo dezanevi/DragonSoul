@@ -2,13 +2,14 @@ import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem } from '../data/items.js';
-import { BAITS, RARITY } from '../data/fishing.js';
+import { BAITS, RARITY, SPOT_CATCHES } from '../data/fishing.js';
 import { getItemCount } from '../systems/InventorySystem.js';
 import {
-  normalizeFishing, locationById, checkLocation, bestRod, bestMetal, waitSeconds, catchTable, completeCast, strikeWindow, missCast
+  normalizeFishing, locationById, checkLocation, spotStatus, formatSpotWait, bestRod, bestMetal, waitSeconds, catchTable, completeCast, strikeWindow, missCast
 } from '../systems/FishingSystem.js';
 import { CARD_GOLD, cardText, cardButton, uiWindow, uiTitle, uiProgressBar } from '../ui/fantasyCard.js';
 import { openLoot } from './LootScene.js';
+import { tr } from '../i18n/lang.js';
 
 // Panel rybolovu u rybářského místa (E u vody). Nahodit → čekání podle úrovně (3–10 s až 1–3 s)
 // → Záběr! (splávek se potopí) → do 1,2–1,8 s zaseknout (mezerník / E / tlačítko) → úlovek v okně
@@ -30,6 +31,7 @@ export default class FishingScene extends Phaser.Scene {
     this.state = data.state;
     this.returnScene = data.returnScene ?? 'World';
     this.location = locationById(data.locationId);
+    this.spotKey = data.spotKey ?? null; // místo na mapě – po 5 úlovcích se vyloví
     this.closing = false;
     this.waiting = null;
     normalizeFishing(this.state);
@@ -42,7 +44,7 @@ export default class FishingScene extends Phaser.Scene {
 
     const loc = this.location;
     uiTitle(this, X + 36, Y + 24, loc.name, { icon: 'fishing_rod', size: 36 });
-    cardText(this, X + 36, Y + 72, `${loc.region} · ${loc.water} · Rybolov od úrovně ${loc.minLevel}`, { size: 19, color: '#9fc4e6' });
+    cardText(this, X + 36, Y + 72, tr("{region} · {water} · Rybolov od úrovně {minLevel}", { region: tr(loc.region), water: tr(loc.water), minLevel: tr(loc.minLevel) }), { size: 19, color: '#9fc4e6' });
     this.levelText = cardText(this, X + W - 36, Y + 30, '', { size: 20, color: '#cfe2f5', originX: 1 });
     this.gearText = cardText(this, X + 36, Y + 116, '', { size: 19, color: '#f3e4bd', lineSpacing: 6 });
 
@@ -102,10 +104,13 @@ export default class FishingScene extends Phaser.Scene {
 
   refresh() {
     const prof = this.state.professions.fishing;
-    this.levelText.setText(`Rybolov úr. ${prof.level}  ·  ${prof.exp} / ${prof.next} XP`);
+    const spot = spotStatus(this.state, this.spotKey);
+    this.levelText.setText(tr("Rybolov úr. {level}  ·  {exp} / {next} XP", { level: tr(prof.level), exp: tr(prof.exp), next: tr(prof.next) })
+      + (this.spotKey ? `
+${spot.ready ? tr('Místo: ještě {left} / {max} úlovků', { left: spot.left, max: SPOT_CATCHES }) : tr('Místo vyloveno – obnova za {wait}', { wait: formatSpotWait(spot.until - Date.now()) })}` : ''));
     const rod = bestRod(this.state);
     const metal = bestMetal(this.state);
-    this.gearText.setText(`Prut: ${rod?.name ?? '— chybí —'}\nKovová část: ${metal?.name ?? '— chybí —'}`);
+    this.gearText.setText(tr("Prut: {v}\nKovová část: {v2}", { v: tr(rod?.name ?? '— chybí —'), v2: tr(metal?.name ?? '— chybí —') }));
 
     const baitId = this.currentBait();
     const bait = BAITS.find((b) => b.id === baitId);
@@ -128,10 +133,19 @@ export default class FishingScene extends Phaser.Scene {
       this.tableLayer.add(cardText(this, X + 420 + col * 460, Y + 284 + line * 30, `${percent.replace('.', ',')} %`, { size: 18, color: '#cfd6de', originX: 1 }));
     });
 
-    const check = checkLocation(this.state, this.location);
+    const check = this.castCheck();
     this.reasonText.setText(check.ok || this.waiting ? '' : check.reason);
     this.castButton.setDisabled(!this.waiting && !check.ok);
     this.castButton.setLabel(this.waiting ? (this.waiting.bite ? 'ZASEKNOUT!' : 'Zaseknout') : this.lastCatch ? 'Nahodit znovu' : 'Nahodit (mezerník)');
+  }
+
+  // Úroveň a náčiní (checkLocation) a jestli místo není vylovené.
+  castCheck() {
+    const check = checkLocation(this.state, this.location);
+    if (!check.ok) return check;
+    const spot = spotStatus(this.state, this.spotKey);
+    if (!spot.ready) return { ok: false, reason: tr('Místo je vylovené, ryby se vrátí za {wait}. Zkus jiné místo.', { wait: formatSpotWait(spot.until - Date.now()) }) };
+    return check;
   }
 
   // Mezerník / E / tlačítko: nahodit, nebo při čekání zaseknout.
@@ -158,7 +172,7 @@ export default class FishingScene extends Phaser.Scene {
 
   cast() {
     if (this.waiting || this.closing) return;
-    if (!checkLocation(this.state, this.location).ok) return;
+    if (!this.castCheck().ok) return;
     const baitId = this.currentBait();
     const seconds = waitSeconds(this.state, this.location, baitId);
     this.waiting = { baitId, total: seconds * 1000, elapsed: 0, bite: false, window: strikeWindow(this.state) * 1000 };
@@ -205,16 +219,19 @@ export default class FishingScene extends Phaser.Scene {
   land() {
     const { baitId } = this.waiting;
     this.stopWaiting();
-    const result = completeCast(this.state, this.location, baitId);
+    const result = completeCast(this.state, this.location, baitId, Math.random, this.spotKey);
     if (!result) {
       this.refresh();
       return;
     }
     this.lastCatch = result;
     SaveSystem.save(this.state);
-    const lines = [`Rybolov: +${result.xp} XP${result.newSpecies ? '  ·  Nový druh!' : ''}`];
-    if (result.levelsGained > 0) lines.push(`Rybolov postoupil na úroveň ${result.level}!`);
+    const lines = [tr("Rybolov: +{xp} XP{v}", { xp: tr(result.xp), v: tr(result.newSpecies ? '  ·  Nový druh!' : '') })];
+    if (result.levelsGained > 0) lines.push(tr("Rybolov postoupil na úroveň {level}!", { level: tr(result.level) }));
     if (result.qty > 1) lines.push('Rybářská trpělivost: bonusový kus!');
+    if (result.wear) lines.push(result.wear); // výdrž prutu / háčku
+    if (result.spot && !result.spot.ready) lines.push(tr('Místo je vylovené – ryby se vrátí za {wait}.', { wait: formatSpotWait(result.spot.until - Date.now()) }));
+    else if (result.spot) lines.push(tr('Na tomto místě ještě {left} / {max} úlovků.', { left: result.spot.left, max: SPOT_CATCHES }));
     openLoot(this, {
       state: this.state,
       title: 'Úlovek',

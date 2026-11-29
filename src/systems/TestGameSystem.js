@@ -20,7 +20,8 @@ import { ALL_CRAFTING } from '../data/crafting.js';
 import { RODS, METAL_PARTS, BAITS, xpToNextFishingLevel } from '../data/fishing.js';
 import { PICKAXES, MINING_TOOLS } from '../data/mining.js';
 import { SICKLES, HERB_CATALOG, HERB_RARE_FINDS } from '../data/herbalism.js';
-import { getItem } from '../data/items.js';
+import { getItem, ITEMS } from '../data/items.js';
+import { QUESTS } from './QuestSystem.js';
 
 export const TEST_HERO_LEVEL = 100;
 const MAX_MASTERY_LEVEL = 4;
@@ -86,5 +87,32 @@ export function createTestGame(playerName = 'Tester', gender = 'male') {
     const record = state.bestiary[species.id] ?? { seen: 0, caught: 0, defeated: 0 };
     state.bestiary[species.id] = { ...record, seen: Math.max(1, Number(record.seen) || 0) };
   }
+  fillTestGame(state);
   return state;
+}
+
+// Doplnění testovací hry (nová i dříve uložená, WorldScene při načtení): všechny materiály
+// (každý předmět kategorie Suroviny a všechny náhrady „a|b“ v receptech) do 99 ks a všechny
+// úkoly (hlavní, profesní, řemeslné linie) splněné – bez odměn. Jednou za verzi doplnění.
+export const TEST_FILL_VERSION = 1;
+export function fillTestGame(state) {
+  if (!state?.testGame || (state.testFillVersion ?? 0) >= TEST_FILL_VERSION) return false;
+  const ids = new Set(Object.values(ITEMS).filter((item) => item.category === 'materials').map((item) => item.id));
+  for (const recipe of [...ALL_COOKING, ...ALL_ALCHEMY, ...ALL_SMITHING, ...ALL_CRAFTING]) {
+    for (const key of Object.keys(recipe.ingredients ?? {})) for (const id of key.split('|')) ids.add(id);
+  }
+  const wanted = [...ids].filter((id) => getItem(id) && getItemCount(state, id) < STACK_QTY);
+  // Inventář zvětšit o celé stránky, aby se všechno vešlo (každá surovina na jedno políčko).
+  const slots = state.inventory.slots;
+  const free = slots.filter((slot) => !slot).length;
+  const pages = Math.ceil(Math.max(0, wanted.length - free + 10) / INVENTORY_PAGE_SIZE);
+  for (let i = 0; i < pages * INVENTORY_PAGE_SIZE; i++) slots.push(null);
+  for (const id of wanted) addItem(state, id, STACK_QTY - getItemCount(state, id));
+  // Všechny úkoly splněné (přijatý, cíl hotový, odevzdaný).
+  state.flags ??= {};
+  for (const quest of Object.values(QUESTS)) {
+    for (const key of ['accepted', 'objective', 'completed']) if (quest.flags?.[key]) state.flags[quest.flags[key]] = true;
+  }
+  state.testFillVersion = TEST_FILL_VERSION;
+  return true;
 }

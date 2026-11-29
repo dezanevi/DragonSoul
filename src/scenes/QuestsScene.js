@@ -3,6 +3,7 @@ import { SaveSystem } from '../systems/SaveSystem.js';
 import {
   QUEST_STATUS, QUEST_STATUS_LABEL, getQuestStatus, questStep, trackQuest, trackedQuest, journalQuests, boardQuests
 } from '../systems/QuestSystem.js';
+import { tr } from '../i18n/lang.js';
 import { CARD_PANEL, cardText, cardButton, drawCardFrame, cardCloseButton, uiTitle, uiSection, uiSelectedRow, nineImage } from '../ui/fantasyCard.js';
 import { createCardTabBar, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
 import { TILE_SIZE } from '../data/tiles.js';
@@ -40,7 +41,7 @@ export default class QuestsScene extends Phaser.Scene {
     this.scroll = 0;
 
     drawCardFrame(this);
-    uiTitle(this, P.x + 150, P.y + 38, this.board ? `Nástěnka úkolů – ${this.board}` : 'Úkoly', { icon: 'scroll_quest', size: 34 });
+    uiTitle(this, P.x + 150, P.y + 38, this.board ? tr('Nástěnka úkolů – {board}', { board: tr(this.board) }) : 'Úkoly', { icon: 'scroll_quest', size: 34 });
     // „Co dál?“ – šedé tlačítko v rámečku vpravo nahoře: navede na nejbližší úkol.
     if (!this.board) this.nextButton(P.x + P.w - 150 - 200, P.y + 30);
     // Navádění po Prvním lovu (WorldScene.updateGuides): světlé okno na Co dál?.
@@ -129,7 +130,7 @@ export default class QuestsScene extends Phaser.Scene {
       line.fillStyle(0xd6a23a, 0.9).fillRect(LIST.x - 20, y, LIST.w + 40, 5);
       this.layer.add(line);
       y += 20;
-      this.layer.add(cardText(this, LIST.x, y, `Dokončené úkoly (${done.length})`, { size: 22, bold: true, color: '#9aa4ae' }));
+      this.layer.add(cardText(this, LIST.x, y, tr('Dokončené úkoly ({n})', { n: done.length }), { size: 22, bold: true, color: '#9aa4ae' }));
       y += 40;
       for (const quest of done) y = this.renderQuest(quest, y, tracked, inView);
     }
@@ -156,8 +157,8 @@ export default class QuestsScene extends Phaser.Scene {
     const isDone = status === QUEST_STATUS.done;
     const row = open ? uiSelectedRow(this, LIST.x, y, LIST.w, ROW_H) : nineImage(this, isDone ? 'nu-btnDisabled' : 'nu-btn', LIST.x, y, LIST.w, ROW_H, 0.4);
     if (row) this.layer.add(row.setAlpha(isDone && !open ? 0.75 : 1));
-    this.layer.add(cardText(this, LIST.x + 24, y + ROW_H / 2, `${open ? '▼' : '▶'}  ${quest.title}`, { size: 24, bold: true, color: isDone ? '#8f969e' : '#ffe7ae', originY: 0.5, strokeThickness: 4 }));
-    this.layer.add(cardText(this, LIST.x + LIST.w - 24, y + ROW_H / 2, `${isTracked ? 'Sledováno · ' : ''}${QUEST_STATUS_LABEL[status]}`, {
+    this.layer.add(cardText(this, LIST.x + 24, y + ROW_H / 2, `${open ? '▼' : '▶'}  ${tr(quest.title)}`, { size: 24, bold: true, color: isDone ? '#8f969e' : '#ffe7ae', originY: 0.5, strokeThickness: 4 }));
+    this.layer.add(cardText(this, LIST.x + LIST.w - 24, y + ROW_H / 2, `${isTracked ? tr('Sledováno · ') : ''}${tr(QUEST_STATUS_LABEL[status])}`, {
       size: 20, bold: true, color: isTracked ? '#ffd76a' : STATUS_COLOR[status], originX: 1, originY: 0.5, strokeThickness: 4
     }));
     if (inView(y, ROW_H)) {
@@ -180,18 +181,18 @@ export default class QuestsScene extends Phaser.Scene {
       this.layer.add(t);
       y += t.height + 8;
     };
-    add(quest.description, { size: 20, color: '#f3e4bd' });
-    add(`Co dělat: ${questStep(this.state, quest.id)}`, { size: 20, color: isDone ? '#c9d3dd' : '#8fd3ff' });
-    add(`Zadavatel: ${quest.giver} · Oblast: ${quest.region}`, { size: 18, color: '#9fb3c8' });
-    if (!isDone) add(`Odměna: ${quest.reward}`, { size: 18, color: '#c9b98f' });
+    add(tr(quest.description), { size: 20, color: '#f3e4bd' });
+    add(tr('Co dělat: {step}', { step: questStep(this.state, quest.id) }), { size: 20, color: isDone ? '#c9d3dd' : '#8fd3ff' });
+    add(tr('Zadavatel: {giver} · Oblast: {region}', { giver: tr(quest.giver), region: tr(quest.region) }), { size: 18, color: '#9fb3c8' });
+    if (!isDone) add(tr('Odměna: {reward}', { reward: tr(quest.reward) }), { size: 18, color: '#c9b98f' });
 
     if (!isDone && inView(top + 4, 58)) {
       const button = cardButton(this, null, LIST.x + LIST.w - 260, top + 4, 240, 58, isTracked ? 'Nesledovat' : 'Sledovat', () => {
         trackQuest(this.state, quest.id);
         SaveSystem.save(this.state);
         this.notice(trackedQuest(this.state) === quest.id
-          ? `Sleduješ úkol ${quest.title} – tečky ve světě ukážou cestu.`
-          : `Úkol ${quest.title} už nesleduješ.`, '#ffd76a');
+          ? tr('Sleduješ úkol {title} – tečky ve světě ukážou cestu.', { title: tr(quest.title) })
+          : tr('Úkol {title} už nesleduješ.', { title: tr(quest.title) }), '#ffd76a');
         this.render();
       }, { size: 21, active: isTracked });
       this.layer.add(button.objects);
@@ -252,7 +253,7 @@ export default class QuestsScene extends Phaser.Scene {
     SaveSystem.save(this.state);
     this.expanded = new Set([quest.id]);
     // Hláška v záhlaví (dole by překryla dokončené úkoly); co dělat je v rozbaleném úkolu.
-    this.notice(`Nejbližší úkol: ${quest.title} – modré tečky ve světě ukazují cestu.`, '#ffd76a');
+    this.notice(tr('Nejbližší úkol: {title} – modré tečky ve světě ukazují cestu.', { title: tr(quest.title) }), '#ffd76a');
     this.render();
     this.time.delayedCall(2400, () => this.closeCard()); // čas přečíst hlášku
   }

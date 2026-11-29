@@ -20,6 +20,7 @@ import { PARTY_CARD, PARTY_STATES, PARTY_SLOTS, STORAGE, DETAIL, STATS, SKILLS a
 import { TALENT_CARD, TREE_PANELS, FINAL_BOXES, talentNodeRect } from './talentCardLayout.js';
 import { TALENT_TREES, TIER_NAMES } from '../data/talents.js';
 import { ITEM_CATEGORIES } from '../data/items.js';
+import { tr } from '../i18n/lang.js';
 
 const NEW = 'assets/ui/newui/split';
 const LEGACY = 'assets/ui/legacy';
@@ -121,7 +122,8 @@ function fit(ctx, source, x, y, w, h, alpha = 1, filter = 'none') {
 const icon = (scene, ctx, id, x, y, size, alpha = 1, filter = 'none') => fit(ctx, img(scene, iconKey(id)), x, y, size, size, alpha, filter);
 
 // Text ve stylu hry: Lora, zlatá / krémová, tmavý obrys.
-function text(ctx, value, x, y, { size = 24, color = '#f2d28a', bold = true, italic = false, align = 'left', baseline = 'middle', stroke = true, strokeWidth, maxWidth } = {}) {
+function text(ctx, rawValue, x, y, { size = 24, color = '#f2d28a', bold = true, italic = false, align = 'left', baseline = 'middle', stroke = true, strokeWidth, maxWidth } = {}) {
+  const value = tr(rawValue); // podklad karty v zvoleném jazyce (po změně jazyka se karty sestaví znovu)
   ctx.save();
   let fontSize = size;
   const font = () => `${italic ? 'italic ' : ''}${bold ? 'bold ' : ''}${fontSize}px ${FONT}`;
@@ -511,7 +513,7 @@ function buildStateTextures(scene) {
       nine(scene, ctx, BUTTON_FOR[state], 4, 6, w - 8, h - 12, 30);
       const size = h * 0.56;
       ctx.font = `bold 40px ${FONT}`;
-      const labelW = Math.min(ctx.measureText(tab.label).width, w - size - 50);
+      const labelW = Math.min(ctx.measureText(tr(tab.label)).width, w - size - 50);
       const start = (w - (size + 10 + labelW)) / 2;
       icon(scene, ctx, TAB_ICONS[index], start, (h - size) / 2, size);
       text(ctx, tab.label, start + size + 10, h / 2 + 2, { size: 40, color: state === 'active' ? '#fff6da' : '#f2d28a', maxWidth: w - size - 50 });

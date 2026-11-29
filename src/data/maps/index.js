@@ -1,16 +1,33 @@
 import { GREENVALE_MAP } from './greenvale.js';
+import { VERDANT_FOREST_MAP } from './verdantForest.js';
+import { FROSTLANDS_MAP } from './frostlands.js';
+import { STONEHELM_MAP } from './stonehelm.js';
 import { TILE_BY_CHAR } from '../tiles.js';
 import { generateRegionMap } from './auria.js';
 
 // Brány z ručně navržených map do sousedních regionů.
-const HAND_MAP_EXITS = {
+export const HAND_MAP_EXITS = {
   // Konec dlážděné cesty na jihovýchodním okraji Greenvale (nové rozložení oblasti).
   Greenvale: [{ x: 98, y: 121, to: 'Verdant Forest' }]
 };
 
 const MAPS = {
-  Greenvale: GREENVALE_MAP
+  Greenvale: GREENVALE_MAP,
+  'Verdant Forest': VERDANT_FOREST_MAP,
+  Frostlands: FROSTLANDS_MAP,
+  'Stonehelm Range': STONEHELM_MAP
 };
+
+// Ručně kreslené mapy (editor map, tools/*-sketch.txt) – ostatní regiony se generují.
+export const HAND_MAP_IDS = Object.keys(MAPS);
+export const handMap = (regionId) => MAPS[regionId] ?? null;
+
+// Region, ve kterém stojí budova (interiér) – např. přenos po prohře k poslednímu hostinci /
+// léčitelce (BattleScene). null = budova není na žádné ručně kreslené mapě.
+export function regionOfBuilding(buildingId) {
+  for (const [regionId, map] of Object.entries(MAPS)) if ((map.buildings ?? []).some((b) => b.id === buildingId)) return regionId;
+  return null;
+}
 
 // Oblasti, které ještě nemají vlastní mapu, dostanou louku obklopenou vodou.
 function createPlaceholderMap(regionId) {
@@ -68,9 +85,24 @@ export function areaAt(map, x, y) {
     ?? null;
 }
 
+// Automaticky vygenerovaná kostra regionu (i pro region, který už má ručně kreslenou mapu –
+// editor map z ní kreslí kostru). Brány k ručně kreslenému sousedovi leží naproti jeho bráně.
+export function generatedSkeleton(regionId) {
+  const handExits = (to) => (MAPS[to]?.exits ?? HAND_MAP_EXITS[to] ?? []).filter((e) => e.to === regionId);
+  return generateRegionMap(regionId, handExits);
+}
+
+// Pole dna zahloubených lomů z map.quarries ({ x0, y0, rows: ['..qq..'] }) → množina "x,y".
+function quarryCellSet(quarries) {
+  if (!quarries) return null;
+  const cells = new Set();
+  for (const q of quarries) q.rows.forEach((row, dy) => [...row].forEach((c, dx) => { if (c === 'q') cells.add(`${q.x0 + dx},${q.y0 + dy}`); }));
+  return cells;
+}
+
 // Převede textovou mapu na čísla dlaždic a zkontroluje, že sedí rozměry.
 export function loadWorldMap(regionId) {
-  const raw = MAPS[regionId] ?? generateRegionMap(regionId) ?? createPlaceholderMap(regionId);
+  const raw = MAPS[regionId] ?? generatedSkeleton(regionId) ?? createPlaceholderMap(regionId);
   const base = raw.cultivatePaths ? { ...raw, ground: cultivatePaths(raw.ground) } : raw;
   const definition = { exits: [], ...base, exits: base.exits ?? HAND_MAP_EXITS[regionId] ?? [] };
   const height = definition.ground.length;
@@ -120,7 +152,7 @@ export function loadWorldMap(regionId) {
   const rare = activeRareSpots(definition);
   const pick = (kind, key) => rare.filter((s) => s.kind === kind).map((s) => ({ [key]: s[key], x: s.x, y: s.y, rare: true }));
   return {
-    ...definition, width, height, tiles,
+    ...definition, width, height, tiles, quarryCells: quarryCellSet(definition.quarries),
     herbSpots: [...(definition.herbSpots ?? []), ...pick('herb', 'site')],
     miningSpots: [...(definition.miningSpots ?? []), ...pick('mining', 'deposit')],
     fishingSpots: [...(definition.fishingSpots ?? []), ...pick('fishing', 'location')]

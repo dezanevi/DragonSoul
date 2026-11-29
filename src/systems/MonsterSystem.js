@@ -6,6 +6,7 @@ import {
   skillUnlockLevels,
   learnSkill
 } from './MonsterSkillSystem.js';
+import { tr } from '../i18n/lang.js';
 
 const GROWTH_TYPES = ['fast', 'mediumFast', 'mediumSlow', 'slow'];
 
@@ -132,10 +133,14 @@ function clampLevel(level) {
   return Math.max(1, Math.min(100, numericLevel));
 }
 
+// Od úrovně MONSTER_SLOW_LEVEL roste monstrum pomaleji: potřebná EXP ×3 (úroveň × 60) a za
+// skupinu soupeřů dostane menší bonus (BattleScene.lateBattleXp). Pod ní beze změny.
+export const MONSTER_SLOW_LEVEL = 20;
 function experienceRequired(level, growth) {
   const multiplier = GROWTH_MULTIPLIER[growth] ?? 1;
-  // Stejná křivka jako hrdina (úroveň × 20), upravená rychlostí růstu druhu.
-  return Math.max(10, Math.floor(level * 20 * multiplier));
+  // Do úrovně 19 stejná křivka jako hrdina (úroveň × 20), od 20 úroveň × 60; × rychlost růstu druhu.
+  const perLevel = level >= MONSTER_SLOW_LEVEL ? 60 : 20;
+  return Math.max(10, Math.floor(level * perLevel * multiplier));
 }
 
 function stablePotential(instanceId) {
@@ -373,9 +378,10 @@ export function createMonster(speciesId, level = 1) {
     statusEffects: [],
     bond: 0,
     defeatedCount: 0,
-    history: [`Získáno jako ${species.name}, úroveň ${safeLevel}.`]
+    history: [tr("Získáno jako {name}, úroveň {safeLevel}.", { name: tr(species.name), safeLevel: tr(safeLevel) })]
   };
 
+  monster.skillsVersion = 3; // schopnosti podle tabulky (MonsterSkillSystem.rebuildTableSkills)
   for (const unlockLevel of skillUnlockLevels(species.id)) {
     if (safeLevel < unlockLevel) continue;
 
@@ -395,6 +401,9 @@ export function createMonster(speciesId, level = 1) {
   return monster;
 }
 
+
+// Pohyb v souboji: 1 pole za každých 10 bodů Rychlosti (počítá se nejvýš do 100), nejméně 1 pole.
+export const moveRange = (tempo) => Math.max(1, Math.floor(Math.min(100, Math.max(0, Number(tempo) || 0)) / 10));
 
 export function experienceToNextLevel(monster) {
   if (monster.level >= 100) return 0;
@@ -437,7 +446,7 @@ export function gainMonsterExperience(monster, amount) {
     );
 
     monster.history ??= [];
-    monster.history.push(`Dosáhlo úrovně ${monster.level}.`);
+    monster.history.push(tr("Dosáhlo úrovně {level}.", { level: tr(monster.level) }));
   }
 
   return {
@@ -486,6 +495,15 @@ export function tryCaptureMonster(
 }
 
 export function addMonsterToCollection(save, monster) {
+  // Noční posílení divokého monstra (BattleScene) po ochočení neplatí – běžné statistiky.
+  if (monster?.nightBuff) {
+    const species = getMonsterSpecies(monster.speciesId);
+    if (species) {
+      monster.stats = calculateStats(species, monster.level, monster.geneticPotential, monster.trainingPoints);
+      monster.currentHp = Math.min(Number(monster.currentHp) || 0, monster.stats.vitality);
+    }
+    delete monster.nightBuff;
+  }
   save.party ??= [];
   save.monsterStorage ??= [];
   save.bestiary ??= {};

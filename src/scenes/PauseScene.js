@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { cardText, cardButton, uiWindow, uiTitle, nineImage, openCardModal } from '../ui/fantasyCard.js';
+import { tr, getLang } from '../i18n/lang.js';
 import { submitBugReport, bugContext, loadBugReports, downloadBugReports } from '../systems/BugReportSystem.js';
 
 // Nabídka pauzy (Esc ve světě): Vrátit se do hry, Uložit hru, Načíst hru, Nastavení,
@@ -75,7 +76,7 @@ export default class PauseScene extends Phaser.Scene {
     const sx = rect.width / GAME_WIDTH;
     const sy = rect.height / GAME_HEIGHT;
     const area = document.createElement('textarea');
-    area.placeholder = 'Např.: U Bylinkářky se po přijetí úkolu nezobrazil obchod…';
+    area.placeholder = tr('Např.: U Bylinkářky se po přijetí úkolu nezobrazil obchod…');
     area.maxLength = 2000;
     Object.assign(area.style, {
       position: 'fixed', left: `${rect.left + x * sx}px`, top: `${rect.top + y * sy}px`, width: `${w * sx}px`, height: `${h * sy}px`,
@@ -173,9 +174,10 @@ export default class PauseScene extends Phaser.Scene {
         if (this.textures.exists(key)) show();
         else { this.textures.once(`addtexture-${key}`, show); this.textures.addBase64(key, slot.preview); }
       }
-      cardText(this, px + 216, y + 18, slot.empty ? `Slot ${slot.index} – prázdný` : `Slot ${slot.index} – ${slot.playerName}`, { size: 26, bold: true, color: slot.empty ? '#9fb3c8' : '#ffe7ae' });
+      cardText(this, px + 216, y + 18, slot.empty ? tr('Slot {n} – prázdný', { n: slot.index }) : tr('Slot {n} – {name}', { n: slot.index, name: slot.playerName }), { size: 26, bold: true, color: slot.empty ? '#9fb3c8' : '#ffe7ae' });
       cardText(this, px + 216, y + 58, slot.empty ? (mode === 'save' ? 'Ulož sem rozehranou hru.' : 'Zatím nic uloženého.')
-        : `Úroveň ${slot.level} · ${slot.region} · Zlato ${slot.gold}\nUloženo ${new Date(slot.savedAt).toLocaleString('cs-CZ')}`, { size: 19, color: '#dbe6f3', lineSpacing: 6 });
+        : `${tr('Úroveň {level} · {region} · Zlato {gold}', { level: slot.level, region: slot.region, gold: slot.gold })}
+${tr('Uloženo {date}', { date: new Date(slot.savedAt).toLocaleString(getLang() === 'en' ? 'en-GB' : 'cs-CZ') })}`, { size: 19, color: '#dbe6f3', lineSpacing: 6 });
       cardButton(this, null, SX + SW - 290, y + ROW / 2 - 30, 220, 60, mode === 'save' ? 'Uložit sem' : 'Načíst',
         () => (mode === 'save' ? this.saveTo(slot) : this.loadFrom(slot)), { disabled: mode === 'load' && slot.empty });
     });
@@ -186,10 +188,10 @@ export default class PauseScene extends Phaser.Scene {
     const write = () => {
       const ok = SaveSystem.saveToSlot(slot.index, this.state);
       this.showSlots('save');
-      this.flash(ok ? `Hra je uložená ve slotu ${slot.index}.` : 'Hru se nepodařilo uložit.', ok ? '#8ff0b0' : '#ff9a8a');
+      this.flash(ok ? tr('Hra je uložená ve slotu {n}.', { n: slot.index }) : 'Hru se nepodařilo uložit.', ok ? '#8ff0b0' : '#ff9a8a');
     };
     if (slot.empty) { write(); return; }
-    this.modal = openCardModal(this, `Přepsat slot ${slot.index}?`, [`Ve slotu je ${slot.playerName}, úroveň ${slot.level}. Uložená hra se nahradí.`], [
+    this.modal = openCardModal(this, tr('Přepsat slot {n}?', { n: slot.index }), [tr('Ve slotu je {name}, úroveň {level}. Uložená hra se nahradí.', { name: slot.playerName, level: slot.level })], [
       { label: 'Přepsat', danger: true, onClick: () => { this.modal?.destroy(); this.modal = null; write(); } },
       { label: 'Zrušit', onClick: () => { this.modal?.destroy(); this.modal = null; } }
     ]);

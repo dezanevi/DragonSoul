@@ -2,6 +2,7 @@ import {
   calculateStats,
   getMonsterSpecies
 } from './MonsterSystem.js';
+import { tr } from '../i18n/lang.js';
 
 // Česky do historie monstra (dřív se psalo id statistiky, např. „force“).
 const TRAINING_STAT_LABELS = { vitality: 'Vitalita', force: 'Síla', armor: 'Zbroj', aether: 'Magická síla', resolve: 'Magická obrana', tempo: 'Rychlost', precision: 'Přesnost' };
@@ -29,9 +30,18 @@ export function getTotalTrainingPoints(monster) {
   );
 }
 
+// Přesnost má strop 98 (MonsterSystem.calculateStats) – na něm se už body do Přesnosti nepřidávají.
+export const PRECISION_MAX = 98;
+export function precisionMaxed(monster, stat = 'precision') {
+  return stat === 'precision' && (Number(monster?.stats?.precision) || 0) >= PRECISION_MAX;
+}
+
 export function addTrainingPoints(monster, stat, amount = 1) {
   if (!monster || !STAT_NAMES.includes(stat)) {
     return { added: 0, total: getTotalTrainingPoints(monster) };
+  }
+  if (precisionMaxed(monster, stat)) {
+    return { added: 0, total: getTotalTrainingPoints(monster), capped: true };
   }
 
   monster.trainingPoints ??= {};
@@ -87,7 +97,7 @@ export function addTrainingPoints(monster, stat, amount = 1) {
 
   monster.history ??= [];
   monster.history.push(
-    `Získalo ${allowed} ${allowed === 1 ? 'tréninkový bod' : allowed < 5 ? 'tréninkové body' : 'tréninkových bodů'} do statistiky ${TRAINING_STAT_LABELS[stat] ?? stat}.`
+    tr("Získalo {allowed} {v} do statistiky {v2}.", { allowed: tr(allowed), v: tr(allowed === 1 ? 'tréninkový bod' : allowed < 5 ? 'tréninkové body' : 'tréninkových bodů'), v2: tr(TRAINING_STAT_LABELS[stat] ?? stat) })
   );
 
   if (monster.history.length > 50) {

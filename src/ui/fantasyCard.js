@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { closeStateKey } from './heroCard/tabSprites.js';
+import { tr } from '../i18n/lang.js';
 
 // Společné prvky karet ve stylu karty hrdiny: tmavě modrý panel se zlatým rámem,
 // písmo Lora (public/assets/fonts), zlatá tlačítka, potvrzovací okno a tlačítko Zavřít z obrázků stavů.
@@ -10,9 +11,16 @@ export const CARD_GOLD = 0xd6a23a;
 // Nahoře je lišta karet (ui/cardTabBar.js), panel začíná pod ní.
 export const CARD_PANEL = { x: 80, y: 100, w: 1760, h: 926 };
 
+// Text se překládá podle zvoleného jazyka (i18n/lang.js) – při vytvoření i při setText.
+const translateSetText = (text) => {
+  const setText = text.setText;
+  text.setText = (value) => setText.call(text, Array.isArray(value) ? value.map((v) => tr(v)) : tr(value));
+  return text;
+};
+
 export function cardText(scene, x, y, value, options = {}) {
-  return scene.add
-    .text(x, y, String(value ?? ''), {
+  return translateSetText(scene.add
+    .text(x, y, tr(value), {
       fontFamily: CARD_FONT,
       fontSize: `${options.size ?? 20}px`,
       fontStyle: options.bold ? 'bold' : 'normal',
@@ -24,7 +32,7 @@ export function cardText(scene, x, y, value, options = {}) {
       lineSpacing: options.lineSpacing ?? 4
     })
     .setOrigin(options.originX ?? 0, options.originY ?? 0)
-    .setResolution(2);
+    .setResolution(2));
 }
 
 // Částka zlata s ikonou mince místo zkratky: [prefix] 120 (mince) [rest].

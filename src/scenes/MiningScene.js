@@ -10,6 +10,8 @@ import {
 } from '../systems/MiningSystem.js';
 import { CARD_GOLD, cardText, cardButton, uiWindow, uiTitle, uiProgressBar } from '../ui/fantasyCard.js';
 import { openLoot } from './LootScene.js';
+import { tr } from '../i18n/lang.js';
+import { gatherXpTier } from '../systems/AlchemySystem.js';
 
 // Okno naleziště (E u hnědého kruhu ve světě). Bez minihry: Těžit → ukazatel 3–8 s
 // → kořist v okně kořisti (vzít vybrané / vše / nic). ESC zavře; přerušená těžba nic nestojí.
@@ -51,11 +53,13 @@ export default class MiningScene extends Phaser.Scene {
     uiWindow(this, X, Y, W, H, { shade: 0.45 });
 
     const d = this.deposit;
-    uiTitle(this, X + 36, Y + 24, this.hidden ? `Skrytá žíla – ${d.name}` : d.name, { icon: 'pickaxe', size: 34 });
+    uiTitle(this, X + 36, Y + 24, this.hidden ? tr("Skrytá žíla – {name}", { name: tr(d.name) }) : d.name, { icon: 'pickaxe', size: 34 });
     cardText(this, X + 36, Y + 70,
-      `${d.region} – ${d.biome} · ${DEPOSIT_TYPES[d.type]} · Těžba ${d.minLevel}+ · krumpáč ${TIER_LABEL[d.tier]}`,
+      tr("{region} – {biome} · {v} · Těžba {minLevel}+ · krumpáč {v2}", { region: tr(d.region), biome: tr(d.biome), v: tr(DEPOSIT_TYPES[d.type]), minLevel: tr(d.minLevel), v2: tr(TIER_LABEL[d.tier]) }),
       { size: 18, color: '#d9b98a' });
     this.levelText = cardText(this, X + W - 36, Y + 30, '', { size: 19, color: '#f1dcc0', originX: 1 });
+    // Zvýhodnění zkušeností: naleziště na tvé úrovni ×2 (zlatě), o 1–3 níž ×1,5 (zeleně).
+    this.xpTierText = cardText(this, X + W - 36, Y + 104, '', { size: 18, bold: true, originX: 1 });
     this.gearText = cardText(this, X + 36, Y + 108, '', { size: 18, color: '#f3e4bd', lineSpacing: 6 });
     this.tableLayer = this.add.container(0, 0);
 
@@ -85,16 +89,18 @@ export default class MiningScene extends Phaser.Scene {
   refresh() {
     const prof = this.state.professions.mining;
     const spec = MINING_SPECIALIZATIONS.find((s) => s.id === specialization(this.state));
-    this.levelText.setText(`Těžba úr. ${prof.level} (${miningClass(prof.level).id})  ·  ${prof.exp} / ${prof.next} XP`);
+    this.levelText.setText(tr("Těžba úr. {level} ({id})  ·  {exp} / {next} XP", { level: tr(prof.level), id: tr(miningClass(prof.level).id), exp: tr(prof.exp), next: tr(prof.next) }));
+    const xpTier = gatherXpTier(prof.level, this.deposit.minLevel);
+    this.xpTierText.setText(xpTier.factor >= 2 ? tr('Naleziště na tvé úrovni: zkušenosti ×2') : xpTier.factor > 1 ? tr('Naleziště o 1–3 úrovně níž: zkušenosti ×1,5') : '').setColor(xpTier.color);
     const pick = bestPickaxe(this.state);
-    this.gearText.setText(`Krumpáč: ${pick?.name ?? '— chybí —'}${spec ? `   ·   Specializace: ${spec.name}` : ''}\n` +
-      `Doba těžby: ${miningSeconds(this.state, this.deposit).toFixed(1).replace('.', ',')} s`);
+    this.gearText.setText(tr("Krumpáč: {v}{v2}\n", { v: tr(pick?.name ?? '— chybí —'), v2: tr(spec ? tr("   ·   Specializace: {name}", { name: tr(spec.name) }) : '') }) +
+      tr("Doba těžby: {v} s", { v: tr(miningSeconds(this.state, this.deposit).toFixed(1).replace('.', ',')) }));
 
     this.tableLayer.removeAll(true);
     const d = this.deposit;
     let y = Y + 180;
     if (d.special) {
-      this.line(X + 36, y, `Tahy: ${specialDraws(this.state, d)} (každý 1 kus z tabulky)`, { bold: true });
+      this.line(X + 36, y, tr("Tahy: {specialDraws} (každý 1 kus z tabulky)", { specialDraws: tr(specialDraws(this.state, d)) }), { bold: true });
       y += 36;
       for (const row of specialTable(this.state, d).sort((a, b) => b.percent - a.percent)) {
         this.line(X + 56, y, itemName(row.id), { color: rarityColor(row.id) });
@@ -107,17 +113,17 @@ export default class MiningScene extends Phaser.Scene {
       this.line(X + 36, y, 'Hlavní surovina:', { bold: true });
       this.line(X + 240, y, `${itemName(d.main)}  ${min}–${max} ks${rolls}`, { color: rarityColor(d.main), bold: true });
       y += 30;
-      this.line(X + 240, y, `Šance na +1 kus: ${pct(extraChance(this.state, d))}`, { color: '#cfd6de', size: 17 });
+      this.line(X + 240, y, tr("Šance na +1 kus: {pct}", { pct: tr(pct(extraChance(this.state, d))) }), { color: '#cfd6de', size: 17 });
       y += 40;
       const sides = availableSides(this.state, d);
       const locked = (d.sides ?? []).filter((id) => !sides.includes(id));
       this.line(X + 36, y, 'Vedlejší nález:', { bold: true });
       this.line(X + 240, y, sides.length
-        ? `${this.hidden ? 'jistý' : pct(sideChance(this.state, d))} – ${sides.map(itemName).join(' nebo ')}`
+        ? `${this.hidden ? tr('jistý') : pct(sideChance(this.state, d))} – ${sides.map((id) => tr(itemName(id))).join(tr(' nebo '))}`
         : '—', { color: '#cfd6de' });
       y += 28;
       if (locked.length) {
-        this.line(X + 240, y, `Až s vyšší úrovní: ${locked.map((id) => `${itemName(id)} (${MINING_MATERIAL_BY_ID[id].level})`).join(', ')}`, { color: '#8d8378', size: 16 });
+        this.line(X + 240, y, tr("Až s vyšší úrovní: {v}", { v: tr(locked.map((id) => `${itemName(id)} (${MINING_MATERIAL_BY_ID[id].level})`).join(', ')) }), { color: '#8d8378', size: 16 });
         y += 28;
       }
       y += 12;
@@ -129,7 +135,7 @@ export default class MiningScene extends Phaser.Scene {
       y += 40;
     }
     if (!this.hidden && !d.special && this.state.mining.log[d.id] > 0) {
-      this.line(X + 36, y, `Vytěženo: ${this.state.mining.log[d.id]}×`, { color: '#8d8378', size: 16 });
+      this.line(X + 36, y, tr("Vytěženo: {v}×", { v: tr(this.state.mining.log[d.id]) }), { color: '#8d8378', size: 16 });
     }
 
     const check = checkDeposit(this.state, d, { hidden: this.hidden, spotKey: this.spotKey });
@@ -151,7 +157,7 @@ export default class MiningScene extends Phaser.Scene {
     const { elapsed, total } = this.working;
     const ratio = Math.min(1, elapsed / total);
     this.bar.setVisible(true).set(ratio);
-    this.workText.setText(`Těžíš… ${(Math.max(0, total - elapsed) / 1000).toFixed(1).replace('.', ',')} s`);
+    this.workText.setText(tr("Těžíš… {v} s", { v: tr((Math.max(0, total - elapsed) / 1000).toFixed(1).replace('.', ',')) }));
     if (elapsed >= total) this.finish();
   }
 
@@ -170,12 +176,13 @@ export default class MiningScene extends Phaser.Scene {
       return;
     }
     SaveSystem.save(this.state);
-    const lines = [`Těžba: +${result.xp} XP`];
-    if (result.levelsGained > 0) lines.push(`Těžba postoupila na úroveň ${result.level}!`);
-    if (result.rare.length) lines.push(`Vzácný nález: ${result.rare.map(itemName).join(', ')}!`);
-    if (result.revealedHidden) lines.push(`Průzkumník: odhalil jsi Skrytou žílu (${depositById(result.revealedHidden.deposit).name}) na 30 min.`);
+    const lines = [tr("Těžba: +{xp} XP", { xp: tr(result.xp) })];
+    if (result.levelsGained > 0) lines.push(tr("Těžba postoupila na úroveň {level}!", { level: tr(result.level) }));
+    if (result.rare.length) lines.push(tr("Vzácný nález: {v}!", { v: tr(result.rare.map(itemName).join(', ')) }));
+    if (result.wear) lines.push(result.wear); // výdrž krumpáče a nástrojů
+    if (result.revealedHidden) lines.push(tr("Průzkumník: odhalil jsi Skrytou žílu ({name}) na 30 min.", { name: tr(depositById(result.revealedHidden.deposit).name) }));
     const status = depositStatus(this.state, this.deposit, Date.now(), this.spotKey);
-    if (!this.hidden && !status.ready && status.until) lines.push(`Naleziště se obnoví za ${formatWait(status.until - Date.now())}.`);
+    if (!this.hidden && !status.ready && status.until) lines.push(tr("Naleziště se obnoví za {formatWait}.", { formatWait: tr(formatWait(status.until - Date.now())) }));
     openLoot(this, {
       state: this.state,
       title: 'Vytěženo',

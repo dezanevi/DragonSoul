@@ -14,6 +14,7 @@
 // Kořist se do inventáře nedává tady – potvrdí ji hráč v okně kořisti.
 // ======================================================================
 
+import { tr } from '../i18n/lang.js';
 import { formatGameDuration } from './TimeSystem.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
@@ -22,10 +23,10 @@ import {
   MINING_RARITY, MINING_RULES, DEPOSITS, DEPOSIT_BY_ID, PICKAXES, MINING_MATERIAL_BY_ID, MINING_SPECIALIZATIONS,
   xpToNextMiningLevel, TIER_LABEL
 } from '../data/mining.js';
-import { getItemCount, removeItem, addItem } from './InventorySystem.js';
+import { getItemCount, removeItem, addItem, isToolEquipped, equippedToolId, toolSlotFor, wearTool, wearMessage } from './InventorySystem.js';
 import { getTalentBonuses } from './TalentSystem.js';
-import { exploreBonus, professionXpMultiplier } from './AlchemySystem.js';
-import { TOOL_MOD, toolModOf } from '../data/items.js';
+import { exploreBonus, professionXpMultiplier, gatherXpTier } from './AlchemySystem.js';
+import { TOOL_MOD, toolModOf, getItem } from '../data/items.js';
 
 const HOUR = 3600000;
 const GEMLIKE = new Set(['gem', 'elemental', 'crystal']);
@@ -51,14 +52,16 @@ export function normalizeMining(state) {
 export const miningLevel = (state) => normalizeMining(state) && state.professions.mining.level;
 export const depositById = (id) => DEPOSIT_BY_ID[id] ?? null;
 export const specialization = (state) => normalizeMining(state).specialization;
-export const hasTool = (state, id) => getItemCount(state, id) > 0;
+// Nástroj se slotem (krumpáč, kladivo na rudu…) platí jen vybavený; ostatní (Důlní podpěra) z inventáře.
+export const hasTool = (state, id) => (toolSlotFor(getItem(id)) ? isToolEquipped(state, id) : getItemCount(state, id) > 0);
 
 // Nejlepší krumpáč, který hráč smí použít (úroveň Těžby ≥ úroveň krumpáče).
 export function bestPickaxe(state) {
   const level = miningLevel(state);
-  return [...PICKAXES].reverse().find((p) => getItemCount(state, p.id) > 0 && level >= p.level) ?? null;
+  return PICKAXES.find((p) => p.id === equippedToolId(state, 'pickaxe') && level >= p.level) ?? null;
 }
-const ownedPickaxe = (state) => [...PICKAXES].reverse().find((p) => getItemCount(state, p.id) > 0) ?? null;
+const ownedPickaxe = (state) => PICKAXES.find((p) => p.id === equippedToolId(state, 'pickaxe')) ?? null;
+const pickaxeInBag = (state) => [...PICKAXES].reverse().find((p) => getItemCount(state, p.id) > 0) ?? null;
 
 // ------------------------------------------------------------ stav naleziště
 
@@ -92,25 +95,28 @@ export const formatWait = (ms) => formatGameDuration(ms);
 // Může hráč naleziště těžit? { ok, reason }
 export function checkDeposit(state, deposit, { hidden = false, now = Date.now(), spotKey = null } = {}) {
   const level = miningLevel(state);
-  if (level < deposit.minLevel) return { ok: false, reason: `Potřebuješ Těžbu na úrovni ${deposit.minLevel} (máš ${level}).` };
+  if (level < deposit.minLevel) return { ok: false, reason: tr("Potřebuješ Těžbu na úrovni {minLevel} (máš {level}).", { minLevel: tr(deposit.minLevel), level: tr(level) }) };
   const pick = bestPickaxe(state);
   if (!pick) {
     const owned = ownedPickaxe(state);
-    return { ok: false, reason: owned ? `${owned.name} vyžaduje Těžbu ${owned.level}.` : 'Potřebuješ krumpáč (Hornický mistr v kovárně Greenvale).' };
+    const bag = !owned && pickaxeInBag(state);
+    return { ok: false, reason: owned ? tr("{name} vyžaduje Těžbu {level}.", { name: tr(owned.name), level: tr(owned.level) })
+      : bag ? tr('Krumpáč ({name}) máš v inventáři – vybav ho do slotu Nástroje (karta Inventář).', { name: tr(bag.name) })
+      : 'Potřebuješ krumpáč (Hornický mistr v kovárně Greenvale).' };
   }
   if (pick.tier < deposit.tier) {
     const need = PICKAXES.find((p) => p.tier === deposit.tier && !p.starter);
-    return { ok: false, reason: `Potřebuješ ${need.name} (stupeň ${TIER_LABEL[need.tier]}) nebo lepší.` };
+    return { ok: false, reason: tr("Potřebuješ {name} (stupeň {v}) nebo lepší.", { name: tr(need.name), v: tr(TIER_LABEL[need.tier]) }) };
   }
   if (deposit.tool && !hasTool(state, deposit.tool)) {
-    return { ok: false, reason: `Potřebuješ nástroj: ${toolName(deposit.tool)}.` };
+    return { ok: false, reason: tr("Potřebuješ nástroj: {toolName}.", { toolName: tr(toolName(deposit.tool)) }) };
   }
   if (hidden) {
     if (!hasTool(state, 'tool_support')) return { ok: false, reason: 'Skrytou žílu otevře jen Důlní podpěra s kovovým hrotem.' };
     return { ok: true, reason: '' };
   }
   const status = depositStatus(state, deposit, now, spotKey);
-  if (!status.ready) return { ok: false, reason: `Naleziště je vytěžené – obnoví se za ${formatWait(status.until - now)}.` };
+  if (!status.ready) return { ok: false, reason: tr("Naleziště je vytěžené – obnoví se za {formatWait}.", { formatWait: tr(formatWait(status.until - now)) }) };
   return { ok: true, reason: '' };
 }
 
@@ -206,14 +212,17 @@ export function rareFindChances(state, deposit, { hidden = false } = {}) {
   return list;
 }
 
+// Zkušenosti z těžby ×0,5 (dřív šla Těžba na úroveň 100 nejrychleji ze všech dovedností, ~920 těžení).
+const MINING_XP_SCALE = 0.5;
 export function miningXp(state, deposit, { hidden = false } = {}) {
   const level = miningLevel(state);
-  let xp = (15 + 4 * deposit.minLevel) * (deposit.special ? MINING_RULES.specialXp : MINING_RARITY[deposit.rarity].xp);
+  let xp = (15 + 4 * deposit.minLevel) * (deposit.special ? MINING_RULES.specialXp : MINING_RARITY[deposit.rarity].xp) * MINING_XP_SCALE;
   if (hidden) xp *= MINING_RULES.hiddenXp;
   if (!(state.mining.log[deposit.id] > 0)) xp *= 2;
   const over = level - deposit.minLevel;
   if (over >= 40) xp *= 0.2;
   else if (over >= 20) xp *= 0.5;
+  xp *= gatherXpTier(level, deposit.minLevel).factor; // na tvé úrovni ×2, o 1–3 níž ×1,5
   if (specialization(state) === 'deep' && MINES.has(deposit.type)) xp *= 1.1;
   return Math.max(1, Math.round(xp * professionXpMultiplier(state)));
 }
@@ -291,8 +300,20 @@ export function mineDeposit(state, deposit, { hidden = false, random = Math.rand
   }
 
   const levelsGained = addMiningXp(state, xp);
+  // Výdrž: krumpáč, potřebný nástroj naleziště a pomocné nástroje, které při těžbě pomohly.
+  const used = new Set(['pickaxe']);
+  const helper = (id, applies) => { if (applies && isToolEquipped(state, id)) used.add(id); };
+  if (deposit.tool) helper(deposit.tool, true);
+  helper('tool_ore_hammer', !deposit.special && (isOre(deposit) || deposit.main === 'coal'));
+  helper('tool_wedge', isOre(deposit));
+  helper('tool_crystal_tongs', isGemlike(deposit));
+  helper('tool_drill', deposit.type === 'deep');
+  helper('tool_astral_hammer', deposit.special === 'runic' || ASTRAL.has(deposit.main));
+  helper('tool_chisel', true);
+  const wear = wearMessage([...used].map((slotId) => wearTool(state, slotId)));
   return {
     ok: true,
+    wear,
     items: [...loot.entries()].map(([id, qty]) => ({ id, qty })),
     xp,
     levelsGained,
@@ -342,7 +363,7 @@ export function useMiningMap(state, now = Date.now()) {
   normalizeMining(state);
   if (activeHidden(state, now)) return { ok: false, message: 'Jednu Skrytou žílu už máš odhalenou – nejdřív ji vytěž.' };
   const hidden = revealHiddenVein(state, state.region || 'Greenvale', now);
-  return { ok: true, message: `Mapa odhalila Skrytou žílu (${depositById(hidden.deposit).name}) v regionu ${hidden.region} na 30 min. Otevře ji Důlní podpěra.` };
+  return { ok: true, message: tr("Mapa odhalila Skrytou žílu ({name}) v regionu {region} na 30 min. Otevře ji Důlní podpěra.", { name: tr(depositById(hidden.deposit).name), region: tr(hidden.region) }) };
 }
 
 // Zapomenutá truhla horníka: rudy podle úrovně Těžby a 20–60 zlata (přímo do inventáře).
@@ -356,7 +377,7 @@ export function openMinerChest(state, random = Math.random) {
   const gold = roll(random, 20, 60);
   state.gold = (Math.floor(Number(state.gold) || 0)) + gold;
   const name = MINING_MATERIAL_BY_ID[ore]?.name ?? ore;
-  return { ok: true, message: `Truhla horníka: ${name} ×${qty - left}, ${gold} zlata${left ? ` (${left} ks se nevešlo)` : ''}.` };
+  return { ok: true, message: tr("Truhla horníka: {name} ×{v}, {gold} zlata{v2}.", { name: tr(name), v: tr(qty - left), gold: tr(gold), v2: tr(left ? tr(" ({left} ks se nevešlo)", { left: tr(left) }) : '') }) };
 }
 
 // ------------------------------------------------------------ specializace
@@ -365,15 +386,15 @@ export function chooseSpecialization(state, id) {
   normalizeMining(state);
   const spec = MINING_SPECIALIZATIONS.find((s) => s.id === id);
   if (!spec) return { ok: false, message: 'Neznámá specializace.' };
-  if (miningLevel(state) < MINING_RULES.specializationLevel) return { ok: false, message: `Specializace se odemkne na Těžbě ${MINING_RULES.specializationLevel}.` };
-  if (state.mining.specialization === id) return { ok: false, message: `${spec.name} už je tvoje specializace.` };
+  if (miningLevel(state) < MINING_RULES.specializationLevel) return { ok: false, message: tr("Specializace se odemkne na Těžbě {specializationLevel}.", { specializationLevel: tr(MINING_RULES.specializationLevel) }) };
+  if (state.mining.specialization === id) return { ok: false, message: tr("{name} už je tvoje specializace.", { name: tr(spec.name) }) };
   const cost = state.mining.specialization ? MINING_RULES.specializationChangeCost : 0;
   const gold = Math.floor(Number(state.gold) || 0);
-  if (gold < cost) return { ok: false, message: `Změna specializace stojí ${cost} zlata.` };
+  if (gold < cost) return { ok: false, message: tr("Změna specializace stojí {cost} zlata.", { cost: tr(cost) }) };
   state.gold = gold - cost;
   state.mining.specialization = id;
   state.mining.specChanges += cost ? 1 : 0;
-  return { ok: true, message: `Specializace Těžby: ${spec.name}${cost ? ` (−${cost} zlata)` : ''}.` };
+  return { ok: true, message: tr("Specializace Těžby: {name}{v}.", { name: tr(spec.name), v: tr(cost ? tr(" (−{cost} zlata)", { cost: tr(cost) }) : '') }) };
 }
 
 export const allDeposits = () => DEPOSITS;

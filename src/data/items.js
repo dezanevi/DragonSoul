@@ -9,9 +9,11 @@
 //   effect    zamýšlený účinek výbavy (bonusy statistik zatím systém nepočítá)
 
 import { FISH, WATER_MATERIALS, BAITS, RODS, METAL_PARTS, RARITY } from './fishing.js';
+import { parseEnchantedId, enchantText, ENCHANTABLE_SLOTS } from './enchanting.js';
+import { splitItemId, reinforceSlots } from './reinforcing.js';
 import { NEW_HERBS, STAPLES, MEATS, INTERMEDIATES, RECIPES, outputItemId, describeEffect } from './cooking.js';
 import { ALCHEMY_INTERMEDIATES, ALCHEMY_RECIPES, alchemyOutputId, describeAlchemy, alchemyUseContext, GAME_ITEM_RECIPES } from './alchemy.js';
-import { SMITHING_INTERMEDIATES, SMITHING_RECIPES, SMITHING_SET_TIERS, smithingOutputId, describeSmithing } from './smithing.js';
+import { SMITHING_INTERMEDIATES, SMITHING_RECIPES, SMITHING_SET_TIERS, smithingOutputId, describeSmithing, describeGearBonus } from './smithing.js';
 import { MINING_MATERIALS, MINING_RARITY, PICKAXES, MINING_TOOLS, RARE_FINDS, TIER_LABEL } from './mining.js';
 import { HERB_CATALOG, HERB_RARITY, HERB_SITES, SICKLES, SICKLE_EFFECTS, HERB_RARE_FINDS, HERB_TIER_LABEL, ITEM_RARITY, BIOMES } from './herbalism.js';
 import { CRAFTING_INTERMEDIATES, CRAFTING_RECIPES, ALL_CRAFTING, craftingOutputId, describeCrafting } from './crafting.js';
@@ -93,6 +95,13 @@ const KEY_ITEMS = [
   item('dragon_seal', 'Dračí pečeť', 'keys', 'icons01_031', 'Otevře příběhovou bránu nebo přístup k dračímu místu.', { stack: 1, rarity: 'legendary' }),
   item('teleport_crystal', 'Krystal pro teleportaci', 'keys', 'icons01_039', 'Aktivuje či opravuje magický kámen pro budoucí rychlé cestování.', { rarity: 'rare' })
 ];
+
+// Knihy schopností (vzácná kořist, MonsterSkillSystem.rollSkillBook): naučí monstrum elementu
+// jednu schopnost elementu – v kartě Parta (tlačítko Naučit z knihy).
+const SKILL_BOOKS = [['fire', 'Fire'], ['water', 'Water'], ['earth', 'Earth'], ['air', 'Air'], ['verdant', 'Verdant'], ['dark', 'Dark'], ['light', 'Light']]
+  .map(([element, label]) => item(`skill_book_${element}`, `Kniha schopností: ${label}`, 'other', 'icons01_033',
+    `Naučí monstrum elementu ${label} jednu schopnost elementu, na kterou má úroveň. Použij v kartě Parta (Naučit z knihy). Když má monstrum plno, jednu schopnost zapomene – strážný na radnici ji vrátí.`,
+    { rarity: 'rare', price: 120, stack: 20, use: { type: 'skillBook', element }, skillBook: element }));
 
 // ------------------------------------------------------ 6. suroviny
 const RAW = [
@@ -457,12 +466,12 @@ for (const m of MINING_MATERIALS) {
 const SMITH_ICONS = { weapon: 'icons01_013', shield: 'icons03_143', helmet: 'icons03_141', armor: 'icons03_143', legs: 'icons03_143', boots: 'icons03_150' };
 const levelRarity = (level) => (level >= 91 ? 'legendary' : level >= 71 ? 'epic' : level >= 51 ? 'rare' : level >= 31 ? 'uncommon' : 'common');
 const SMITHING_ITEMS = [
-  ...SMITHING_INTERMEDIATES.filter((r) => r.id !== 'iron_clasp').map((r) => item(r.id, r.name, 'materials', 'icons01_046',
+  ...SMITHING_INTERMEDIATES.filter((r) => r.id !== 'iron_clasp' && !r.output).map((r) => item(r.id, r.name, 'materials', 'icons01_046',
     `Kovářský mezivýrobek (Kovářství ${r.level}). Tavení a díly pro další recepty.`, { smithing: true })),
   ...SMITHING_RECIPES.filter((r) => !r.output).map((r) => {
     const e = r.effect;
     if (e.reinforce) {
-      return item(smithingOutputId(r), r.name, 'other', 'icons01_046', `Kovářství ${r.level}. ${describeSmithing(e)} Použije se mimo souboj.`,
+      return item(smithingOutputId(r), r.name, 'other', 'icons01_046', `Kovářství ${r.level}. ${describeSmithing(e)} Použij v Inventáři a vyber kus výbavy.`,
         { use: { type: 'reinforce', recipe: r.id }, rarity: levelRarity(r.level), smithing: true });
     }
     return item(smithingOutputId(r), r.name, 'armor', SMITH_ICONS[e.slot], `Kovářství ${r.level}. ${describeSmithing(e)}`,
@@ -506,7 +515,7 @@ const HERBALISM_ITEMS = [
 ];
 
 export const ITEMS = Object.fromEntries(
-  [...CONSUMABLES, ...CRYSTALS, ...GEAR, ...ACCESSORIES, ...KEY_ITEMS, ...RAW, ...Object.values(MATERIALS), ...FISHING_ITEMS, ...COOKING_ITEMS, ...ALCHEMY_ITEMS,
+  [...CONSUMABLES, ...CRYSTALS, ...GEAR, ...ACCESSORIES, ...KEY_ITEMS, ...SKILL_BOOKS, ...RAW, ...Object.values(MATERIALS), ...FISHING_ITEMS, ...COOKING_ITEMS, ...ALCHEMY_ITEMS,
     ...MINING_ITEMS.filter((it) => !EXISTING_BEFORE_MINING[it.id]), ...SMITHING_ITEMS, ...HERBALISM_ITEMS, ...CRAFTING_ITEMS].map((it) => [it.id, it])
 );
 // Základní nástroje od NPC (dárky): běžné, bez bonusů, výkup za 1 zlatý (hodnota 2).
@@ -572,7 +581,7 @@ for (const r of CRAFTING_RECIPES.filter((x) => x.output)) {
   if (r.effect?.slot) Object.assign(target, craftExtra(r));
 }
 
-// 16 rostlin Sběru bylin: vzácnost, výkupní cena a popis výskytu podle herbalism.js.
+// Rostliny Sběru bylin: vzácnost, výkupní cena a popis výskytu podle herbalism.js.
 for (const herb of HERB_CATALOG) {
   const target = ITEMS[herb.id];
   if (!target) continue;
@@ -768,7 +777,55 @@ for (const [id, n] of Object.entries(ICONS11)) {
   }
 }
 
-export const getItem = (id) => ITEMS[id] ?? null;
+export const getItem = (id) => ITEMS[id] ?? reinforcedItem(id) ?? enchantedItem(id);
+
+// Vyztužený kus (data/reinforcing.js): „základ+Dnn“ – trvalá výztuha Kovářství přičtená k bonusům.
+const REINFORCED = new Map();
+const SMITH_BY_RECIPE = Object.fromEntries(SMITHING_RECIPES.map((r) => [r.id, r]));
+function reinforcedItem(id) {
+  if (!id || !String(id).includes('+')) return null;
+  const parts = splitItemId(id);
+  if (!parts.reinforce || parts.enchant) return null;
+  if (REINFORCED.has(id)) return REINFORCED.get(id);
+  const base = ITEMS[parts.base];
+  const recipe = SMITH_BY_RECIPE[parts.reinforce];
+  const e = recipe?.effect;
+  if (!base?.gear || !e?.reinforce || !reinforceSlots(e).includes(base.slot)) return null;
+  const add = (a = {}, b = {}) => { const out = { ...a }; for (const [k, v] of Object.entries(b)) out[k] = (Number(out[k]) || 0) + v; return out; };
+  const item = {
+    ...base, id, baseId: base.id, stack: 1,
+    name: `${base.name} · ${recipe.name}`,
+    description: `${base.description ?? ''} Výztuha: ${describeGearBonus(e)}.`,
+    gear: { ...base.gear, bonus: add(base.gear.bonus, e.bonus), resist: add(base.gear.resist, e.resist), elementDamage: add(base.gear.elementDamage, e.elementDamage) },
+    reinforcement: { recipe: recipe.id, itemId: smithingOutputId(recipe) }
+  };
+  REINFORCED.set(id, item);
+  return item;
+}
+
+// Očarovaný kus (data/enchanting.js): varianta základního předmětu s bonusem navíc
+// (i vyztuženého – „základ+Dnn~statistikaN“).
+const ENCHANTED = new Map();
+function enchantedItem(id) {
+  if (!id || !String(id).includes('~')) return null;
+  if (ENCHANTED.has(id)) return ENCHANTED.get(id);
+  const parsed = parseEnchantedId(id);
+  const base = parsed && (ITEMS[parsed.baseId] ?? reinforcedItem(parsed.baseId));
+  if (!base?.gear || !ENCHANTABLE_SLOTS.includes(base.slot)) return null;
+  const { stat, tier } = parsed;
+  const value = stat.values[tier.tier - 1];
+  const bonus = { ...(base.gear.bonus ?? {}) };
+  bonus[stat.id] = (Number(bonus[stat.id]) || 0) + value;
+  const item = {
+    ...base, id, baseId: base.baseId ?? base.id, stack: 1,
+    name: `${base.name} · ${stat.label} ${tier.roman}`,
+    description: `${base.description ?? ''} Očarování: ${enchantText(stat, tier)}.`,
+    gear: { ...base.gear, bonus },
+    enchant: { stat: stat.id, tier: tier.tier, value }
+  };
+  ENCHANTED.set(id, item);
+  return item;
+}
 
 // Přejmenované materiály (sjednocení názvů esencí podle návrhu Alchymie). Staré kusy
 // v uložených hrách se při načtení převedou na nové předměty.

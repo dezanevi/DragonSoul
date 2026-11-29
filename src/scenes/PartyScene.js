@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
-import { getMonsterSkills } from '../systems/MonsterSkillSystem.js';
-import { addTrainingPoints, getTotalTrainingPoints } from '../systems/TrainingSystem.js';
-import { getMonsterSpecies } from '../systems/MonsterSystem.js';
+import { getMonsterSkills, pendingSkillChoices, chooseSkill, bookSkillOptions, skillBookId, learnFromBook, hasFreeSkillSlot, getSkill } from '../systems/MonsterSkillSystem.js';
+import { getItemCount, removeItem } from '../systems/InventorySystem.js';
+import { openSkillChoice, openSkillPick, openForgetPicker } from '../ui/skillChoice.js';
+import { addTrainingPoints, precisionMaxed, getTotalTrainingPoints } from '../systems/TrainingSystem.js';
+import { getMonsterSpecies, moveRange } from '../systems/MonsterSystem.js';
 import { getBondLevel } from '../systems/MonsterBondSystem.js';
-import { elementName } from '../systems/ElementSystem.js';
+import { elementName, normalizeElement } from '../systems/ElementSystem.js';
 import { createMonsterModel } from '../battle/monsterModels.js';
 import { monsterHeadKey, monsterStillKey } from '../battle/monsterAnimations.js';
 import { cardText, cardButton, openCardModal, drawCardFrame, CARD_FIT, CARD_PANEL, nineImage, uiTitle } from '../ui/fantasyCard.js';
@@ -27,12 +29,16 @@ import {
   HEADER,
   CLOSE_AREA
 } from '../ui/partyCardLayout.js';
+import { tr } from '../i18n/lang.js';
+
+// Tlačítko výběru schopnosti: pod panelem schopností (nad tlačítky Do úschovny / Propustit).
+const SKILL_CHOICE_Y = 722;
 
 // Karta Party (klávesa P nebo záložka Party). Podklad je obrázek karty (assets/ui/partyscene),
 // interaktivní prvky jsou výřezy z partyscene-buttons.png a monsterselect.png ve stavech
 // výchozí / hover / vybrané; šedá jen u tlačítek +, když nejsou body k přidělení
 // (a u nedostupných tlačítek). Úschovnu jde jen prohlížet – přesouvat monstra mezi partou
-// a úschovnou lze jen u Liory v domě léčitelky (data.storageAccess).
+// a úschovnou lze jen u Liory v domě léčitelky a u sudu ve sklepě hostince (data.storageAccess).
 
 const PARTY_LIMIT = 4;
 const MAX_FREE_TRAINING = 510; // stejný strop jako při načtení hry (SaveSystem)
@@ -263,10 +269,10 @@ export default class PartyScene extends Phaser.Scene {
 
     this.text(HEADER.infoX, HEADER.infoY,
       this.storageAccess
-        ? 'Jsi u Liory: můžeš přesouvat monstra mezi partou a úschovnou. Liora léčí partu i úschovnu.'
-        : 'Úschovnu tu jen prohlížíš – přesouvat monstra mezi partou a úschovnou jde u Liory v domě léčitelky.',
+        ? 'Jsi u úschovny: můžeš přesouvat monstra mezi partou a úschovnou.'
+        : 'Úschovnu tu jen prohlížíš – přesouvat monstra mezi partou a úschovnou jde u Liory nebo u sudu ve sklepě hostince.',
       { size: 16, color: this.storageAccess ? '#8fd3ff' : '#c9d3dd', wrap: 760, originY: 0.5, strokeThickness: 3 });
-    this.text(HEADER.countsX, HEADER.countsY, `Aktivní parta ${party.length}/${PARTY_LIMIT} · Úschovna ${storage.length}`, {
+    this.text(HEADER.countsX, HEADER.countsY, tr("Aktivní parta {length}/{PARTY_LIMIT} · Úschovna {length2}", { length: tr(party.length), PARTY_LIMIT: tr(PARTY_LIMIT), length2: tr(storage.length) }), {
       size: 17, originX: 1, color: '#f3e4bd', strokeThickness: 3
     });
 
@@ -306,7 +312,7 @@ export default class PartyScene extends Phaser.Scene {
         this.addModel(monster, rect.x + 52, rect.y + rect.h - 12, 0.5);
       }
       this.text(rect.x + 120, rect.y + 8, monster.name, { size: 22, bold: true });
-      this.text(rect.x + 120, rect.y + 37, `${this.speciesName(monster)} · ${elementName(monster.element)} · Úr. ${monster.level}`, {
+      this.text(rect.x + 120, rect.y + 37, tr("{speciesName} · {elementName} · Úr. {level}", { speciesName: tr(this.speciesName(monster)), elementName: tr(elementName(monster.element)), level: tr(monster.level) }), {
         size: 13, color: '#c9b98f', strokeThickness: 2
       });
       const { hp, maxHp } = this.hpBar(g, rect.x + 119, rect.y + rect.h - 28, 248, 16, monster);
@@ -357,7 +363,7 @@ export default class PartyScene extends Phaser.Scene {
     }
     this.layer.add(g);
     for (const [rect, monster] of items) {
-      this.text(rect.x + 44, rect.y + 2, `${monster.name} · Úr. ${monster.level}`, { size: 13, bold: true, strokeThickness: 2 });
+      this.text(rect.x + 44, rect.y + 2, tr("{name} · Úr. {level}", { name: tr(monster.name), level: tr(monster.level) }), { size: 13, bold: true, strokeThickness: 2 });
       this.hpBar(g, rect.x + 44, rect.y + 21, 150, 10, monster);
     }
   }
@@ -386,14 +392,14 @@ export default class PartyScene extends Phaser.Scene {
     const nameMax = DETAIL.elementDot.x - DETAIL.elementDot.r - 12 - 54 - 12 - DETAIL.textX;
     if (nameText.width > nameMax) nameText.setScale(nameMax / nameText.width);
     for (const o of renameIcon(this, DETAIL.textX + nameText.displayWidth + 4, DETAIL.nameY - 27, () => this.renameMonster(monster))) this.layer.add(o);
-    this.text(DETAIL.textX, DETAIL.line1Y - 8, `${this.speciesName(monster)} · ${elementName(monster.element)} · Úroveň ${monster.level} · ${where}`, {
+    this.text(DETAIL.textX, DETAIL.line1Y - 8, tr("{speciesName} · {elementName} · Úroveň {level} · {where}", { speciesName: tr(this.speciesName(monster)), elementName: tr(elementName(monster.element)), level: tr(monster.level), where: tr(where) }), {
       size: 16, color: '#c9b98f', strokeThickness: 2, originY: 0.5
     });
 
     const free = Math.max(0, Math.min(MAX_FREE_TRAINING, Number(monster.unspentTrainingPoints) || 0));
     const total = getTotalTrainingPoints(monster);
     this.text(DETAIL.textX, DETAIL.line2Y,
-      `Bond ${monster.bond ?? 0} (${getBondLevel(monster.bond)}) · ${ready.label} · Training Points: volné ${free}/${MAX_FREE_TRAINING}, použité ${total}/${MAX_TRAINING_TOTAL}`,
+      tr("Bond {v} ({getBondLevel}) · {label} · Training Points: volné {free}/{MAX_FREE_TRAINING}, použité {total}/{MAX_TRAINING_TOTAL}", { v: tr(monster.bond ?? 0), getBondLevel: tr(getBondLevel(monster.bond)), label: tr(ready.label), free: tr(free), MAX_FREE_TRAINING: tr(MAX_FREE_TRAINING), total: tr(total), MAX_TRAINING_TOTAL: tr(MAX_TRAINING_TOTAL) }),
       { size: 14, color: '#dbe6f3', strokeThickness: 2, originY: 0.5 });
 
     const bar = DETAIL.hpBar;
@@ -409,7 +415,7 @@ export default class PartyScene extends Phaser.Scene {
   renderStats(g, monster, free, total) {
     // Volné body k rozdělení – vlastní řádek dole v rámečku statistik.
     g.lineStyle(2, 0xc9a35a, 0.6).lineBetween(590, STATS.freeLineY, 1048, STATS.freeLineY);
-    this.text(STATS.freeX, STATS.freeY, `Volné body k rozdělení: ${free}`, {
+    this.text(STATS.freeX, STATS.freeY, tr("Volné body k rozdělení: {free}", { free: tr(free) }), {
       size: 22, bold: true, color: free > 0 ? '#ffd76a' : '#c9b98f', originX: 0.5, originY: 0.5, strokeThickness: 4
     });
     const training = monster.trainingPoints ?? {};
@@ -421,7 +427,8 @@ export default class PartyScene extends Phaser.Scene {
       const value = Number(monster.stats?.[stat]) || 0;
       const invested = Number(training[stat]) || 0;
       const progress = invested % TRAINING_PER_STAT_UP;
-      const canSpend = free > 0 && invested < MAX_TRAINING_PER_STAT && total < MAX_TRAINING_TOTAL;
+      // Přesnost má strop 98 – po něm další body nic nedají, tlačítko „+“ se zablokuje.
+      const canSpend = free > 0 && invested < MAX_TRAINING_PER_STAT && total < MAX_TRAINING_TOTAL && !precisionMaxed(monster, stat);
       const extra = bonuses[stat]?.bonus > 0 ? bonuses[stat] : null;
 
       this.text(extra ? STATS.valueX - 30 : STATS.valueX, y, String(value), { size: 22, bold: true, color: '#fff2c4', originX: 1, originY: 0.5 });
@@ -435,8 +442,8 @@ export default class PartyScene extends Phaser.Scene {
         g.fillStyle(0xffd23a, 1).fillPoints([{ x: cx, y: y - h }, { x: cx + h, y }, { x: cx, y: y + h }, { x: cx - h, y }], true);
       }
 
-      const bonusLine = extra ? `\nV souboji ${extra.value} (+${extra.bonus}): ${extra.parts.join(', ')}.` : '';
-      const rowInfo = `${STAT_LABELS[stat]} ${value}${bonusLine}\n${this.statEffect(stat, extra?.value ?? value)}`;
+      const bonusLine = extra ? tr("\nV souboji {value} (+{bonus}): {v}.", { value: tr(extra.value), bonus: tr(extra.bonus), v: tr(extra.parts.join(', ')) }) : '';
+      const rowInfo = `${tr(STAT_LABELS[stat])} ${value}${bonusLine}\n${this.statEffect(stat, extra?.value ?? value, invested)}`;
       // Najetí na řádek ukáže, co statistika dělá v boji.
       const rowZone = this.add.zone(STATS.labelX - 50, y - 18, 340, 36).setOrigin(0).setInteractive();
       rowZone.on('pointerover', () => this.showStatTip(rowInfo, y));
@@ -455,27 +462,115 @@ export default class PartyScene extends Phaser.Scene {
     });
   }
 
+  // Odhad účinku schopnosti místo „síly“ (mimo souboj bez cíle): útok = síla schopnosti + polovina
+  // Útoku (magie: Magické síly), před obranou cíle, × počet zásahů; léčení = HP; posílení = účinek.
+  skillEstimate(monster, skill) {
+    if (skill.category === 'healing') return skill.power ? tr('léčí {v} HP', { v: tr(Math.max(1, skill.power)) }) : '';
+    if (skill.category === 'buff') {
+      const amount = Number(skill.effect?.amount) || 0;
+      return amount ? tr('posílení +{v} na {d} tahy', { v: tr(amount), d: tr(Math.max(1, Math.floor(Number(skill.effect?.duration) || 1))) }) : '';
+    }
+    if (!skill.power) return '';
+    const stat = skill.category === 'magical' ? monster?.stats?.aether : monster?.stats?.force;
+    const hits = Math.max(1, Math.floor(Number(skill.hits) || 1));
+    return tr('≈{v} poškození', { v: tr(Math.max(1, Math.floor(skill.power + (Number(stat) || 1) * 0.5)) * hits) });
+  }
+
   renderSkills(monster) {
     const skills = getMonsterSkills(monster);
     if (skills.length === 0) {
       this.text(SKILLS.x + SKILLS.w / 2, SKILLS.rowsY[0] + 24, 'Žádné naučené schopnosti.', { size: 17, color: '#8f9aa6', originX: 0.5, originY: 0.5 });
       return;
     }
-    const shown = skills.slice(0, SKILLS.rowsY.length);
+    // Víc než 5 schopností (schopnost druhu + podpisová + 4 volby + Bond): řádky se zhustí.
+    const rows = skills.length <= SKILLS.rowsY.length
+      ? { ys: SKILLS.rowsY, h: SKILLS.h }
+      : (() => {
+        const first = SKILLS.rowsY[0] - 8;
+        const span = SKILLS.rowsY.at(-1) + SKILLS.h - first;
+        const step = Math.floor(span / Math.min(7, skills.length));
+        return { ys: Array.from({ length: Math.min(7, skills.length) }, (_, i) => first + i * step), h: step - 4 };
+      })();
+    const shown = skills.slice(0, rows.ys.length);
     // Jen schopnost (název a použití); podrobnosti útoku v tooltipu pod myší.
     shown.forEach((skill, index) => {
-      const y = SKILLS.rowsY[index];
+      const y = rows.ys[index];
       this.stateButton({
-        rect: { x: SKILLS.x, y, w: SKILLS.w, h: SKILLS.h }, kind: 'skill', selected: Boolean(skill.bondOnly),
-        onHover: () => this.showSkillTip(skill, y),
+        rect: { x: SKILLS.x, y, w: SKILLS.w, h: rows.h }, kind: 'skill', selected: Boolean(skill.bondOnly),
+        onHover: () => this.showSkillTip(skill, y, monster),
         onOut: () => this.hideSkillTip()
       });
     });
     shown.forEach((skill, index) => {
-      const y = SKILLS.rowsY[index];
-      // Bez počtu použití (pravidlo zrušeno) – vpravo síla útoku.
-      this.text(SKILLS.x + 22, y + SKILLS.h / 2, skill.name, { size: 19, bold: true, color: '#f3e4bd', originY: 0.5, strokeThickness: 3 });
-      if (skill.power) this.text(SKILLS.usesX, y + SKILLS.h / 2, `síla ${skill.power}`, { size: 17, color: '#dbe6f3', originX: 1, originY: 0.5 });
+      const y = rows.ys[index];
+      // Bez počtu použití (pravidlo zrušeno) – vpravo odhad účinku.
+      this.text(SKILLS.x + 22, y + rows.h / 2, skill.name, { size: 19, bold: true, color: '#f3e4bd', originY: 0.5, strokeThickness: 3 });
+      const est = this.skillEstimate(monster, skill);
+      if (est) this.text(SKILLS.usesX, y + rows.h / 2, est, { size: 17, color: '#dbe6f3', originX: 1, originY: 0.5 });
+    });
+    this.renderSkillChoiceButton(monster);
+  }
+
+  // Nevybraná schopnost (úroveň 10/20/40/80): zlaté tlačítko pod schopnostmi → okno 1 ze 4.
+  renderSkillChoiceButton(monster) {
+    const pending = pendingSkillChoices(monster);
+    if (!pending.length) { this.renderSkillBookButton(monster); return; }
+    const level = pending[0];
+    const label = tr('Vybrat novou schopnost (úr. {level})', { level });
+    const button = cardButton(this, null, SKILLS.x, SKILL_CHOICE_Y, SKILLS.w, 56, label, () => this.openSkillChoice(monster, level), { size: 20, active: true });
+    for (const o of button.objects) this.layer.add(o);
+  }
+
+  // Kniha schopností elementu monstra v inventáři: tlačítko Naučit z knihy (místo výběru milníku).
+  renderSkillBookButton(monster) {
+    const element = normalizeElement(monster.element);
+    const bookId = skillBookId(element);
+    const count = getItemCount(this.state, bookId);
+    if (!count || !bookSkillOptions(monster, element).length) return;
+    const label = tr('Naučit z knihy ({n})', { n: count });
+    const button = cardButton(this, null, SKILLS.x, SKILL_CHOICE_Y, SKILLS.w, 56, label, () => this.openSkillBook(monster, element, bookId), { size: 20, active: true });
+    for (const o of button.objects) this.layer.add(o);
+  }
+
+  openSkillBook(monster, element, bookId) {
+    this.hideSkillTip?.();
+    const learn = (skillId, forgetId, close) => {
+      const result = learnFromBook(monster, skillId, forgetId);
+      if (!result.success) { this.flash(tr(result.reason)); return; }
+      removeItem(this.state, bookId, 1);
+      close();
+      SaveSystem.save(this.state);
+      this.render();
+      this.flash(tr('{name} se z knihy naučilo {skill}.', { name: tr(monster.name), skill: tr(result.skill.name) }), '#ffd76a');
+    };
+    const ids = bookSkillOptions(monster, element);
+    openSkillPick(this, {
+      monster, ids, pickLabel: 'Naučit',
+      labels: ids.map(() => tr('Kniha: {element}', { element: tr(elementName(element)) })),
+      title: tr('Kniha schopností – {name}', { name: tr(monster.name) }),
+      subtitle: hasFreeSkillSlot(monster)
+        ? 'Vyber schopnost, kterou se monstrum naučí. Kniha se spotřebuje.'
+        : 'Monstrum má plno schopností – po výběru zvolíš, kterou zapomene. Kniha se spotřebuje.',
+      onPick: (skillId, close) => {
+        if (hasFreeSkillSlot(monster)) { learn(skillId, null, close); return; }
+        close();
+        openForgetPicker(this, { monster, newSkill: getSkill(skillId), onPick: (forgetId, close2) => learn(skillId, forgetId, close2) });
+      }
+    });
+  }
+
+  openSkillChoice(monster, level) {
+    this.hideSkillTip?.();
+    openSkillChoice(this, {
+      monster, level,
+      onPick: (skillId, close) => {
+        const result = chooseSkill(monster, level, skillId);
+        if (!result.success) { this.flash(result.reason); return; }
+        close();
+        SaveSystem.save(this.state);
+        this.render();
+        this.flash(tr('{name} se naučilo {skill}.', { name: tr(monster.name), skill: tr(result.skill.name) }), '#ffd76a');
+      }
     });
   }
 
@@ -497,16 +592,17 @@ export default class PartyScene extends Phaser.Scene {
   }
 
   // Tooltip s informacemi o útoku (vlevo od panelu schopností).
-  showSkillTip(skill, rowY) {
+  showSkillTip(skill, rowY, monster = null) {
     this.hideSkillTip();
     const STATUS = { poison: 'Otrava', sleep: 'Spánek', paralysis: 'Paralýza', freeze: 'Zmrazení', burn: 'Popálení', curse: 'Prokletí', stun: 'Omráčení', bleed: 'Krvácení' };
     const lines = [
-      `${CATEGORY_LABELS[skill.category] ?? skill.category} · ${elementName(skill.element)}${skill.bondOnly ? ' · Bond' : ''}`,
-      skill.power ? `Síla útoku ${skill.power} · přesnost ${Math.round((skill.accuracy ?? 1) * 100)} %` : `Přesnost ${Math.round((skill.accuracy ?? 1) * 100)} %`,
-      `Dosah ${skill.range ?? 1}`
+      `${tr(CATEGORY_LABELS[skill.category] ?? skill.category)} · ${tr(elementName(skill.element))}${skill.bondOnly ? ' · Bond' : ''}`,
+      this.skillEstimate(monster, skill) ? tr("{est} · přesnost {v2} %", { est: this.skillEstimate(monster, skill), v2: tr(Math.round((skill.accuracy ?? 1) * 100)) }) : tr("Přesnost {v} %", { v: tr(Math.round((skill.accuracy ?? 1) * 100)) }),
+      tr("Dosah {v}", { v: tr(skill.range ?? 1) })
     ];
-    if (skill.statusEffect) lines.push(`Efekt: ${STATUS[skill.statusEffect.id] ?? skill.statusEffect.id} (${Math.round((skill.statusEffect.chance ?? 0) * 100)} %, ${skill.statusEffect.duration ?? 1} tahy)`);
-    if (skill.effect?.stat) lines.push(`Posílení: ${skill.effect.stat} +${skill.effect.amount} na ${skill.effect.duration} tahy`);
+    if (['physical', 'magical'].includes(skill.category) && skill.power) lines.push(tr('Odhad před obranou cíle; v souboji ho sníží obrana a upraví element a úroveň.'));
+    if (skill.statusEffect) lines.push(tr("Efekt: {v} ({v2} %, {v3} tahy)", { v: tr(STATUS[skill.statusEffect.id] ?? skill.statusEffect.id), v2: tr(Math.round((skill.statusEffect.chance ?? 0) * 100)), v3: tr(skill.statusEffect.duration ?? 1) }));
+    if (skill.effect?.stat) lines.push(tr("Posílení: {stat} +{amount} na {duration} tahy", { stat: tr(skill.effect.stat), amount: tr(skill.effect.amount), duration: tr(skill.effect.duration) }));
     const w = 400;
     const title = cardText(this, 0, 0, skill.name, { size: 22, bold: true, color: '#ffe7ae' });
     const body = cardText(this, 0, 0, [...lines, '', skill.description ?? ''].join('\n').trim(), { size: 16, color: '#e8eef5', wrap: w - 40 });
@@ -551,7 +647,7 @@ export default class PartyScene extends Phaser.Scene {
       this.text(r.x + r.w / 2, r.y + r.h / 2, 'Do party', { size: 22, color: this.storageAccess ? '#f3e4bd' : '#b8bec4', originX: 0.5, originY: 0.5 });
     }
     if (!this.storageAccess) {
-      this.text(ACTIONS.store.x + ACTIONS.store.w / 2, ACTIONS.store.y - 14, 'Přesun jen u Liory', { size: 13, color: '#9aa6b2', originX: 0.5, originY: 0.5, strokeThickness: 2 });
+      this.text(ACTIONS.store.x + ACTIONS.store.w / 2, ACTIONS.store.y - 14, 'Přesun u Liory / v hostinci', { size: 13, color: '#9aa6b2', originX: 0.5, originY: 0.5, strokeThickness: 2 });
     }
     this.stateButton({ rect: ACTIONS.release, kind: 'release', onClick: () => this.requestRelease() });
   }
@@ -565,24 +661,19 @@ export default class PartyScene extends Phaser.Scene {
   }
 
   // Co statistika dělá v boji – srozumitelně a s čísly pro aktuální hodnotu.
-  statEffect(stat, value) {
-    const half = Math.floor(value / 2);
-    switch (stat) {
-      case 'vitality': return `Životy: monstrum má v boji ${value} HP. Když HP klesnou na 0, omdlí.`;
-      case 'force': return `Fyzické útoky: +${half} k poškození každého fyzického zásahu (polovina Síly).`;
-      case 'armor': return `Obrana proti fyzickým útokům: každý fyzický zásah je o ${half} slabší (polovina Zbroje).`;
-      case 'aether': return `Magické útoky: +${half} k poškození každého magického zásahu (polovina Magické síly).`;
-      case 'resolve': return `Obrana proti magii: každý magický zásah je o ${half} slabší (polovina Magické obrany).`;
-      case 'tempo': return value >= 12
-        ? 'Pohyb: v boji ujde 3 pole za tah (Rychlost 12 a víc).'
-        : `Pohyb: v boji ujde 2 pole za tah. Od Rychlosti 12 ujde 3 pole (chybí ${12 - value}).`;
-      case 'precision': {
-        const diff = (value - 80) * 0.5;
-        const reach = 5 + Math.max(0, Math.floor((value - 80) / 8));
-        return `Fyzické útoky: ${diff >= 0 ? '+' : '−'}${String(Math.abs(diff)).replace('.', ',')} % k šanci zasáhnout (0,5 % za bod nad 80, nejvýš 98 %). Kouzla: plný dosah ${reach} polí bez postihu (+1 pole za každých 8 bodů nad 80).`;
-      }
-      default: return '';
-    }
+  // Co statistika dělá (bez výpočtů) + kolik tréninkových bodů do ní monstrum dalo.
+  statEffect(stat, value, invested = 0) {
+    const effect = {
+      vitality: 'Životy: kolik toho monstrum v boji vydrží, než omdlí.',
+      force: 'Síla: poškození fyzických útoků.',
+      armor: 'Zbroj: snižuje poškození od fyzických útoků.',
+      aether: 'Magická síla: poškození magických útoků.',
+      resolve: 'Magická obrana: snižuje poškození od magie.',
+      tempo: tr('Rychlost: pořadí v kole a pohyb – v boji ujde {n} {fields} za tah.', { n: moveRange(value), fields: moveRange(value) === 1 ? tr('pole') : moveRange(value) < 5 ? tr('pole') : tr('polí') }),
+      precision: 'Přesnost: šance zasáhnout fyzickými útoky a dosah kouzel.'
+    }[stat] ?? '';
+    const training = tr('Trénink: každých 5 přidělených bodů = +1. Přiděleno {points} ({bonus}).', { points: invested, bonus: `+${Math.floor(invested / TRAINING_PER_STAT_UP)}` });
+    return `${tr(effect)}\n${training}`;
   }
 
   spendTrainingPoint(stat) {
@@ -595,18 +686,18 @@ export default class PartyScene extends Phaser.Scene {
     }
     const result = addTrainingPoints(monster, stat, 1);
     if (result.added <= 0) {
-      this.flash('Tato statistika už dosáhla limitu tréninku.');
+      this.flash(result.capped ? 'Přesnost už je na maximu 98 – další body nic nepřidají.' : 'Tato statistika už dosáhla limitu tréninku.');
       return;
     }
     monster.unspentTrainingPoints -= result.added;
     SaveSystem.save(this.state);
     this.render();
-    this.flash(`${monster.name}: +1 bod do statistiky ${STAT_LABELS[stat]}.`, '#ffd76a');
+    this.flash(tr("{name}: +1 bod do statistiky {stat}.", { name: tr(monster.name), stat: tr(STAT_LABELS[stat]) }), '#ffd76a');
   }
 
   moveSelected() {
     if (!this.storageAccess) {
-      this.flash('Přesouvat monstra mezi partou a úschovnou jde jen u Liory v domě léčitelky.');
+      this.flash('Přesouvat monstra mezi partou a úschovnou jde jen u Liory v domě léčitelky nebo u sudu ve sklepě hostince.');
       return;
     }
     const monster = this.selectedMonster();
@@ -623,7 +714,7 @@ export default class PartyScene extends Phaser.Scene {
       this.selected = { type: 'storage', index: this.state.monsterStorage.length - 1 };
       const perPage = STORAGE_COLUMNS * STORAGE_ROWS;
       this.storageOffset = Math.max(0, Math.ceil((this.state.monsterStorage.length - perPage) / STORAGE_COLUMNS) * STORAGE_COLUMNS);
-      this.flash(`${monster.name} je v úschovně.`, '#8fd3ff');
+      this.flash(tr("{name} je v úschovně.", { name: tr(monster.name) }), '#8fd3ff');
     } else {
       if (this.state.party.length >= PARTY_LIMIT) {
         this.flash('Aktivní parta je plná (4). Nejdřív jedno monstrum ulož do úschovny.');
@@ -633,7 +724,7 @@ export default class PartyScene extends Phaser.Scene {
       this.state.monsterStorage.splice(this.selected.index, 1);
       this.state.party.push(monster);
       this.selected = { type: 'party', index: this.state.party.length - 1 };
-      this.flash(`${monster.name} je v aktivní partě.`, '#8fd3ff');
+      this.flash(tr("{name} je v aktivní partě.", { name: tr(monster.name) }), '#8fd3ff');
     }
     SaveSystem.save(this.state);
     this.render();
@@ -650,7 +741,7 @@ export default class PartyScene extends Phaser.Scene {
     this.closeModal();
     this.modal = openCardModal(
       this,
-      `Propustit ${monster.name}?`,
+      tr("Propustit {name}?", { name: tr(monster.name) }),
       ['Monstrum odejde natrvalo. Záznam o druhu v Bestiáři zůstane.'],
       [
         { label: 'Propustit', danger: true, onClick: () => { this.closeModal(); this.release(); } },
@@ -673,7 +764,7 @@ export default class PartyScene extends Phaser.Scene {
         monster.name = name;
         SaveSystem.save(this.state);
         this.render();
-        this.flash(`${old} se teď jmenuje ${name}.`, '#ffd76a');
+        this.flash(tr("{old} se teď jmenuje {name}.", { old: tr(old), name: tr(name) }), '#ffd76a');
       }
     });
   }
@@ -687,7 +778,7 @@ export default class PartyScene extends Phaser.Scene {
     this.picked = false;
     SaveSystem.save(this.state);
     this.render();
-    this.flash(`${monster.name} bylo propuštěno. Záznam v Bestiáři zůstává.`, '#ffd76a');
+    this.flash(tr("{name} bylo propuštěno. Záznam v Bestiáři zůstává.", { name: tr(monster.name) }), '#ffd76a');
   }
 
   closeModal() {

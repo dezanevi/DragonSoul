@@ -1,6 +1,18 @@
 import Phaser from 'phaser';
+import { tr } from '../i18n/lang.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
+import { tickTime } from '../systems/TimeSystem.js';
+import { itemValue, sellPrice } from '../systems/ItemValueSystem.js';
+import { craftGivesXp, CRAFT_NO_XP_GAP, professionXpMultiplier, craftXpTier } from '../systems/AlchemySystem.js';
+import { cookingXp } from '../data/cooking.js';
+import { alchemyXp } from '../data/alchemy.js';
+import { smithingXp } from '../data/smithing.js';
+import { craftingXp } from '../data/crafting.js';
+
+// Základní XP za jednu výrobu podle profese (stejné vzorce jako v systémech řemesel).
+const CRAFT_XP = { cooking: cookingXp, alchemy: alchemyXp, smithing: smithingXp, crafting: craftingXp };
+import { goldText } from '../ui/goldText.js';
 import { getItem } from '../data/items.js';
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
 import { CATEGORIES, STATIONS, ORIGINS, ALL_COOKING, describeEffect } from '../data/cooking.js';
@@ -100,7 +112,7 @@ export default class CookingScene extends Phaser.Scene {
     uiWindow(this, X, Y, W, H, { shade: 0.6 });
     darkPanel(this, DETAIL.x, DETAIL.y, DETAIL.w, DETAIL.h);
 
-    uiTitle(this, X + 36, Y + 22, `${this.cfg.title} – ${data.stationName ?? this.cfg.stations[this.stationRank].name}`, { icon: this.cfg.icon, size: 34 });
+    uiTitle(this, X + 36, Y + 22, `${tr(this.cfg.title)} – ${tr(data.stationName ?? this.cfg.stations[this.stationRank].name)}`, { icon: this.cfg.icon, size: 34 });
     this.levelText = cardText(this, X + W - 36, Y + 30, '', { size: 20, color: '#cfe2f5', originX: 1 });
 
     this.filterLayer = this.add.container(0, 0);
@@ -231,7 +243,7 @@ export default class CookingScene extends Phaser.Scene {
     const categories = this.cfg.categories.filter((c) => !c.specialization || this.state.talentProgress?.specialization === c.specialization);
     const filters = [{ id: 'all', label: 'Vše' }, ...categories.map((c) => ({
       ...c,
-      label: this.cfg.subfilters?.[c.id] ? (c.id === this.category && subLabel(c) ? `${c.label}: ${subLabel(c)}` : `${c.label} ›`) : c.label
+      label: this.cfg.subfilters?.[c.id] ? (c.id === this.category && subLabel(c) ? `${tr(c.label)}: ${tr(subLabel(c))}` : `${tr(c.label)} ›`) : c.label
     }))];
     const step = Math.min(62, Math.floor((H - 210) / filters.length)); // dole přepínač Jen co vyrobím
     const only = this.onlyCraftable();
@@ -352,11 +364,16 @@ export default class CookingScene extends Phaser.Scene {
       // Nově odemčený recept: zlatá hvězdička, dokud přes něj hráč nepřejede myší.
       const fresh = isNewRecipe(this.state, this.cfg.prof, recipe.id);
       const nameX = LIST.x + 62 + (fresh ? 28 : 0);
-      const name = cardText(this, nameX, y + h / 2, `${recipe.level}  ${recipe.name}`, { size: 20, bold: true, color: st.color, originY: 0.5 });
+      // Číslo úrovně barevně podle zkušeností: zlaté ×2 (na tvé úrovni), zelené ×1,5 (o 1–3 níž),
+      // světlé ×1, šedé bez XP. Recepty nad tvou úrovní zůstávají ztlumené.
+      const lvlColor = st.dim ? st.color : craftXpTier(this.cfg.level(this.state), recipe.level).color;
+      const lvl = cardText(this, nameX, y + h / 2, String(recipe.level), { size: 20, bold: true, color: lvlColor, originY: 0.5 });
+      const nameGap = nameX + Math.max(26, lvl.width) + 10;
+      const name = cardText(this, nameGap, y + h / 2, tr(recipe.name), { size: 20, bold: true, color: st.color, originY: 0.5 });
       // Dlouhý název se zmenší, aby nepřekryl stav (a štítek úkolu) vpravo.
-      const room = LIST.w - (nameX - LIST.x) - label.width - 30 - tagW;
+      const room = LIST.w - (nameGap - LIST.x) - label.width - 30 - tagW;
       if (name.width > room) name.setScale(room / name.width);
-      this.listLayer.add([name, label]);
+      this.listLayer.add([lvl, name, label]);
       if (fresh) this.listLayer.add(newRecipeStar(this, LIST.x + 74, y + h / 2, { x: LIST.x, y, w: LIST.w, h }, () => {
         seeRecipe(this.state, this.cfg.prof, recipe.id);
         if (!newRecipeCount(this.state, this.cfg.prof, recipe.category)) this.time.delayedCall(280, () => { if (this.sys.isActive()) this.renderFilters(); });
@@ -419,11 +436,32 @@ export default class CookingScene extends Phaser.Scene {
     const output = recipeOutput(this.cfg.prof, recipe);
     if (output) this.detailLayer.add(framedIcon(this, output.id, x + 36, y + 36, 52));
     const title = cardText(this, x + 88, y + 4, recipe.name, { size: 28, bold: true, color: output ? rarityColor(getItem(output.id)) : '#ffe7ae', wrap: w - 96 });
-    const meta = cardText(this, x + 88, y + 12 + title.height, `${recipe.category === 'M' ? 'Mezivýrobek' : recipe.id} · ${this.cfg.made} ${recipe.level} · ${this.cfg.stations[recipe.station].name} · ${recipe.qty} ks`,
+    const meta = cardText(this, x + 88, y + 12 + title.height, `${recipe.category === 'M' ? tr('Mezivýrobek') : recipe.id} · ${tr(this.cfg.made)} ${recipe.level} · ${tr(this.cfg.stations[recipe.station].name)} · ${recipe.qty} ${tr('ks')}`,
       { size: 17, color: '#9fc4e6', wrap: w - 96 });
     this.detailLayer.add([title, meta]);
-    y += Math.max(92, title.height + meta.height + 24);
+    // Cena výrobku za kus a výkup u obchodníka (stejně jako v inventáři).
+    const value = output ? itemValue(output.id) : 0;
+    const price = cardText(this, x + 88, meta.y + meta.height + 4, value
+      ? tr('Cena: {price} / ks · výkup {sell}', { price: goldText(value), sell: goldText(sellPrice(output.id)) })
+      : tr('Nedá se prodat'), { size: 17, bold: true, color: value ? '#ffd76a' : '#8f9aa6' });
+    this.detailLayer.add(price);
+    y += Math.max(92, title.height + meta.height + price.height + 28);
+    // Recept o 8+ úrovní pod úrovní profese už zkušenosti nedává.
+    const xpTier = craftXpTier(this.cfg.level(this.state), recipe.level);
+    if (!craftGivesXp(this.cfg.level(this.state), recipe.level)) {
+      add(tr('Bez zkušeností: recept je o {gap} a víc úrovní pod tvou úrovní.', { gap: CRAFT_NO_XP_GAP }), { size: 17, bold: true, color: '#ff9a8a' });
+    } else if (this.cfg.level(this.state) >= recipe.level && xpTier.factor > 1) {
+      add(xpTier.factor >= 2 ? tr('Recept na tvé úrovni: zkušenosti ×2.') : tr('Recept o 1–3 úrovně pod tvou úrovní: zkušenosti ×1,5.'), { size: 17, bold: true, color: xpTier.color });
+    }
     add(this.cfg.describe(recipe.effect), { size: 19, color: '#f3e4bd' });
+    // Zkušenosti za výrobu (první výroba receptu dvojnásobné).
+    const xpOne = this.craftXp(recipe, 1);
+    if (xpOne) {
+      const xpNext = this.craftXp(recipe, 2) - xpOne;
+      add(xpNext !== xpOne
+        ? tr('Zkušenosti: +{first} XP za první výrobu, pak +{xp} XP za každou další', { first: xpOne, xp: xpNext })
+        : tr('Zkušenosti: +{xp} XP za každou výrobu', { xp: xpOne }), { size: 18, bold: true, color: '#9fe3a0' });
+    }
     y += 4;
 
     heading('Suroviny (klik = odkud získat a kde se používá)');
@@ -464,7 +502,7 @@ export default class CookingScene extends Phaser.Scene {
         const target = recipeOutput(use.prof, use.recipe);
         const icon = target ? itemIcon(this, target.id, x + 18, y + 14, 26) : null;
         if (icon) this.detailLayer.add(icon);
-        const text = `${RECIPE_BOOKS[use.prof]?.title ?? use.prof} ${use.recipe.level}: ${use.recipe.name} (${use.qty}×)  ›`;
+        const text = `${tr(RECIPE_BOOKS[use.prof]?.title ?? use.prof)} ${use.recipe.level}: ${tr(use.recipe.name)} (${use.qty}×)  ›`;
         const line = cardText(this, x + 42, y + 2, text, { size: 18, color: '#cfe2f5' });
         if (line.width > w - 42) line.setScale((w - 42) / line.width);
         line.setInteractive({ useHandCursor: true });
@@ -484,6 +522,26 @@ export default class CookingScene extends Phaser.Scene {
         y += lineH;
       }
     }
+  }
+
+  // Kolik XP dá times výrob receptu – stejně jako systém řemesla: první výroba receptu ×2,
+  // násobič z talentů, recept o CRAFT_NO_XP_GAP a víc úrovní níž nic. Kovářství a výroba aspoň 1 XP.
+  craftXp(recipe, times = 1) {
+    const prof = this.cfg.prof;
+    const base = CRAFT_XP[prof];
+    if (!recipe || !base || !craftGivesXp(this.cfg.level(this.state), recipe.level)) return 0;
+    const factor = craftXpTier(this.cfg.level(this.state), recipe.level).factor;
+    const made = prof === 'cooking' ? this.state.cooking?.cooked : this.state[prof]?.made;
+    const mult = professionXpMultiplier(this.state);
+    const minOne = prof === 'smithing' || prof === 'crafting';
+    let first = !(made?.[recipe.id] > 0);
+    let xp = 0;
+    for (let i = 0; i < times; i++) {
+      const gain = base(recipe) * (first ? 2 : 1) * factor * mult;
+      xp += minOne ? Math.max(1, Math.round(gain)) : Math.round(gain);
+      first = false;
+    }
+    return xp;
   }
 
   // Kolikrát jde vybraný recept vyrobit ze surovin v inventáři (aspoň 1).
@@ -511,7 +569,11 @@ export default class CookingScene extends Phaser.Scene {
     }
     this.customQty = Phaser.Math.Clamp(this.customQty, 1, this.qtyLimit());
     this.qtyText.setText(String(this.customQty));
-    this.customButton.setLabel(`${this.cfg.make} ×${this.customQty}`);
+    // Tlačítko ukazuje i XP za zvolený počet (roste s množstvím).
+    const xp = this.craftXp(recipe, this.customQty);
+    this.customButton.setLabel(xp
+      ? tr('{make} ×{n} · +{xp} XP', { make: tr(this.cfg.make), n: this.customQty, xp })
+      : `${this.cfg.make} ×${this.customQty}`);
     this.minusButton.setDisabled(this.customQty <= 1);
     this.plusButton.setDisabled(this.customQty >= this.qtyLimit());
     this.maxButton.setDisabled(!recipe);
@@ -557,6 +619,8 @@ export default class CookingScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    // Herní čas běží i ve výrobě (scéna pod ní je pozastavená).
+    if (this.state) tickTime(this.state, delta);
     const w = this.working;
     if (!w) return;
     w.elapsed += delta;

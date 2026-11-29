@@ -71,7 +71,7 @@ export function brew(state, recipe, stationRank, times = 1) {
   for (let i = 0; i < times; i++) {
     const first = !(state.alchemy.made[recipe.id] > 0);
     let gain = alchemyXp(recipe) * (first ? 2 : 1);
-    if (alchemyLevel(state) - recipe.level >= 20) gain *= 0.5;
+    gain *= craftXpFactor(alchemyLevel(state), recipe.level); // na úrovni ×2, o 1–3 níž ×1,5, o 8+ níž nic
     xp += Math.round(gain * professionXpMultiplier(state));
     state.alchemy.made[recipe.id] = (state.alchemy.made[recipe.id] ?? 0) + 1;
   }
@@ -116,6 +116,32 @@ export function exploreBonus(state, key, fallback = 0) {
 }
 
 export const professionXpMultiplier = (state) => 1 + exploreBonus(state, 'craftXp', 0);
+// Všechna řemesla (vaření, alchymie, kovářství, výroba): recept o CRAFT_NO_XP_GAP a víc úrovní
+// pod úrovní hráče v dané profesi už zkušenosti nedává.
+export const CRAFT_NO_XP_GAP = 8;
+export const craftGivesXp = (profLevel, recipeLevel) => (Number(profLevel) || 1) - (Number(recipeLevel) || 1) < CRAFT_NO_XP_GAP;
+// Násobič zkušeností podle rozdílu úrovně profese a receptu (gap = profese − recept):
+// recept na tvé úrovni ×2, o 1–3 úrovně níž ×1,5, o 4–7 níž ×1, o 8 a víc níž nic.
+// color = barva čísla úrovně v seznamu receptů (karty výroby, CookingScene).
+export const CRAFT_XP_TIERS = [
+  { maxGap: 0, factor: 2, color: '#ffd24a' },
+  { maxGap: 3, factor: 1.5, color: '#8fe08a' },
+  { maxGap: CRAFT_NO_XP_GAP - 1, factor: 1, color: '#d6dee8' }
+];
+const NO_XP_TIER = { maxGap: Infinity, factor: 0, color: '#8f9aa6' };
+export function craftXpTier(profLevel, recipeLevel) {
+  const gap = (Number(profLevel) || 1) - (Number(recipeLevel) || 1);
+  return CRAFT_XP_TIERS.find((t) => gap <= t.maxGap) ?? NO_XP_TIER;
+}
+export const craftXpFactor = (profLevel, recipeLevel) => craftXpTier(profLevel, recipeLevel).factor;
+// Sběr (Těžba, Sběr bylin): naleziště / rostlina na tvé úrovni ×2, o 1–3 úrovně níž ×1,5; níž
+// beze změny (vlastní útlum sběru o 20+ / 40+ úrovní zůstává). Rybolov se nemění (místa mají
+// málo rozdílné úrovně).
+const GATHER_PLAIN = { factor: 1, color: '#d6dee8' };
+export function gatherXpTier(profLevel, level) {
+  const tier = craftXpTier(profLevel, level);
+  return tier.factor > 1 ? tier : GATHER_PLAIN;
+}
 
 // ------------------------------------------------- použití přípravků
 

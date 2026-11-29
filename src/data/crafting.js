@@ -1,4 +1,5 @@
 import { statPart, monsterBonus, heroStatSuffix } from './heroStatLabels.js';
+import { applyRecipeDrops } from './recipeDrops.js';
 // Řemeslnictví podle zadání „Řemeslnictví“ (návrh: dokument „Řemeslnictví – návrh systému“).
 // Šperky, nekovové vybavení, fokusy a talismany, brašny a cestovní vybavení, Soul Crystaly.
 // Kovové díly (stříbrný / zlatý ingot, drát, uzávěr…) dodává Kovářství, drahokamy a krystaly Těžba.
@@ -83,6 +84,9 @@ const travel = (explore, time) => ({ travel: true, explore, ...time });
 // --------------------------------------------------- mezivýrobky (mimo 108)
 export const CRAFTING_INTERMEDIATES = [
   R(0, K.ruby, 'Broušený rubín', 'M', 14, JEWELER, 1, { gem_ruby: 1, quartz: 1 }, null, 'base'),
+  // Neopracovaný drahokam (vzácný nález Těžby) → broušený drahokam podle volby.
+  ...[['ruby', 'rubín'], ['sapphire', 'safír'], ['emerald', 'smaragd'], ['amethyst', 'ametyst'], ['topaz', 'topaz']].map(([k, n]) =>
+    R(0, `cr_cut_${k}_uncut`, `Broušený ${n} z drahokamu`, 'M', 35, JEWELER, 1, { uncut_gem: 1 }, null, 'crafter', { output: K[k] })),
   R(0, K.sapphire, 'Broušený safír', 'M', 14, JEWELER, 1, { gem_sapphire: 1, quartz: 1 }, null, 'base'),
   R(0, K.emerald, 'Broušený smaragd', 'M', 14, JEWELER, 1, { gem_emerald: 1, quartz: 1 }, null, 'base'),
   R(0, K.amethyst, 'Broušený ametyst', 'M', 14, JEWELER, 1, { gem_amethyst: 1, quartz: 1 }, null, 'base'),
@@ -100,15 +104,15 @@ export const CRAFTING_INTERMEDIATES = [
 const AMULETS = [
   R(1, 'A01', 'Amulet z vlčího tesáku', 'A', 1, JEWELER, 1, { [K.cord]: 1, 'mat_goblini_zub|mat_vlci_tesak': 1 }, g('amulet', { attack: 2 })),
   R(2, 'A02', 'Amulet poutníka', 'A', 4, JEWELER, 1, { [K.cord]: 1, wood: 1, wayfarer_thyme: 1 }, g('amulet', { speed: 2 }), null, { output: 'pilgrim_amulet' }),
-  R(3, 'A03', 'Amulet soustředění', 'A', 6, JEWELER, 1, { [K.cord]: 1, mat_kristalovy_strep: 1, blue_herbs: 1 }, g('amulet', { aether: 2 }), null, { output: 'focus_amulet' }),
-  R(4, 'A04', 'Kostěný amulet lovce', 'A', 9, JEWELER, 1, { [K.cord]: 1, 'mat_lesni_kost|mat_obri_kost|mat_hrbitovni_kost': 2 }, g('amulet', { attack: 2, defense: 1 })),
-  R(5, 'A05', 'Bylinný ochranný amulet', 'A', 12, JEWELER, 1, { [K.cord]: 1, healing_herbs: 2, mat_vilovy_prach: 1 }, g('amulet', { maxHp: 3 }, { resist: { verdant: 2 } })),
+  R(3, 'A03', 'Amulet soustředění', 'A', 6, JEWELER, 1, { [K.cord]: 1, mat_kristalovy_strep: 1, blue_herbs: 1, alch_L064: 1 }, g('amulet', { aether: 2 }), null, { output: 'focus_amulet' }),
+  R(4, 'A04', 'Kostěný amulet lovce', 'A', 9, JEWELER, 1, { [K.cord]: 1, 'mat_lesni_kost|mat_obri_kost|mat_hrbitovni_kost': 2, alch_L064: 1 }, g('amulet', { attack: 2, defense: 1 })),
+  R(5, 'A05', 'Bylinný ochranný amulet', 'A', 12, JEWELER, 1, { [K.cord]: 1, 'healing_herbs|honey_clover': 2, mat_vilovy_prach: 1, alch_L064: 1 }, g('amulet', { maxHp: 3 }, { resist: { verdant: 2 } })),
   R(6, 'A06', 'Rubínový přívěsek', 'A', 16, JEWELER, 1, { [K.wire]: 2, [K.ruby]: 1 }, g('amulet', { attack: 3 }, { elementDamage: { fire: 3 } })),
   R(7, 'A07', 'Safírový přívěsek', 'A', 18, JEWELER, 1, { [K.wire]: 2, [K.sapphire]: 1 }, g('amulet', { aether: 3 }, { elementDamage: { water: 3 } })),
   R(8, 'A08', 'Smaragdový přívěsek', 'A', 20, JEWELER, 1, { [K.wire]: 2, [K.emerald]: 1 }, g('amulet', { maxHp: 4 }, { elementDamage: { verdant: 3 } })),
   R(9, 'A09', 'Ametystový přívěsek', 'A', 22, JEWELER, 1, { [K.wire]: 2, [K.amethyst]: 1 }, g('amulet', { resolve: 4 }, { resist: { dark: 3 } })),
   R(10, 'A10', 'Topazový přívěsek', 'A', 24, JEWELER, 1, { [K.wire]: 2, [K.topaz]: 1 }, g('amulet', { speed: 3 }, { elementDamage: { air: 3 } })),
-  R(11, 'A11', 'Perlový náhrdelník', 'A', 28, JEWELER, 1, { [K.ag]: 1, common_pearl: 3 }, g('amulet', { resolve: 3 }, { resist: { water: 5 } })),
+  R(11, 'A11', 'Perlový náhrdelník', 'A', 28, JEWELER, 1, { [K.ag]: 1, 'common_pearl|quality_pearl': 3 }, g('amulet', { resolve: 3 }, { resist: { water: 5 } })),
   R(12, 'A12', 'Fénixův náhrdelník', 'A', 34, JEWELER, 1, { [K.au]: 1, mat_fenixovo_pirko: 2, mat_znovuzrozeny_popel: 1 }, g('amulet', { maxHp: 5 }, { resist: { fire: 6 } })),
   R(13, 'A13', 'Gryfoní amulet', 'A', 38, JEWELER, 1, { [K.ag]: 1, mat_gryfoni_pirko: 2, [K.topaz]: 1 }, g('amulet', { speed: 5, attack: 2 })),
   R(14, 'A14', 'Amulet kamenného srdce', 'A', 42, JEWELER, 1, { [K.ag]: 1, mat_kamenici_zlaza: 1, mat_tezke_kamenne_jadro: 1 }, g('amulet', { defense: 6 }, { resist: { earth: 6 } })),
@@ -118,8 +122,16 @@ const AMULETS = [
   R(18, 'A18', 'Duchovní amulet', 'A', 60, JEWELER, 1, { [K.mith]: 1, mat_duchovni_vlakno: 2, mat_ektoplazma: 2, [K.amethyst]: 1 }, g('amulet', { resolve: 8 }, { resist: { dark: 6 } })),
   R(19, 'A19', 'Amulet dračího kamene', 'A', 66, JEWELER, 1, { [K.au]: 2, [K.diamond]: 1, rune_stone: 1 }, g('amulet', { aether: 6, attack: 4 }), 'found', { output: 'dragonstone_amulet' }),
   R(20, 'A20', 'Jednorožčí náhrdelník', 'A', 74, JEWELER, 1, { [K.mith]: 2, mat_jednorozci_roh: 1, mat_cista_esence: 2, [K.diamond]: 1 }, g('amulet', { maxHp: 8, resolve: 6 }, { resist: { light: 6 } }), 'found'),
-  R(21, 'A21', 'Stínový náhrdelník', 'A', 84, JEWELER, 1, { [K.adam]: 1, [K.blackDiamond]: 1, crystal_shadow: 1, shadow_lily: 1 }, g('amulet', { aether: 10 }, { elementDamage: { dark: 8 } }), 'found'),
-  R(22, 'A22', 'Astrální amulet věčnosti', 'A', 95, JEWELER, 1, { [K.ori]: 2, [K.diamond]: 2, crystal_astral: 2, astral_orchid: 1, mat_srdce_hvezdneho_svetla: 1 }, g('amulet', { attack: 6, aether: 10, maxHp: 8 }), 'quest')
+  R(21, 'A21', 'Stínový náhrdelník', 'A', 84, JEWELER, 1, { [K.adam]: 1, [K.blackDiamond]: 1, crystal_shadow: 1, 'shadow_lily|wisp_bloom|blood_thorn': 1, alch_L085: 1 }, g('amulet', { aether: 10 }, { elementDamage: { dark: 8 } }), 'found'),
+  R(22, 'A22', 'Astrální amulet věčnosti', 'A', 95, JEWELER, 1, { [K.ori]: 2, [K.diamond]: 2, crystal_astral: 2, 'astral_orchid|elder_tree_bud': 1, mat_srdce_hvezdneho_svetla: 1 }, g('amulet', { attack: 6, aether: 10, maxHp: 8 }), 'quest'),
+  // Šperky z lastur (Rybolov): Perleťová ozdoba z říčních, Mořský amulet z mořských lastur.
+  R(206, 'A23', 'Perleťová ozdoba', 'A', 8, JEWELER, 1, { [K.cord]: 1, river_shell: 2 }, g('amulet', { resolve: 2 })),
+  R(208, 'A25', 'Baziliščí amulet', 'A', 36, JEWELER, 1, { [K.ag]: 1, mat_bazilisci_supina: 2, [K.emerald]: 1 }, g('amulet', { resolve: 4, defense: 2 }, { resist: { earth: 6 } })),
+  R(209, 'A26', 'Sirénin náhrdelník', 'A', 46, JEWELER, 1, { [K.ag]: 1, mat_sirenin_hlasovy_krystal: 1, quality_pearl: 1 }, g('amulet', { resolve: 5 }, { resist: { water: 6 } })),
+  R(210, 'A27', 'Bouřkový amulet', 'A', 58, JEWELER, 1, { [K.mith]: 1, mat_bourkove_pirko: 3, crystal_air: 1 }, g('amulet', { speed: 7 }, { elementDamage: { air: 5 } })),
+  R(211, 'A28', 'Amulet úsvitu', 'A', 70, JEWELER, 1, { [K.au]: 1, mat_supina_usvitu: 2, mat_svetelna_esence: 1 }, g('amulet', { resolve: 7 }, { resist: { light: 8 } })),
+  R(212, 'A29', 'Náhrdelník z magických perel', 'A', 72, JEWELER, 1, { [K.mith]: 1, magic_pearl: 2, mat_cista_esence: 1 }, g('amulet', { resolve: 8, maxHp: 4 })),
+  R(207, 'A24', 'Mořský amulet', 'A', 40, JEWELER, 1, { [K.ag]: 1, sea_shell: 2, common_coral: 1 }, g('amulet', { resolve: 5 }, { resist: { water: 4 } }))
 ];
 
 // --------------------------------------------------- B. Prsteny (22)
@@ -130,21 +142,23 @@ const RINGS = [
   R(26, 'B04', 'Prsten pevné vůle', 'B', 10, JEWELER, 1, { [K.wire]: 1, quartz: 1, cleansing_herbs: 1 }, g('ring', { resolve: 3 }), null, { output: 'willpower_ring' }),
   R(27, 'B05', 'Ochranný prsten', 'B', 13, JEWELER, 1, { [K.clasp]: 1, granite: 1, mat_kamenny_strep: 1 }, g('ring', { defense: 2, resolve: 2 }), null, { output: 'protective_ring' }),
   R(28, 'B06', 'Prsten jasné mysli', 'B', 15, JEWELER, 1, { [K.ag]: 1, raw_cut_crystal: 1 }, g('ring', { aether: 3, resolve: 1 }), null, { output: 'clear_mind_ring' }),
-  R(29, 'B07', 'Prsten vyjednavače', 'B', 18, JEWELER, 1, { [K.au]: 1, common_pearl: 1 }, g('ring', { resolve: 2, speed: 2 }), null, { output: 'negotiator_ring' }),
+  R(29, 'B07', 'Prsten vyjednavače', 'B', 18, JEWELER, 1, { [K.au]: 1, 'common_pearl|quality_pearl': 1 }, g('ring', { resolve: 2, speed: 2 }), null, { output: 'negotiator_ring' }),
   R(30, 'B08', 'Rubínový prsten', 'B', 20, JEWELER, 1, { [K.ag]: 1, [K.ruby]: 1 }, g('ring', { attack: 4 })),
   R(31, 'B09', 'Safírový prsten', 'B', 22, JEWELER, 1, { [K.ag]: 1, [K.sapphire]: 1 }, g('ring', { aether: 4 })),
-  R(32, 'B10', 'Smaragdový prsten', 'B', 24, JEWELER, 1, { [K.ag]: 1, [K.emerald]: 1 }, g('ring', { maxHp: 5 })),
+  R(32, 'B10', 'Smaragdový prsten', 'B', 24, JEWELER, 1, { [K.ag]: 1, [K.emerald]: 1, alch_L065: 1 }, g('ring', { maxHp: 5 })),
   R(33, 'B11', 'Ametystový prsten', 'B', 26, JEWELER, 1, { [K.ag]: 1, [K.amethyst]: 1 }, g('ring', { resolve: 5 })),
   R(34, 'B12', 'Topazový prsten', 'B', 28, JEWELER, 1, { [K.ag]: 1, [K.topaz]: 1 }, g('ring', { speed: 4 })),
   R(35, 'B13', 'Prsten z kančího klu', 'B', 32, JEWELER, 1, { [K.ag]: 1, mat_kanci_kel: 2, mat_divoka_kuze: 1 }, g('ring', { attack: 4, defense: 2 })),
-  R(36, 'B14', 'Prsten mořského příboje', 'B', 36, JEWELER, 1, { [K.ag]: 1, mat_morska_perla: 1, mat_vodni_esence: 1 }, g('ring', { resolve: 3 }, { elementDamage: { water: 5 } })),
-  R(37, 'B15', 'Prsten žhavého srdce', 'B', 40, JEWELER, 1, { [K.au]: 1, [K.ruby]: 1, mat_salamandri_zarova_zlaza: 1, fire_sage: 1 }, g('ring', { attack: 4 }, { elementDamage: { fire: 6 } })),
-  R(38, 'B16', 'Prsten ledového dechu', 'B', 44, JEWELER, 1, { [K.au]: 1, [K.sapphire]: 1, mat_krystal_namrazy: 1, ice_mint: 1 }, g('ring', { aether: 4 }, { resist: { fire: 6 } })),
+  R(36, 'B14', 'Prsten mořského příboje', 'B', 36, JEWELER, 1, { [K.ag]: 1, 'mat_morska_perla|deep_pearl': 1, mat_vodni_esence: 1 }, g('ring', { resolve: 3 }, { elementDamage: { water: 5 } })),
+  R(37, 'B15', 'Prsten žhavého srdce', 'B', 40, JEWELER, 1, { [K.au]: 1, [K.ruby]: 1, mat_salamandri_zarova_zlaza: 1, 'fire_sage|ash_rose': 1 }, g('ring', { attack: 4 }, { elementDamage: { fire: 6 } })),
+  R(38, 'B16', 'Prsten ledového dechu', 'B', 44, JEWELER, 1, { [K.au]: 1, [K.sapphire]: 1, mat_krystal_namrazy: 1, 'ice_mint|frost_lichen': 1 }, g('ring', { aether: 4 }, { resist: { fire: 6 } })),
   R(39, 'B17', 'Prsten mistra mysli', 'B', 50, JEWELER, 1, { [K.au]: 1, [K.sapphire]: 1, [K.amethyst]: 1, mat_snova_esence: 1 }, g('ring', { aether: 5, resolve: 5 })),
-  R(40, 'B18', 'Prsten lovce bouří', 'B', 55, JEWELER, 1, { [K.mith]: 1, [K.topaz]: 1, mat_bleskova_zlaza: 1, storm_fern: 1 }, g('ring', { speed: 5, attack: 4 })),
+  R(40, 'B18', 'Prsten lovce bouří', 'B', 55, JEWELER, 1, { [K.mith]: 1, [K.topaz]: 1, mat_bleskova_zlaza: 1, 'storm_fern|wind_bell': 1 }, g('ring', { speed: 5, attack: 4 })),
   R(41, 'B19', 'Prsten věčné vitality', 'B', 62, JEWELER, 1, { [K.mith]: 1, [K.emerald]: 2, sun_thistle: 1, mat_prastara_miza: 1 }, g('ring', { maxHp: 9, defense: 3 })),
   R(42, 'B20', 'Diamantový prsten mistra', 'B', 72, JEWELER, 1, { [K.mith]: 2, [K.diamond]: 1, mat_kristalove_jadro: 1 }, g('ring', { attack: 5, aether: 5, defense: 3 }), 'found'),
-  R(43, 'B21', 'Prsten noční lilie', 'B', 82, JEWELER, 1, { [K.adam]: 1, [K.blackDiamond]: 1, mat_nocni_esence: 2, shadow_lily: 1 }, g('ring', { aether: 8 }, { elementDamage: { dark: 8 }, resist: { dark: 5 } }), 'found'),
+  R(43, 'B21', 'Prsten noční lilie', 'B', 82, JEWELER, 1, { [K.adam]: 1, [K.blackDiamond]: 1, mat_nocni_esence: 2, 'shadow_lily|wisp_bloom|blood_thorn': 1, alch_L085: 1 }, g('ring', { aether: 8 }, { elementDamage: { dark: 8 }, resist: { dark: 5 } }), 'found'),
+  R(213, 'B23', 'Minotauří prsten', 'B', 38, JEWELER, 1, { [K.au]: 1, mat_minotauri_roh: 1, [K.topaz]: 1 }, g('ring', { attack: 5, defense: 1 })),
+  R(214, 'B24', 'Prsten nočního skla', 'B', 74, JEWELER, 1, { [K.mith]: 1, mat_nocni_skleneny_strep: 2, [K.amethyst]: 1 }, g('ring', { speed: 5, aether: 5 })),
   R(44, 'B22', 'Hvězdný prsten osudu', 'B', 93, JEWELER, 1, { [K.ori]: 1, [K.star]: 1, [K.diamond]: 1, mat_hvezdny_prach: 2, meteor_core_fragment: 1 }, g('ring', { attack: 7, aether: 7, speed: 5 }), 'quest')
 ];
 
@@ -153,22 +167,27 @@ const FOCI = [
   R(45, 'C01', 'Dřevěný talisman', 'C', 1, JEWELER, 1, { wood: 2, [K.cord]: 1 }, g('shield', { resolve: 2 })),
   R(46, 'C02', 'Kostěný totem', 'C', 5, JEWELER, 1, { 'mat_lesni_kost|mat_hrbitovni_kost|mat_obri_kost': 2, [K.cord]: 1 }, g('shield', { attack: 2, defense: 1 })),
   R(47, 'C03', 'Křišťálový fokus', 'C', 8, JEWELER, 1, { [K.core]: 1, wood: 1 }, g('shield', { aether: 3 })),
-  R(48, 'C04', 'Bylinný talisman ochrany', 'C', 11, JEWELER, 1, { [K.cord]: 1, bitter_root: 1, cleansing_herbs: 1, wood: 1 }, g('shield', { resolve: 3 }, { resist: { verdant: 4 } })),
+  R(48, 'C04', 'Bylinný talisman ochrany', 'C', 11, JEWELER, 1, { [K.cord]: 1, 'bitter_root|moss_root': 1, cleansing_herbs: 1, wood: 1 }, g('shield', { resolve: 3 }, { resist: { verdant: 4 } })),
   R(49, 'C05', 'Šamanský fokus', 'C', 15, JEWELER, 1, { mat_samansky_totem: 1, [K.core]: 1 }, g('shield', { aether: 4, resolve: 1 })),
   R(50, 'C06', 'Runový talisman', 'C', 20, JEWELER, 1, { mat_ryty_runovy_kamen: 1, [K.leather]: 1 }, g('shield', { defense: 3, resolve: 3 })),
   R(51, 'C07', 'Plamenný fokus', 'C', 24, JEWELER, 1, { [K.core]: 1, mat_plamenna_esence: 2 }, g('shield', { aether: 3 }, { elementDamage: { fire: 5 } })),
   R(52, 'C08', 'Vodní fokus', 'C', 26, JEWELER, 1, { [K.core]: 1, mat_vodni_esence: 2 }, g('shield', { aether: 3 }, { elementDamage: { water: 5 } })),
   R(53, 'C09', 'Kamenný talisman', 'C', 28, JEWELER, 1, { mat_kamenna_esence: 2, mat_tezke_kamenne_jadro: 1, [K.leather]: 1 }, g('shield', { defense: 5 }, { resist: { earth: 5 } })),
   R(54, 'C10', 'Vzdušný fokus', 'C', 30, JEWELER, 1, { [K.core]: 1, mat_vzdusna_esence: 2 }, g('shield', { speed: 3 }, { elementDamage: { air: 5 } })),
-  R(55, 'C11', 'Verdantský fokus', 'C', 32, JEWELER, 1, { [K.core]: 1, mat_verdantska_esence: 2, mat_zive_drevo: 1 }, g('shield', { maxHp: 3 }, { elementDamage: { verdant: 5 } })),
+  R(55, 'C11', 'Verdantský fokus', 'C', 32, JEWELER, 1, { [K.core]: 1, mat_verdantska_esence: 2, mat_zive_drevo: 1, alch_L065: 1 }, g('shield', { maxHp: 3 }, { elementDamage: { verdant: 5 } })),
   R(56, 'C12', 'Talisman lovce noci', 'C', 38, JEWELER, 1, { mat_kuze_lovce_noci: 1, mat_stinovy_prach: 2, [K.amethyst]: 1 }, g('shield', { resolve: 5 }, { resist: { dark: 6 } })),
-  R(57, 'C13', 'Fokus jasného světla', 'C', 42, JEWELER, 1, { [K.core]: 1, mat_svetelna_esence: 2, mat_hranolovy_strep: 1 }, g('shield', { aether: 5 }, { elementDamage: { light: 6 } })),
+  R(57, 'C13', 'Fokus jasného světla', 'C', 42, JEWELER, 1, { [K.core]: 1, mat_svetelna_esence: 2, mat_hranolovy_strep: 1, alch_L075: 1 }, g('shield', { aether: 5 }, { elementDamage: { light: 6 } })),
   R(58, 'C14', 'Elementální fokus', 'C', 50, JEWELER, 1, { [K.core]: 2, 'crystal_flame|crystal_water|crystal_stone|crystal_air|crystal_verdant': 2 }, g('shield', { aether: 7, attack: 3 })),
   R(59, 'C15', 'Talisman pevné mysli', 'C', 54, JEWELER, 1, { [K.au]: 1, [K.amethyst]: 1, mat_duchovni_esence: 2, mat_prach_z_uvazku_duse: 1 }, g('shield', { resolve: 9 })),
   R(60, 'C16', 'Křišťálová koule jasnozřivosti', 'C', 60, JEWELER, 1, { mat_kristalove_jadro: 2, [K.sapphire]: 1, mat_arkanni_prach: 2 }, g('shield', { aether: 10 })),
   R(61, 'C17', 'Stínový grimoár', 'C', 68, JEWELER, 1, { crystal_shadow: 1, mat_stinove_hedvabi: 2, [K.leather]: 2, mat_snovy_prach: 2 }, g('shield', { aether: 9 }, { elementDamage: { dark: 9 } }), 'found'),
-  R(62, 'C18', 'Fokus nebeského větru', 'C', 76, JEWELER, 1, { crystal_air: 2, mat_rocari_pero: 2, mat_nebeska_supina: 1, [K.topaz]: 1 }, g('shield', { speed: 8 }, { elementDamage: { air: 8 } }), 'found'),
+  R(62, 'C18', 'Fokus nebeského větru', 'C', 76, JEWELER, 1, { crystal_air: 2, mat_rocari_pero: 2, mat_nebeska_supina: 1, [K.topaz]: 1, alch_L083: 1 }, g('shield', { speed: 8 }, { elementDamage: { air: 8 } }), 'found'),
   R(63, 'C19', 'Runový štítový talisman', 'C', 84, JEWELER, 1, { rune_stone: 2, ancient_rune_fragment: 1, [K.mith]: 1, [K.diamond]: 1 }, g('shield', { defense: 9, resolve: 9 }), 'found'),
+  R(215, 'C21', 'Sluneční talisman', 'C', 44, JEWELER, 1, { [K.core]: 1, mat_slunecni_prach: 2, alch_L075: 1 }, g('shield', { aether: 5, resolve: 2 }, { elementDamage: { light: 4 } })),
+  R(216, 'C22', 'Zvonařův talisman', 'C', 45, JEWELER, 1, { mat_zatopeny_bronz: 2, [K.core]: 1, mat_vodni_esence: 1 }, g('shield', { aether: 3, resolve: 4 }, { elementDamage: { water: 4 } })),
+  R(217, 'C23', 'Impí talisman', 'C', 62, JEWELER, 1, { mat_impi_kridlo: 2, mat_pekelny_tesak: 1, mat_stinova_esence: 1 }, g('shield', { attack: 5, aether: 5 })),
+  R(218, 'C24', 'Fokus duchovního plamene', 'C', 66, JEWELER, 1, { mat_strasidelne_sklo: 1, mat_duchovni_plamen: 2, [K.core]: 1, alch_L083: 1 }, g('shield', { aether: 8 }, { elementDamage: { dark: 6 } })),
+  R(219, 'C25', 'Talisman měsíčního parohu', 'C', 72, JEWELER, 1, { mat_mesicni_paroh: 1, mat_mesicni_esence: 1, [K.core]: 1 }, g('shield', { aether: 7, maxHp: 4 })),
   R(64, 'C20', 'Astrální fokus prastarých', 'C', 94, JEWELER, 1, { crystal_astral: 2, astral_shard: 2, mat_astralni_esence: 2, astral_orchid: 1, living_mineral: 1 }, g('shield', { aether: 15, resolve: 5 }), 'quest')
 ];
 
@@ -181,12 +200,12 @@ const TRAVEL = [
   R(69, 'D05', 'Lovecká brašna', 'D', 20, LEATHER, 1, { [K.leather]: 4, mat_direwolfi_kozesina: 2, [K.clasp]: 1 }, { bag: 3 }),
   R(70, 'D06', 'Vábnička z peří', 'D', 14, LEATHER, 2, { 'mat_hrebenate_pirko|mat_oblackove_pirko|mat_harpyjni_pirko': 2, [K.cord]: 1 }, travel({ encounters: 0.5 }, { minutes: 15 })),
   R(71, 'D07', 'Horolezecké lano', 'D', 18, LEATHER, 1, { [K.cord]: 3, [K.clasp]: 1 }, travel({ mineTime: 0.9 }, { minutes: 30 })),
-  R(72, 'D08', 'Bylinkářská torna', 'D', 22, LEATHER, 1, { [K.leather]: 2, [K.cord]: 1, forest_sage: 1 }, travel({ herbExtra: 0.15 }, { minutes: 30 })),
-  R(73, 'D09', 'Cestovní vak', 'D', 40, LEATHER, 1, { [K.leather]: 6, 'mat_medvedi_kuze|mat_trolli_kuze': 2, [K.clasp]: 2, mat_pavouci_hedvabi: 2 }, { bag: 4 }),
+  R(72, 'D08', 'Bylinkářská torna', 'D', 22, LEATHER, 1, { [K.leather]: 2, [K.cord]: 1, 'forest_sage|forest_fern': 1 }, travel({ herbExtra: 0.15 }, { minutes: 30 })),
+  R(73, 'D09', 'Cestovní vak', 'D', 40, LEATHER, 1, { [K.leather]: 6, 'mat_medvedi_kuze|mat_trolli_kuze': 2, [K.clasp]: 2, mat_pavouci_hedvabi: 2, alch_L071: 1 }, { bag: 4 }),
   R(74, 'D10', 'Krotitelská síť', 'D', 26, LEATHER, 1, { [K.cord]: 4, mat_pavouci_hedvabi: 2 }, travel({ tame: 0.08 }, { minutes: 10 })),
   R(75, 'D11', 'Kouřová bomba', 'D', 30, LEATHER, 2, { mat_sazovy_prasek: 2, sulfur: 1, [K.leather]: 1 }, travel({ escape: 1 }, { battles: 1 })),
   R(76, 'D12', 'Vak na trofeje', 'D', 34, LEATHER, 1, { [K.leather]: 3, 'mat_lesni_drap|mat_jeskynni_drap|mat_rysi_drap': 2 }, travel({ drop: 0.15 }, { minutes: 20 })),
-  R(77, 'D13', 'Výpravní vak', 'D', 60, LEATHER, 1, { [K.leather]: 8, mat_kristalove_hedvabi: 2, mat_vzdusne_hedvabi: 2, [K.ag]: 1 }, { bag: 5 }, 'crafter'),
+  R(77, 'D13', 'Výpravní vak', 'D', 60, LEATHER, 1, { [K.leather]: 8, mat_kristalove_hedvabi: 2, mat_vzdusne_hedvabi: 2, [K.ag]: 1, alch_L071: 1 }, { bag: 5 }, 'crafter'),
   R(78, 'D14', 'Hlubinná rybářská síť', 'D', 45, LEATHER, 1, { [K.cord]: 4, mat_hlubinne_chapadlove_vlakno: 1, mat_morska_supina: 2 }, travel({ fishDeep: 1.5 }, { minutes: 30 })),
   R(79, 'D15', 'Výcvikový deník lovce', 'D', 50, LEATHER, 1, { [K.leather]: 2, mat_arkanni_prach: 1, wax: 1 }, travel({ monsterXp: 0.1 }, { minutes: 20 })),
   R(80, 'D16', 'Proutkařský přívěsek', 'D', 55, LEATHER, 1, { [K.wire]: 2, quartz: 2, mat_vetrny_krystal: 1 }, travel({ dowsing: 1 }, { minutes: 15 })),
@@ -215,19 +234,24 @@ const OTHER = [
   R(93, 'F05', 'Rukavice přesného sesilatele', 'F', 35, LEATHER, 1, { [K.leather]: 2, mat_pavouci_hedvabi: 2, [K.sapphire]: 1 }, g('shield', { aether: 6 }), null, { output: 'caster_gloves', replaceDescription: true }),
   R(94, 'F06', 'Kožené holenice stopaře', 'F', 16, LEATHER, 1, { [K.leather]: 3, [K.cord]: 1 }, g('legs', { defense: 2, speed: 2 })),
   R(95, 'F07', 'Kožešinová kapuce', 'F', 24, LEATHER, 1, { mat_mechem_pokryta_kozesina: 2, [K.leather]: 1 }, g('helmet', { resolve: 3 }, { resist: { verdant: 4 } })),
-  R(96, 'F08', 'Šupinová vesta', 'F', 44, LEATHER, 1, { 'mat_kurova_supina|mat_morska_supina': 4, [K.leather]: 2, [K.clasp]: 1 }, g('armor', { defense: 7 }, { resist: { water: 4 } })),
-  R(97, 'F09', 'Boty z trollí kůže', 'F', 48, LEATHER, 1, { mat_horska_trolli_kuze: 2, [K.leather]: 2 }, g('boots', { maxHp: 4, defense: 3 })),
+  R(96, 'F08', 'Šupinová vesta', 'F', 44, LEATHER, 1, { 'mat_kurova_supina|mat_morska_supina': 4, [K.leather]: 2, [K.clasp]: 1, alch_L071: 1 }, g('armor', { defense: 7 }, { resist: { water: 4 } })),
+  R(97, 'F09', 'Boty z trollí kůže', 'F', 48, LEATHER, 1, { mat_horska_trolli_kuze: 2, [K.leather]: 2, alch_L071: 1 }, g('boots', { maxHp: 4, defense: 3 })),
   R(98, 'F10', 'Hedvábný plášť mága', 'F', 58, LEATHER, 1, { mat_kristalove_hedvabi: 3, mat_arkanni_prach: 2, [K.amethyst]: 1 }, g('armor', { aether: 6, resolve: 6 })),
   R(99, 'F11', 'Pegasí boty', 'F', 70, LEATHER, 1, { mat_pegasi_zine: 2, mat_nebeske_pirko: 2, [K.leather]: 2 }, g('boots', { speed: 9 }), 'found'),
-  R(100, 'F12', 'Čelenka hvězdného mudrce', 'F', 80, JEWELER, 1, { [K.au]: 2, [K.diamond]: 1, mat_hvezdny_prach: 2 }, g('helmet', { aether: 8, resolve: 5 }), 'found'),
+  R(100, 'F12', 'Čelenka hvězdného mudrce', 'F', 80, JEWELER, 1, { [K.au]: 2, [K.diamond]: 1, mat_hvezdny_prach: 2, alch_L083: 1 }, g('helmet', { aether: 8, resolve: 5 }), 'found'),
   R(101, 'F13', 'Plášť stínového lovce', 'F', 88, LEATHER, 1, { mat_stinove_hedvabi: 3, mat_kuze_lovce_noci: 2, [K.blackDiamond]: 1 }, g('armor', { attack: 6, speed: 6 }, { resist: { dark: 6 } }), 'found'),
   R(102, 'F14', 'Šperkařská lupa', 'F', 10, JEWELER, 1, { [K.wire]: 1, quartz: 2, wood: 1 }, { tool: 'Broušení drahokamů: 25 % šance na +1 kus.' }),
   R(103, 'F15', 'Koželužské nože', 'F', 8, LEATHER, 1, { [K.clasp]: 1, wood: 1, granite: 1 }, { tool: 'Vyčiněná kůže: +1 kus.' }),
   R(104, 'F16', 'Výcvikové závaží', 'F', 40, LEATHER, 1, { [K.leather]: 2, granite: 3, mat_tezka_kost: 1 }, { use: 'training' }),
-  R(105, 'F17', 'Rybářský talisman', 'F', 46, JEWELER, 1, { [K.cord]: 1, mat_morska_perla: 1, mat_supina_leviathana: 1 }, travel({ fishRare: 1.5 }, { minutes: 30 })),
+  R(105, 'F17', 'Rybářský talisman', 'F', 46, JEWELER, 1, { [K.cord]: 1, 'mat_morska_perla|deep_pearl': 1, mat_supina_leviathana: 1 }, travel({ fishRare: 1.5 }, { minutes: 30 })),
   // F18 Zrcadlo duše (obnova použití technik) odstraněno – počet použití schopností se už neomezuje.
   R(107, 'F19', 'Lovecké chrániče předloktí', 'F', 30, LEATHER, 1, { [K.leather]: 3, mat_jeskynni_chitin: 2 }, g('shield', { attack: 3, defense: 3 })),
-  R(108, 'F20', 'Plášť z dračí kůže', 'F', 96, LEATHER, 1, { [DRAGON_SCALE]: 1, [K.leather]: 4, [K.ori]: 1 }, g('armor', { defense: 8, resolve: 8, maxHp: 8 }), 'quest',
+  R(220, 'F21', 'Medúzový plášť', 'F', 42, LEATHER, 1, { mat_prusvitna_meduzova_blana: 2, mat_solny_gel: 2, [K.leather]: 2, alch_L071: 1 }, g('armor', { resolve: 6 }, { resist: { water: 8 } })),
+  R(221, 'F22', 'Netopýří plášť', 'F', 64, LEATHER, 1, { mat_koznate_kridlo: 2, mat_zvukova_blana: 2, [K.leather]: 2, alch_L071: 1 }, g('armor', { speed: 5, defense: 5 })),
+  R(222, 'F23', 'Plášť z přízračného vlákna', 'F', 72, LEATHER, 1, { mat_prizracne_vlakno: 3, mat_stinove_hedvabi: 2, alch_L071: 1 }, g('armor', { resolve: 8 }, { resist: { dark: 8 } })),
+  R(223, 'F24', 'Korálová čelenka', 'F', 76, JEWELER, 1, { magic_coral: 1, [K.au]: 1, deep_pearl: 1, crystal_water: 1 }, g('helmet', { aether: 7 }, { resist: { water: 10 } })),
+  R(224, 'F25', 'Plášť hvězdného poutníka', 'F', 80, LEATHER, 1, { mat_hvezdne_pirko: 3, mat_kristalove_hedvabi: 2, alch_L083: 1 }, g('armor', { speed: 7, resolve: 6 })),
+  R(108, 'F20', 'Plášť z dračí kůže', 'F', 99, LEATHER, 1, { [DRAGON_SCALE]: 1, [K.leather]: 4, [K.ori]: 1, alch_L088: 1 }, g('armor', { defense: 8, resolve: 8, maxHp: 8 }), 'quest',
     { story: { item: DRAGON_CRYSTAL_STORY_ITEM, text: 'Jen s Dračí pečetí (příběh).' } })
 ];
 
@@ -273,8 +297,28 @@ for (const [id, extra] of [
   if (r?.effect?.bonus) Object.assign(r.effect.bonus, extra);
 }
 
+// ----------------------------------------------- Intelekt a Spell Power v magické výbavě
+// Kusy pro sesilatele (mysl, soustředění, fokusy, mudrc): ploché body hrdiny, 1 bod do úrovně 24,
+// +1 za každých 25 úrovní (úr. 75+ = 4). Intelekt = mysl a moudrost, Spell Power = soustředění a fokusy.
+const CASTER_STATS = {
+  A03: ['spellPower'], A07: ['intellect'], A16: ['intellect'], A19: ['intellect', 'spellPower'],
+  A21: ['spellPower'], A22: ['intellect', 'spellPower'],
+  B03: ['spellPower'], B06: ['intellect'], B09: ['intellect'], B16: ['spellPower'],
+  B17: ['intellect', 'spellPower'], B21: ['intellect'],
+  C03: ['spellPower'], C05: ['intellect'], C07: ['spellPower'], C08: ['spellPower'], C13: ['spellPower'],
+  C14: ['spellPower'], C16: ['intellect'], C17: ['intellect', 'spellPower'], C20: ['intellect', 'spellPower'],
+  F05: ['spellPower'], F10: ['intellect'], F12: ['intellect', 'spellPower']
+};
+for (const r of [...AMULETS, ...RINGS, ...FOCI, ...OTHER]) {
+  const bonus = r.effect?.bonus;
+  if (!bonus || !CASTER_STATS[r.id]) continue;
+  for (const stat of CASTER_STATS[r.id]) bonus[stat] = Math.min(4, 1 + Math.floor(r.level / 25));
+}
+
 export const CRAFTING_RECIPES = [...AMULETS, ...RINGS, ...FOCI, ...TRAVEL, ...CRYSTALS, ...OTHER, ...TALENT_RECIPES];
 export const ALL_CRAFTING = [...CRAFTING_INTERMEDIATES, ...CRAFTING_RECIPES];
+// Dropy monster v receptech (data/recipeDrops.js): recept dostane navíc drop z oblasti podle úrovně.
+applyRecipeDrops('crafting', ALL_CRAFTING);
 export const CRAFTING_BY_ID = Object.fromEntries(ALL_CRAFTING.map((r) => [r.id, r]));
 
 // Výsledný předmět: mezivýrobek = id receptu, jinak `output` (existující předmět) nebo cr_<id>.

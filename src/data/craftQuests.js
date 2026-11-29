@@ -1,3 +1,4 @@
+import { tr } from '../i18n/lang.js';
 // Řemeslné linie Dema (záložka „Demo – úkoly“): každé řemeslo má 3 části I → II → III.
 // Část I se odemkne po úkolu Za léčitelkou (všechna řemesla najednou), část II po části I
 // téhož řemesla a část III po části II. Řemesla na sobě nezávisí.
@@ -54,8 +55,10 @@ export const CRAFT_QUESTS = {
     goals: [{ key: 'fish', need: 3, text: 'Chyť 3 ryby (Molo na řece nebo rybník u chaty, modrý kruh, E)', target: DOCK }],
     giverTarget: FISHER,
     flags: flags('fishDock'),
+    // Rybářské náčiní dostane hráč při přijetí úkolu (dřív hned při prvním rozhovoru).
+    acceptGift: { flag: 'fishingStarterGiven', items: { old_rod: 1, old_hook: 1, bread_bait: 5 } },
     dialog: {
-      offer: ['Prut máš, návnadu taky. Tak ukaž, co umíš: na molu na řece chyť tři ryby a přines mi ukázat úlovek.'],
+      offer: ['Dám ti starý prut, starý háček a pár chlebových návnad. Tak ukaž, co umíš: na molu na řece chyť tři ryby a přines mi ukázat úlovek.'],
       active: ['Molo je kousek odsud, u řeky. Modrý kruh, nahodit a čekat.'],
       ready: ['Tři ryby! Ruka ti nezakolísala. Tady máš něco na návnady.'],
       done: ['Ryby se ti zatím daří. Podívej se do obchodu, co dnes hledám.']
@@ -517,8 +520,8 @@ export const CRAFT_QUESTS = {
     objectiveText: (state) => {
       const level = Number(state?.professions?.diplomacy?.level) || 1;
       return level < 10
-        ? `Získej Diplomacii 10 (obchod, úkoly, rozhovory): úroveň ${level}/10.`
-        : `Kup Zelený dům od starosty Edrica za 500 zlata (máš ${Math.floor(Number(state?.gold) || 0)}).`;
+        ? tr('Získej Diplomacii 10 (obchod, úkoly, rozhovory): úroveň {level}/10.', { level })
+        : tr('Kup Zelený dům od starosty Edrica za 500 zlata (máš {gold}).', { gold: Math.floor(Number(state?.gold) || 0) });
     },
     returnTo: 'Vrať se za starostou Edricem na radnici.',
     reward: 'Vlastní obchod – Zelený dům.',

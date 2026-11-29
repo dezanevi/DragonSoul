@@ -5,12 +5,14 @@ import { skillStateKey } from '../ui/heroCard/heroButtonSprites.js';
 import { onSkillXp } from '../systems/SkillXpEvents.js';
 import { CARD_FONT } from '../ui/fantasyCard.js';
 import { TAB_STRIP } from '../ui/cardTabBar.js';
+import { tr } from '../i18n/lang.js';
+import { onToolBroken } from '../systems/InventorySystem.js';
 // Počet odemčených receptů spočítá NewRecipeSystem (event.unlocked) – recepty zároveň označí
 // zlatou hvězdičkou. Jeho posluchač se registruje při importu, tedy dřív než tahle scéna.
 import '../systems/NewRecipeSystem.js';
 const unlockedRecipes = (event) => event.unlocked ?? 0;
 // „Odemkl se 1 recept“, „Odemkly se 3 recepty“, „Odemklo se 5 receptů“.
-const unlockedText = (n) => (n === 1 ? 'Odemkl se 1 recept' : n >= 2 && n <= 4 ? `Odemkly se ${n} recepty` : `Odemklo se ${n} receptů`);
+const unlockedText = (n) => (n === 1 ? 'Odemkl se 1 recept' : n >= 2 && n <= 4 ? tr("Odemkly se {n} recepty", { n: tr(n) }) : tr("Odemklo se {n} receptů", { n: tr(n) }));
 
 // Vyskakovací okno zisku XP v dovednosti: shora vyjede nahoru doprostřed (pod lištu karet) dlaždice dovednosti z karty
 // Hrdiny (Dovednosti), ukazatel se posune o získané XP; při nové úrovni se naplní, zazáří
@@ -37,7 +39,9 @@ export default class SkillToastScene extends Phaser.Scene {
     this.queue = [];
     this.current = null;
     this.off = onSkillXp((event) => this.push(event));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.off?.());
+    this.offTool = onToolBroken((event) => this.showToolBroken(event));
+    this.brokenShown = 0;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.off?.(); this.offTool?.(); });
   }
 
   push(event) {
@@ -55,6 +59,28 @@ export default class SkillToastScene extends Phaser.Scene {
   next() {
     this.current = this.queue.shift() ?? null;
     if (this.current) this.show(this.current);
+  }
+
+  // Rozbitý nástroj: výrazná červená hláška nahoře pod oknem XP (bez podkladu), po chvíli zmizí.
+  // Víc rozbitých najednou se řadí pod sebe.
+  showToolBroken(event) {
+    this.scene.bringToTop();
+    const y = Math.round(GAME_HEIGHT * 0.34) + this.brokenShown * 90;
+    this.brokenShown += 1;
+    const box = this.add.container(GAME_WIDTH / 2, y).setDepth(20).setAlpha(0).setScale(0.6);
+    const title = this.add.text(0, 0, tr('Nástroj se rozbil!'), {
+      fontFamily: CARD_FONT, fontSize: '38px', fontStyle: 'bold', color: '#ff6b5a', stroke: '#1a0303', strokeThickness: 7
+    }).setOrigin(0.5);
+    const sub = this.add.text(0, 40, tr('{name} – kup nebo vyrob nový.', { name: tr(event.name) }), {
+      fontFamily: CARD_FONT, fontSize: '24px', fontStyle: 'bold', color: '#ffd9d2', stroke: '#1a0303', strokeThickness: 5
+    }).setOrigin(0.5);
+    box.add([title, sub]);
+    this.tweens.add({ targets: box, alpha: 1, scale: 1, duration: 320, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: title, scale: { from: 1, to: 1.08 }, duration: 260, yoyo: true, repeat: 2, delay: 320 });
+    this.time.delayedCall(3200, () => this.tweens.add({
+      targets: box, alpha: 0, y: y - 30, duration: 500,
+      onComplete: () => { box.destroy(); this.brokenShown = Math.max(0, this.brokenShown - 1); }
+    }));
   }
 
   show(event) {
@@ -102,7 +128,7 @@ export default class SkillToastScene extends Phaser.Scene {
         fill.fillStyle(0x2f9b45, 0.95).fillRoundedRect(bx, by, w, BAR.h, Math.min(BAR.h / 2, 10));
         fill.fillStyle(0xa6f0a0, 0.55).fillRoundedRect(bx + 3, by + 3, Math.max(0, w - 6), Math.max(3, BAR.h * 0.35), 5);
       }
-      levelText.setText(level >= MAX_LEVEL ? `Úr. ${level} · max.` : `Úr. ${level} · ${Math.floor(ratio * 100)} %`);
+      levelText.setText(level >= MAX_LEVEL ? tr("Úr. {level} · max.", { level: tr(level) }) : tr("Úr. {level} · {v} %", { level: tr(level), v: tr(Math.floor(ratio * 100)) }));
     };
 
     const { before, after } = event;
@@ -122,7 +148,7 @@ export default class SkillToastScene extends Phaser.Scene {
       steps.push((done) => {
         draw(after.level >= MAX_LEVEL ? 1 : 0, after.level);
         levelText.setColor('#ffd76a');
-        const up = this.add.text(0, -top + 60, levelUps > 1 ? `Nová úroveň! +${levelUps}` : 'Nová úroveň!', {
+        const up = this.add.text(0, -top + 60, levelUps > 1 ? tr("Nová úroveň! +{levelUps}", { levelUps: tr(levelUps) }) : 'Nová úroveň!', {
           fontFamily: CARD_FONT, fontSize: '26px', fontStyle: 'bold', color: '#ffe7ae', stroke: '#5a3a00', strokeThickness: 5
         }).setOrigin(0.5).setScale(0.4).setAlpha(0);
         box.add(up);

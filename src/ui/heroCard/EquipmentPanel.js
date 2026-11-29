@@ -5,6 +5,7 @@ import { equipKey, itemIconKey } from '../inventorySprites.js';
 import { getItem } from '../../data/items.js';
 import { gearSummary } from '../../systems/SmithingSystem.js';
 import { describeGearBonus } from '../../data/smithing.js';
+import { tr } from '../../i18n/lang.js';
 
 // Osm slotů vybavení. Podklad karty má sloty prázdné – panel do nich kreslí obrázek slotu
 // z hoover-icon.png (tmavý = výchozí, modrý = pod myší), ikonu vybaveného předmětu,
@@ -82,7 +83,7 @@ export default class EquipmentPanel {
     }
 
     const rarity = RARITIES[item.rarity] ?? RARITIES.common;
-    const lines = [`${slot.label} • ${rarity.label}`];
+    const lines = [`${tr(slot.label)} • ${tr(rarity.label)}`];
     // Aktuální popis z dat (uložená výbava může mít starší text).
     const description = getItem(item.id)?.description ?? item.description;
     if (description) lines.push(description);
@@ -95,7 +96,7 @@ export default class EquipmentPanel {
   // Souhrn velitelského bonusu celé výbavy a výztuhy (Kovářství).
   totalLines() {
     const text = describeGearBonus(gearSummary(this.state));
-    return text ? [`Výbava celkem: ${text}`] : [];
+    return text ? [tr("Výbava celkem: {text}", { text: tr(text) })] : [];
   }
 
   refresh(state) {

@@ -1,0 +1,77 @@
+{
+  "_popis": "Plán výskytu monster na loukách setkání (schváleno 28. 11. 2026). levels = rozsah úrovní oblasti (louky blízko vstupní brány nejnižší, nejvzdálenější nejvyšší, každá louka má rozsah 3 úrovní). tiers = běžná monstra podle vzdálenosti od brány (blízko → středně → daleko), rare = nejodlehlejší louka (vzácná). Louky ručně kreslených map se z toho generují (tools/region-from-sketch.mjs).",
+  "Greenvale": { "levels": [1, 16] },
+  "Verdant Forest": { "levels": [17, 25] },
+  "Stonehelm Range": {
+    "levels": [25, 35],
+    "tiers": [
+      ["hobgoblin", "cave_worm", "cave_bear", "orc_warrior"],
+      ["stone_golem", "rock_elemental", "earth_elemental", "crystal_spider"],
+      ["troll", "mountain_troll", "ogre", "orc_shaman"]
+    ],
+    "rare": ["cyclops", "iron_guardian", "mountain_troll"]
+  },
+  "Sandwraith Wastes": {
+    "levels": [30, 40],
+    "tiers": [
+      ["sunshard_beetle", "cockatrice"],
+      ["cockatrice", "basilisk", "sunshard_beetle"],
+      ["minotaur", "basilisk"]
+    ],
+    "rare": ["manticore", "sphinx", "roc", "djinn", "windscar_stalker"]
+  },
+  "Frostlands": {
+    "levels": [35, 45],
+    "tiers": [
+      ["cave_bear", "water_elemental", "cloudmantle_owl"],
+      ["ice_golem", "mountain_troll", "water_elemental"],
+      ["ice_golem", "mountain_troll", "cloudmantle_owl"]
+    ],
+    "rare": ["frostmourn", "ice_golem"]
+  },
+  "Azure Coast": {
+    "levels": [40, 50],
+    "tiers": [
+      ["merfolk_warrior", "siltjaw_eel", "brineglass_jelly"],
+      ["pearlback_tortoise", "coral_guardian", "siren", "water_nymph"],
+      ["water_elemental", "drowned_bellkeeper", "coral_guardian"]
+    ],
+    "rare": ["sea_serpent", "hydra", "kraken", "leviathan_spawn"]
+  },
+  "Skyreach Citadel": {
+    "levels": [45, 58],
+    "tiers": [
+      ["harpy", "thunderkite"],
+      ["thunderkite", "cloudmantle_owl", "air_elemental"],
+      ["hippogriff", "griffin", "air_elemental"]
+    ],
+    "rare": ["pegasus", "prism_herald"]
+  },
+  "Mystic Isles": {
+    "levels": [55, 70],
+    "tiers": [
+      ["arcane_wisp", "starwake_moth", "comet_tail_fox"],
+      ["moon_stag", "crystal_golem", "dawncoil_serpent"],
+      ["skyribbon_serpent", "stormneedle_manta", "crystal_golem"]
+    ],
+    "rare": ["unicorn", "star_seraph", "aurelion", "phoenix", "behemoth"]
+  },
+  "Shadow Realm": {
+    "levels": [60, 80],
+    "tiers": [
+      ["imp", "skeleton", "zombie"],
+      ["ghost", "wraith", "hollow_lantern", "whistlewing_bat", "sootveil_moth", "gargoyle", "demon_warrior"],
+      ["vampire", "nightglass_stalker", "demon_warrior"]
+    ],
+    "rare": ["lich", "death_knight", "succubus", "incubus", "gloamweaver", "nythrakar", "balor", "cerberus", "pit_fiend"]
+  },
+  "Dragon's Nest": {
+    "levels": [75, 90],
+    "tiers": [
+      ["ashen_kestrel", "cinderback_salamander", "emberhorn_ram"],
+      ["emberhorn_ram", "fire_elemental", "cinderback_salamander"],
+      ["fire_elemental", "hellhound"]
+    ],
+    "rare": ["wyvern", "chimera", "ignaroth"]
+  }
+}

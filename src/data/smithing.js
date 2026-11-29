@@ -1,4 +1,5 @@
 import { statPart, monsterBonus, heroStatSuffix } from './heroStatLabels.js';
+import { applyRecipeDrops } from './recipeDrops.js';
 // Kovářství podle schváleného dokumentu „Kovářství – návrh systému“.
 //
 //   SMITHING_INTERMEDIATES  tavení a mezivýrobky (M01–M19, do 112 receptů se nepočítají)
@@ -74,13 +75,23 @@ export const SMITHING_INTERMEDIATES = [
   R(I.dragon, 'Dračí železo', 'M', 92, 4, 1, { dragon_iron_ore: 3, obsidian: 1, mat_uhlik_ziveho_plamene: 1 }, null, 'base'),
   R(I.fishPlate, 'Rybí šupinová destička', 'M', 12, 1, 1, { tough_fish_scale: 3, [I.wire]: 1 }, null, 'base'),
   R(I.coralBrace, 'Zpevněná korálová výztuha', 'M', 28, 2, 1, { hardened_coral: 1, [I.fe]: 1 }, null, 'base'),
-  R(I.deepLayer, 'Hlubinná šupinová vrstva', 'M', 60, 3, 1, { deep_magic_scale: 2, [I.mith]: 1 }, null, 'base')
+  R(I.deepLayer, 'Hlubinná šupinová vrstva', 'M', 60, 3, 1, { deep_magic_scale: 2, [I.mith]: 1 }, null, 'base'),
+  // Přetavení kořisti z monster na ingoty (výstup = existující ingot).
+  { ...R('sm_salvage_bronze', 'Přetavený bronz', 'M', 36, 2, 1, { mat_zatopeny_bronz: 2, coal: 1 }, null, 'base'), output: I.bronze },
+  { ...R('sm_salvage_black_steel', 'Očištěná černá ocel', 'M', 70, 3, 1, { mat_proklety_ulomek_zbroje: 3, coal: 1, mat_svetelna_esence: 1 }, null, 'base'), output: I.bsteel }
 ];
 
 // Výbava: slot + bonusy v %.
 const g = (slot, bonus, extra = {}) => ({ slot, bonus, ...extra });
-// Výztuha na počet soubojů.
-const rf = (battles, bonus, extra = {}) => ({ reinforce: true, battles, bonus, ...extra });
+// Výztuha: trvalé vylepšení jednoho kusu výbavy (data/reinforcing.js). V receptech jsou původní
+// hodnoty spotřební výztuhy (battles = kolik soubojů platila); trvale platí polovina (nejméně 1).
+// target: 'weapon' (útok, magie, elementální útoky – brousek, kalení, runy) nebo 'armor'.
+const halve = (obj) => Object.fromEntries(Object.entries(obj ?? {}).map(([k, v]) => [k, Math.max(1, Math.round(v / 2))]));
+const rf = (battles, bonus, extra = {}) => ({
+  reinforce: true, battles,
+  target: Object.keys(bonus).some((k) => k === 'attack' || k === 'aether') || extra.elementDamage ? 'weapon' : 'armor',
+  bonus: halve(bonus), resist: halve(extra.resist), elementDamage: halve(extra.elementDamage)
+});
 
 const W = (id, name, level, ingredients, bonus, extra, origin) => R(id, name, 'A', level, st(level), 1, ingredients, g('weapon', bonus, extra), origin ?? (level <= 10 ? 'base' : 'smith'));
 const A = (id, name, slot, level, ingredients, bonus, extra, origin) => R(id, name, 'B', level, st(level), 1, ingredients, g(slot, bonus, extra), origin ?? (level <= 10 ? 'base' : 'smith'));
@@ -227,7 +238,8 @@ const TOOLS = [
 ];
 
 // ------------------------------------------------------- D. Opravy, vylepšení a výztuhy (16)
-const D = (id, name, level, qty, ingredients, effect, origin) => R(id, name, 'D', level, st(level), qty, ingredients, effect, origin ?? (level <= 10 ? 'base' : 'smith'));
+// Výztuha je trvalá, proto se z receptu vyrobí 1 kus (dřív 2–3 spotřební).
+const D = (id, name, level, qty, ingredients, effect, origin) => R(id, name, 'D', level, st(level), 1, ingredients, effect, origin ?? (level <= 10 ? 'base' : 'smith'));
 const REINFORCEMENTS = [
   D('D01', 'Brousek', 1, 3, { granite: 1, quartz: 1 }, rf(5, { attack: 3 })),
   D('D02', 'Kovářské nýty a záplaty', 6, 2, { [I.fe]: 1, [I.leather]: 1 }, rf(5, { defense: 3 })),
@@ -245,6 +257,8 @@ const REINFORCEMENTS = [
   D('D14', 'Dračí výztuha', 80, 2, { mat_wyverni_supina: 2, [I.adam]: 1 }, rf(10, { defense: 10 }, { resist: { fire: 15 } })),
   D('D15', 'Víceelementové runy', 85, 2, { alch_L086: 1, rune_stone: 2, [I.star]: 1 },
     rf(10, {}, { resist: { fire: 12, water: 12, earth: 12, air: 12, verdant: 12, dark: 12, light: 12 } }), 'found'),
+  D('D17', 'Skalní výztuha', 30, 1, { mat_skalni_jadro: 1, [I.fe]: 1, granite: 1 }, rf(8, { defense: 6 })),
+  D('D18', 'Chrličová výztuha', 64, 1, { mat_chrlicovy_kamen: 2, [I.mith]: 1, al_stone_concentrate: 1 }, rf(10, { defense: 12 }, { resist: { earth: 16 } })),
   D('D16', 'Legendární zakalení', 95, 1, { meteor_core_fragment: 1, [I.dragon]: 1, mat_duchovni_esence: 1 }, rf(12, { attack: 10, aether: 10 }), 'quest')
 ];
 
@@ -300,14 +314,17 @@ for (const [id, extra] of [['E13', { luck: 2 }], ['T05', { luck: 1 }]]) {
 
 export const SMITHING_RECIPES = [...WEAPONS, ...ARMORS, ...TOOLS, ...REINFORCEMENTS, ...RARE, ...TALENT_RECIPES];
 export const ALL_SMITHING = [...SMITHING_INTERMEDIATES, ...SMITHING_RECIPES];
+// Dropy monster v receptech (data/recipeDrops.js): recept dostane navíc drop z oblasti podle úrovně.
+applyRecipeDrops('smithing', ALL_SMITHING);
 export const SMITHING_BY_ID = Object.fromEntries(ALL_SMITHING.map((r) => [r.id, r]));
 
 // Výstupní předmět: mezivýrobek = jeho id, nástroj = existující předmět, jinak smith_Xnn.
 export const smithingOutputId = (recipe) =>
-  recipe.category === 'M' ? recipe.id : recipe.output ?? `smith_${recipe.id}`;
+  recipe.output ?? (recipe.category === 'M' ? recipe.id : `smith_${recipe.id}`);
 export const SMITHING_BY_OUTPUT = Object.fromEntries(ALL_SMITHING.map((r) => [smithingOutputId(r), r]));
 
-export const smithingXp = (recipe) => Math.round((8 + 1.5 * recipe.level) * (recipe.category === 'M' ? 0.5 : 1));
+// Stejně jako Řemeslnictví: 10 + 3 × úroveň receptu, mezivýrobky polovina (dřív 8 + 1,5 × úroveň).
+export const smithingXp = (recipe) => Math.round((10 + 3 * recipe.level) * (recipe.category === 'M' ? 0.5 : 1));
 
 export const SLOT_LABELS = { weapon: 'Zbraň', shield: 'Štít', helmet: 'Přilba', armor: 'Zbroj', legs: 'Holenice', boots: 'Boty' };
 export const GEAR_STAT_LABELS = {
@@ -329,6 +346,6 @@ export function describeGearBonus(e) {
 export function describeSmithing(e) {
   if (!e) return 'Mezivýrobek pro další recepty.';
   if (e.tool) return `Nástroj: ${e.tool}`;
-  if (e.reinforce) return `Výztuha (${e.battles} soubojů): ${describeGearBonus(e)} všem monstrům v partě.`;
+  if (e.reinforce) return `Výztuha – trvale na ${e.target === 'weapon' ? 'zbraň' : 'kus zbroje (štít, přilba, zbroj, holenice, boty)'}: ${describeGearBonus(e)} všem monstrům v partě (velitelský bonus). Jedna na kus, jde vyměnit.`;
   return `${SLOT_LABELS[e.slot]}: ${describeGearBonus(e)} všem monstrům v partě (velitelský bonus).${heroStatSuffix(e.bonus)}`;
 }

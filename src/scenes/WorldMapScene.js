@@ -7,16 +7,84 @@ import { TILE_SIZE } from '../data/tiles.js';
 import { CARD_PANEL, cardText, drawCardFrame, cardCloseButton, uiTitle } from '../ui/fantasyCard.js';
 import { currentMeteor, specialization } from '../systems/MiningSystem.js';
 import { createCardTabBar, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
+import { tr } from '../i18n/lang.js';
 
 // Karta Mapa (klávesa M, záložka Mapa): všech deset regionů Aurie ze skutečného terénu.
 // Každý region je vykreslený z dlaždic své mapy (barva dlaždice = pixel) a umístěný
-// podle polohy na mapě světa (RegionSystem.mapX / mapY). Spojnice = propojení regionů,
+// v mřížce mapy světa (RegionSystem.grid, layoutRegions). Spojnice = propojení regionů,
 // zlaté body = brány, bílý rámeček = město, tečky = připravená místa NPC, modrá = hráč.
 
 // Mapa pod jednotnou hlavičkou karty (nadpis s ikonou nesmí zasahovat do rámečku mapy).
 const AREA = { x: CARD_PANEL.x + 60, y: CARD_PANEL.y + 96, w: CARD_PANEL.w - 120, h: CARD_PANEL.h - 196 };
-const PX_PER_TILE = 1.7;
+const MAX_PX_PER_TILE = 3;
 const SEA = 0x0d2a44;
+
+// Okraj mapy, u kterého brána leží (nejbližší ze čtyř).
+function gateSide(map, exit) {
+  const d = { top: exit.y, bottom: map.height - 1 - exit.y, left: exit.x, right: map.width - 1 - exit.x };
+  return Object.entries(d).sort((a, b) => a[1] - b[1])[0][0];
+}
+
+// Rozložení regionů na mapě světa (v polích): od Greenvale se sousedé přikládají k okraji,
+// na kterém leží brána, a posunou se tak, aby jejich brána zpět ležela přesně naproti
+// (Greenvale x 98 dole → Verdant Forest x 98 nahoře). Soused, který by se překryl s už
+// umístěným regionem, se zkusí přiložit přes jiného souseda; když nejde nikde, posouvá se
+// podél okraje, dokud nenajde volné místo.
+export function layoutRegions(regions) {
+  const maps = Object.fromEntries(regions.map((r) => [r.id, loadWorldMap(r.id)]));
+  // Pevná mřížka (RegionSystem.grid): buňka = největší region, regiony na sebe navazují okraji.
+  if (regions.every((r) => r.grid)) {
+    const cellW = Math.max(...regions.map((r) => maps[r.id].width));
+    const cellH = Math.max(...regions.map((r) => maps[r.id].height));
+    return regions.map((region) => ({ region, map: maps[region.id], tx: region.grid[0] * cellW, ty: region.grid[1] * cellH }));
+  }
+  const pos = {};
+  const overlaps = (id, x, y) => Object.entries(pos).some(([other, p]) => {
+    const a = maps[id], b = maps[other];
+    return x < p.x + b.width && p.x < x + a.width && y < p.y + b.height && p.y < y + a.height;
+  });
+  // Kam přiložit region `to` k umístěnému `from` (bez posunu podél okraje = shift 0).
+  const attach = (from, to, shift = 0) => {
+    const a = maps[from], b = maps[to], pa = pos[from];
+    const e = (a.exits ?? []).find((x) => x.to === to);
+    const f = (b.exits ?? []).find((x) => x.to === from);
+    const rf = regions.find((r) => r.id === from), rt = regions.find((r) => r.id === to);
+    const side = e ? gateSide(a, e)
+      : Math.abs(rt.mapX - rf.mapX) > Math.abs(rt.mapY - rf.mapY) ? (rt.mapX > rf.mapX ? 'right' : 'left') : (rt.mapY > rf.mapY ? 'bottom' : 'top');
+    const ex = e ? e.x : a.width / 2, ey = e ? e.y : a.height / 2;
+    const fx = f ? f.x : b.width / 2, fy = f ? f.y : b.height / 2;
+    if (side === 'bottom') return { x: Math.round(pa.x + ex - fx + shift), y: pa.y + a.height };
+    if (side === 'top') return { x: Math.round(pa.x + ex - fx + shift), y: pa.y - b.height };
+    if (side === 'right') return { x: pa.x + a.width, y: Math.round(pa.y + ey - fy + shift) };
+    return { x: pa.x - b.width, y: Math.round(pa.y + ey - fy + shift) };
+  };
+  pos[regions[0].id] = { x: 0, y: 0 };
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const r of regions) {
+      if (!pos[r.id]) continue;
+      for (const to of r.connections) {
+        if (pos[to] || !maps[to]) continue;
+        const p = attach(r.id, to);
+        if (overlaps(to, p.x, p.y)) continue;
+        pos[to] = p;
+        changed = true;
+      }
+    }
+  }
+  // Zbylé regiony: posun podél okraje souseda (střídavě na obě strany).
+  for (let guard = 0; guard < regions.length && regions.some((r) => !pos[r.id]); guard++) {
+    for (const r of regions.filter((q) => !pos[q.id])) {
+      const from = r.connections.find((c) => pos[c]) ?? regions[0].id;
+      for (let step = 1; step < 400 && !pos[r.id]; step++) {
+        const shift = (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 4;
+        const p = attach(from, r.id, shift);
+        if (!overlaps(r.id, p.x, p.y)) pos[r.id] = p;
+      }
+    }
+  }
+  return regions.map((region) => ({ region, map: maps[region.id], tx: pos[region.id]?.x ?? 0, ty: pos[region.id]?.y ?? 0 }));
+}
 
 // Textura regionu: 1 pixel = 1 dlaždice (vytvoří se jednou za hru).
 export function regionTexture(scene, map) {
@@ -67,18 +135,25 @@ export default class WorldMapScene extends Phaser.Scene {
     // Nadpis a text vpravo mimo zlaté rohy rámu (jako ostatní karty).
     uiTitle(this, CARD_PANEL.x + 150, CARD_PANEL.y + 38, 'Mapa Aurie', { icon: 'map', size: 34 });
     (cardText(this, CARD_PANEL.x + CARD_PANEL.w - 150, CARD_PANEL.y + 36,
-      `Jsi v oblasti ${current}${ALL_REGIONS_OPEN_FOR_TESTING ? ' · test: všechny regiony průchozí' : ''}`,
+      tr("Jsi v oblasti {current}{v}", { current: tr(current), v: tr(ALL_REGIONS_OPEN_FOR_TESTING ? ' · test: všechny regiony průchozí' : '') }),
       { size: 18, color: '#c9d3dd', originX: 1 }));
 
-    // Regiony a jejich středy (pro spojnice).
-    const placed = REGIONS.map((region) => {
-      const map = loadWorldMap(region.id);
-      const w = map.width * PX_PER_TILE;
-      const h = map.height * PX_PER_TILE;
-      const cx = AREA.x + region.mapX * AREA.w;
-      const cy = AREA.y + region.mapY * AREA.h;
-      return { region, map, x: Phaser.Math.Clamp(cx - w / 2, AREA.x + 6, AREA.x + AREA.w - w - 6), y: Phaser.Math.Clamp(cy - h / 2, AREA.y + 6, AREA.y + AREA.h - h - 30), w, h };
-    });
+    // Regiony poskládané k sobě podle bran (layoutRegions, v polích), celé zmenšené do rámečku.
+    const layout = layoutRegions(REGIONS);
+    const minX = Math.min(...layout.map((l) => l.tx));
+    const minY = Math.min(...layout.map((l) => l.ty));
+    const spanW = Math.max(...layout.map((l) => l.tx + l.map.width)) - minX;
+    const spanH = Math.max(...layout.map((l) => l.ty + l.map.height)) - minY;
+    const PX_PER_TILE = Math.min(MAX_PX_PER_TILE, (AREA.w - 24) / spanW, (AREA.h - 24) / spanH);
+    const ox = AREA.x + (AREA.w - spanW * PX_PER_TILE) / 2;
+    const oy = AREA.y + (AREA.h - spanH * PX_PER_TILE) / 2;
+    const placed = layout.map(({ region, map, tx, ty }) => ({
+      region, map,
+      x: ox + (tx - minX) * PX_PER_TILE,
+      y: oy + (ty - minY) * PX_PER_TILE,
+      w: map.width * PX_PER_TILE,
+      h: map.height * PX_PER_TILE
+    }));
     const byId = Object.fromEntries(placed.map((p) => [p.region.id, p]));
 
     // Spojnice mezi branami sousedních regionů.
@@ -104,6 +179,7 @@ export default class WorldMapScene extends Phaser.Scene {
 
     const meteor = specialization(this.state) === 'explorer' ? currentMeteor(this.state) : null;
     // Regiony z dlaždic.
+    const labels = [];
     for (const p of placed) {
       const id = p.region.id;
       const unlocked = ALL_REGIONS_OPEN_FOR_TESTING || isRegionUnlocked(this.state, id);
@@ -111,7 +187,8 @@ export default class WorldMapScene extends Phaser.Scene {
       if (!unlocked) image.setTint(0x777777);
       const frame = this.add.graphics();
       const isHere = id === current;
-      frame.lineStyle(isHere ? 4 : 2, isHere ? 0x6fc8ff : 0xd6a23a, 1).strokeRect(p.x - 2, p.y - 2, p.w + 4, p.h + 4);
+      // Regiony na sebe navazují – tenký rámeček uvnitř, aktuální region výrazněji.
+      frame.lineStyle(isHere ? 3 : 1, isHere ? 0x6fc8ff : 0xd6a23a, isHere ? 1 : 0.7).strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
 
       // Brány, město a místa NPC.
       const marks = this.add.graphics();
@@ -139,8 +216,13 @@ export default class WorldMapScene extends Phaser.Scene {
         this.tweens.add({ targets: marks, alpha: 0.75, duration: 700, yoyo: true, repeat: -1 });
       }
 
-      (cardText(this, p.x + p.w / 2, p.y + p.h + 6, unlocked ? id : `${id} (zamčeno)`, {
-        size: 17, bold: true, color: isHere ? '#8fd3ff' : unlocked ? '#ffe7ae' : '#9aa4ae', originX: 0.5
+      labels.push([p, unlocked, isHere]);
+    }
+    // Názvy až nad všemi regiony (uvnitř regionu nahoře, s obrysem), aby je soused nepřekryl.
+    for (const [p, unlocked, isHere] of labels) {
+      const id = p.region.id;
+      (cardText(this, p.x + p.w / 2, p.y + 6, unlocked ? id : tr("{id} (zamčeno)", { id: tr(id) }), {
+        size: 17, bold: true, color: isHere ? '#8fd3ff' : unlocked ? '#ffe7ae' : '#9aa4ae', originX: 0.5, strokeThickness: 4
       }));
     }
 

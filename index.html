@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AURION: LEGACY OF SOULS</title>
+    <!-- Komiks načítací obrazovky přednostně (jinak čeká ve frontě za stovkami obrázků hry). -->
+    <link rel="preload" as="image" href="loading-screen.webp" fetchpriority="high" />
 
     <style>
       /* Písmo hry Lora (Google Fonts, licence OFL), uložené v public/assets/fonts. */
@@ -212,13 +214,16 @@
     </div>
     <script>
       // Načítací obrazovka: průběh posílá BootScene (událost ds-loading-progress),
-      // dokončení ds-loading-done. Obrazovka zůstane nejméně 3 s (příběh na obrázku),
-      // klik ji po načtení přeskočí.
+      // dokončení ds-loading-done. Po načtení obrazovka čeká na kliknutí, teprve pak se ukáže menu.
       (function () {
-        // ?loading v adrese = obrazovka zůstane, dokud se na ni neklikne (prohlížení).
-        var MIN_TIME = /[?&]loading\b/.test(location.search) ? Infinity : 3000;
-        var start = Date.now();
         var loading = document.getElementById('loading');
+        // Výzva podle zvoleného jazyka (aurion-lang, src/i18n/lang.js).
+        try {
+          if (localStorage.getItem('aurion-lang') === 'en') {
+            loading.querySelector('.hint').textContent = 'Click to continue';
+            loading.setAttribute('aria-label', 'Loading the game');
+          }
+        } catch (e) { /* bez úložiště česky */ }
         var bar = loading.querySelector('.bar span');
         var done = false;
         var closed = false;
@@ -237,8 +242,6 @@
           done = true;
           bar.style.width = '100%';
           loading.classList.add('ready');
-          // Nekonečno by setTimeout bral jako 0 – při ?loading se zavírá jen klikem.
-          if (MIN_TIME !== Infinity) setTimeout(close, Math.max(0, MIN_TIME - (Date.now() - start)));
         });
         loading.addEventListener('click', function () {
           if (done) close();

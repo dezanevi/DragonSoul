@@ -7,16 +7,18 @@
 //   state.fishing = { log: { id: počet }, legendaryUntil: { id: čas }, demand: { day, id, sold } }
 // ======================================================================
 
+import { tr } from '../i18n/lang.js';
 import Phaser from 'phaser';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { luckGatherBonus } from './HeroStatsSystem.js';
 import {
-  CATCHES, LOCATION_BY_ID, LOCATIONS, METAL_PARTS, METAL_REQUIREMENT, RODS, BAIT_BY_ID,
-  SEA_WATERS, FISHING_RULES, FISH, isRareOrBetter, xpToNextFishingLevel
+  CATCHES, LOCATION_BY_ID, LOCATIONS, METAL_PARTS, METAL_REQUIREMENT, RODS, BAIT_BY_ID, BAIT_XP_BONUS,
+  SEA_WATERS, FISHING_RULES, FISH, isRareOrBetter, xpToNextFishingLevel, SPOT_CATCHES, SPOT_RESPAWN_MS
 } from '../data/fishing.js';
 import { getItem, TOOL_MOD, toolModOf } from '../data/items.js';
-import { getItemCount, removeItem } from './InventorySystem.js';
+import { formatGameDuration } from './TimeSystem.js';
+import { getItemCount, removeItem, equippedToolId, wearTool, wearMessage } from './InventorySystem.js';
 import { getTalentBonuses } from './TalentSystem.js';
 import { exploreBonus, professionXpMultiplier } from './AlchemySystem.js';
 
@@ -33,27 +35,52 @@ export function normalizeFishing(state) {
   state.fishing ??= {};
   state.fishing.log ??= {};
   state.fishing.legendaryUntil ??= {};
+  state.fishing.spots ??= {}; // { [spotKey]: { caught, until } } – vylovená místa
   return state.fishing;
+}
+
+// Rybářské místo na mapě: klíč podle lokality a pole, po SPOT_CATCHES úlovcích vylovené na
+// SPOT_RESPAWN_MS. Vrací { ready, left, until }.
+export const formatSpotWait = (ms) => formatGameDuration(ms);
+export const fishingSpotKey = (spot) => (spot ? `${spot.location}@${spot.x},${spot.y}` : null);
+export function spotStatus(state, spotKey, now = Date.now()) {
+  if (!spotKey) return { ready: true, left: SPOT_CATCHES, until: 0 };
+  const rec = normalizeFishing(state).spots[spotKey];
+  if (rec?.until && rec.until > now) return { ready: false, left: 0, until: rec.until };
+  const caught = rec?.until ? 0 : (rec?.caught ?? 0); // po obnově zase plné
+  return { ready: true, left: Math.max(0, SPOT_CATCHES - caught), until: 0 };
+}
+function recordSpotCatch(state, spotKey, now = Date.now()) {
+  if (!spotKey) return null;
+  const spots = normalizeFishing(state).spots;
+  const rec = spots[spotKey];
+  const caught = (rec?.until && rec.until <= now ? 0 : rec?.caught ?? 0) + 1;
+  spots[spotKey] = caught >= SPOT_CATCHES ? { caught, until: now + SPOT_RESPAWN_MS } : { caught, until: 0 };
+  return spotStatus(state, spotKey, now);
 }
 
 export const fishingLevel = (state) => normalizeFishing(state) && state.professions.fishing.level;
 
 // Nejlepší vlastněný prut a kovová část.
+// Jen vybavené (sloty Prut a Háček / naviják v kartě Inventář).
 export function bestRod(state) {
-  return [...RODS].reverse().find((rod) => getItemCount(state, rod.id) > 0) ?? null;
+  return RODS.find((rod) => rod.id === equippedToolId(state, 'rod')) ?? null;
 }
 export function bestMetal(state) {
-  return [...METAL_PARTS].reverse().find((part) => getItemCount(state, part.id) > 0) ?? null;
+  return METAL_PARTS.find((part) => part.id === equippedToolId(state, 'tackle')) ?? null;
 }
 
 // Může hráč v lokalitě rybařit? { ok, reason }
 export function checkLocation(state, location) {
   const level = fishingLevel(state);
-  if (level < location.minLevel) return { ok: false, reason: `Potřebuješ Rybolov na úrovni ${location.minLevel} (máš ${level}).` };
-  if (!bestRod(state)) return { ok: false, reason: 'Potřebuješ rybářský prut (koupíš v Rybářské chatě v Greenvale).' };
+  if (level < location.minLevel) return { ok: false, reason: tr("Potřebuješ Rybolov na úrovni {minLevel} (máš {level}).", { minLevel: tr(location.minLevel), level: tr(level) }) };
+  if (!bestRod(state)) {
+    const bag = [...RODS].reverse().find((rod) => getItemCount(state, rod.id) > 0);
+    return { ok: false, reason: bag ? tr('Prut ({name}) máš v inventáři – vybav ho do slotu Nástroje (karta Inventář).', { name: tr(bag.name) }) : 'Potřebuješ rybářský prut (koupíš v Rybářské chatě v Greenvale).' };
+  }
   const metal = bestMetal(state);
   const need = METAL_REQUIREMENT[location.metal] ?? METAL_REQUIREMENT.hook;
-  if (!metal || metal.tier < need.tier) return { ok: false, reason: `Potřebuješ ${need.label}.` };
+  if (!metal || metal.tier < need.tier) return { ok: false, reason: tr("Potřebuješ {label}.", { label: tr(need.label) }) };
   return { ok: true, reason: '' };
 }
 
@@ -165,28 +192,33 @@ export function rollCatch(state, location, baitId = null, random = Math.random) 
   return rows[rows.length - 1]?.entry ?? null;
 }
 
-// Zkušenosti z úlovku: první úlovek druhu ×2, snadné úlovky (o 20+ / 40+ úrovní nad minimem) ×0,5 / ×0,2.
-export function catchXp(state, entry) {
-  const level = fishingLevel(state);
-  let xp = entry.xp;
-  const over = level - entry.minLevel;
-  if (over >= 40) xp *= 0.2;
-  else if (over >= 20) xp *= 0.5;
+// Zkušenosti podle místa: do 5 úrovní nad minimem místa plné, pak −4 % za každou úroveň navíc
+// (nejméně 10 %) – na nízkém místě vysoká úroveň už skoro nic nenaučí.
+export function spotXpFactor(state, location) {
+  const over = fishingLevel(state) - (location?.minLevel ?? 1) - 5;
+  return over <= 0 ? 1 : Math.max(0.1, 1 - 0.04 * over);
+}
+
+// Zkušenosti z úlovku: podle místa (spotXpFactor), první úlovek druhu ×2, s návnadou ×1,2.
+export function catchXp(state, entry, location = null, baitId = null) {
+  let xp = entry.xp * spotXpFactor(state, location);
   if (!(state.fishing.log[entry.id] > 0)) xp *= 2;
+  if (baitId && BAIT_BY_ID[baitId]) xp *= BAIT_XP_BONUS;
   return Math.max(1, Math.round(xp));
 }
 
 // Dokončí nahození: spotřebuje návnadu, zapíše deník, přidá zkušenosti.
 // Úlovek do inventáře nedává – to potvrdí hráč v okně kořisti.
 // Vrací { entry, qty, xp, newSpecies, levelsGained, level }.
-export function completeCast(state, location, baitId = null, random = Math.random) {
+export function completeCast(state, location, baitId = null, random = Math.random, spotKey = null) {
   normalizeFishing(state);
   const entry = rollCatch(state, location, baitId, random);
   if (!entry) return null;
-  if (baitId && getItemCount(state, baitId) > 0) removeItem(state, baitId, 1);
+  const usedBait = baitId && getItemCount(state, baitId) > 0 ? baitId : null;
+  if (usedBait) removeItem(state, usedBait, 1);
 
   const newSpecies = !(state.fishing.log[entry.id] > 0);
-  const xp = Math.round(catchXp(state, entry) * professionXpMultiplier(state));
+  const xp = Math.round(catchXp(state, entry, location, usedBait) * professionXpMultiplier(state));
   state.fishing.log[entry.id] = (state.fishing.log[entry.id] ?? 0) + 1;
   // Úkoly (Rybolov I a III): chycené ryby, neobvyklé a lepší zvlášť.
   if (entry.kind === 'fish') {
@@ -201,7 +233,9 @@ export function completeCast(state, location, baitId = null, random = Math.rando
 
   const levelsGained = addFishingXp(state, xp);
   const label = entry.id === 'fish_elemental' && location.element ? `${entry.name} (${location.element})` : entry.name;
-  return { entry, label, qty, xp, newSpecies, levelsGained, level: state.professions.fishing.level };
+  const wear = wearMessage([wearTool(state, 'rod'), wearTool(state, 'tackle')]); // výdrž prutu a háčku
+  const spot = recordSpotCatch(state, spotKey); // po 5 úlovcích se místo vyloví
+  return { spot, entry, label, qty, xp, newSpecies, levelsGained, level: state.professions.fishing.level, wear };
 }
 
 function addFishingXpRaw(state, amount) {

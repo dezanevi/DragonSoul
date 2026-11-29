@@ -38,15 +38,23 @@ import { SaveSystem } from '../systems/SaveSystem.js';
 import { markQuestObjective, QUESTS, QUEST_STATUS, getQuestStatus } from '../systems/QuestSystem.js';
 import { cardText, cardButton, nineImage } from '../ui/fantasyCard.js';
 import { askName } from '../ui/nameInput.js';
-import { estimateBattle, runSimulation, applySimulationResult, SIMULATION_HANDICAP, SIMULATION_REWARD } from '../systems/BattleSimulationSystem.js';
+import { estimateBattle, runSimulation, applySimulationResult, SIMULATION_HANDICAP, SIMULATION_REWARD, averageDamage, xpDifficultyMultiplier, XP_DIFFICULTY_MIN, XP_DIFFICULTY_MAX } from '../systems/BattleSimulationSystem.js';
 import { gainMagicExperience, unlockMagicSchool, isMagicSchoolUnlocked } from '../systems/MagicMasterySystem.js';
 import {
   rewardBondForVictory,
+  changeMonsterBond,
   getMonsterBondBonuses
 } from '../systems/MonsterBondSystem.js';
+import { getTotalTrainingPoints } from '../systems/TrainingSystem.js';
 import {
   getStarterSkillId,
   getSkillsLearnedAtLevel,
+  CHOICE_LEVELS,
+  SKILL_CHOICES_ENABLED,
+  isChoiceMilestone,
+  rollSkillBook,
+  openSkillChoices,
+  pendingSkillChoices,
   getSignatureSkillId,
   SIGNATURE_LEVEL,
   learnSkill,
@@ -58,10 +66,12 @@ import {
   createMonster,
   gainMonsterExperience,
   experienceToNextLevel,
+  moveRange,
+  MONSTER_SLOW_LEVEL,
   tryCaptureMonster,
   addMonsterToCollection
 } from '../systems/MonsterSystem.js';
-import { applyHeroLevelUp } from '../systems/HeroProgressionSystem.js';
+import { addHeroExp, heroXpToNext, HERO_SLOW_LEVEL, HERO_MAX_LEVEL } from '../systems/HeroProgressionSystem.js';
 import { normalizeElement } from '../systems/ElementSystem.js';
 import {
   getTalentBonuses,
@@ -74,7 +84,27 @@ import { heroTexture, heroIdleFrame } from '../entities/heroSprite.js';
 import { objectTextureKey, SHEET_SCALE } from '../entities/objectSprites.js';
 import { monsterStillKey } from '../battle/monsterAnimations.js';
 import { timePhase } from '../systems/TimeSystem.js';
-import { critChance, BASE_CRIT_CHANCE, CRIT_MULTIPLIER, lootMultiplier, luckRareBonus, charismaTameBonus } from '../systems/HeroStatsSystem.js';
+
+// Noční posílení divokých monster: životy, síla, zbroj, magická síla a magická obrana ×1,3.
+// Ochočené monstrum se vrátí na své běžné statistiky (MonsterSystem.addMonsterToCollection).
+const NIGHT_BUFF = 1.3;
+// Tréninkové body: monstrum jich za život dostane nejvýš 510 (TrainingSystem MAX_TOTAL).
+const MAX_TRAINING_POINTS = 510;
+
+const NIGHT_BUFF_FROM = 22 * 60; // 22:00
+const NIGHT_BUFF_TO = 5 * 60; // 5:00
+const NIGHT_BUFF_STATS = ['vitality', 'force', 'armor', 'aether', 'resolve'];
+function applyNightBuff(monster) {
+  if (!monster?.stats || monster.nightBuff) return;
+  for (const stat of NIGHT_BUFF_STATS) monster.stats[stat] = Math.round((Number(monster.stats[stat]) || 0) * NIGHT_BUFF);
+  Object.assign(monster.stats, { hp: monster.stats.vitality, attack: monster.stats.force, defense: monster.stats.armor, specialAttack: monster.stats.aether, specialDefense: monster.stats.resolve });
+  monster.currentHp = monster.stats.vitality;
+  monster.nightBuff = true;
+}
+import { critChance, BASE_CRIT_CHANCE, CRIT_MULTIPLIER, lootMultiplier, luckRareBonus, charismaTameBonus, luckChanceBonus } from '../systems/HeroStatsSystem.js';
+import { tr } from '../i18n/lang.js';
+import { regionOfBuilding } from '../data/maps/index.js';
+import { unlockRegion } from '../systems/RegionSystem.js';
 
 // Soul Crystaly od nejsilnějšího (Řemeslnictví). Dragon Soul Crystal jen na prastaré draky.
 const SOUL_CRYSTALS = [
@@ -91,13 +121,28 @@ const isAncientDragon = (monster) => MONSTER_SPECIES.find((s) => s.id === monste
 // z původní scény; nové je vykreslení, ovládání a zvýrazňování dosahu.
 
 // Počet divokých monster v náhodném setkání podle oblasti [min, max].
-const ENCOUNTER_SIZE = { Greenvale: [1, 3], default: [1, 5] };
+// Mimo Greenvale 2–5 nepřátel (Greenvale beze změny).
+const ENCOUNTER_SIZE = { Greenvale: [1, 3], default: [2, 5] };
 // Počáteční oblast: váhy počtu monster 1 / 2 / 3 = 60 : 25 : 10 (přepočteno na 100 %).
 const ENCOUNTER_WEIGHTS = { Greenvale: [60, 25, 10] };
-// EXP za vítězství: 18 za monstrum, za každé další monstrum ve skupině +30 % celku.
+// EXP za vítězství: 18 za monstrum 1. úrovně, každá další úroveň monstra +25 % (5. úr. = 36,
+// 16. úr. = 86, 40. úr. = 194), za každé další monstrum ve skupině +30 % celku.
 const XP_PER_MONSTER = 18;
+const XP_PER_LEVEL = 0.25;
 const XP_GROUP_BONUS = 0.3;
-export const battleXp = (count) => Math.round(XP_PER_MONSTER * count * (1 + XP_GROUP_BONUS * (count - 1)));
+export const monsterXp = (level) => XP_PER_MONSTER * (1 + XP_PER_LEVEL * (Math.max(1, Number(level) || 1) - 1));
+export const battleXp = (levels) => {
+  const list = levels.length ? levels : [1];
+  const sum = list.reduce((total, level) => total + monsterXp(level), 0);
+  return Math.round(sum * (1 + XP_GROUP_BONUS * (list.length - 1)));
+};
+// Monstra hráče od úrovně MONSTER_SLOW_LEVEL (20): skupina dá jen průměr × √počet soupeřů
+// (5 soupeřů ×2,2 místo ×10). Hrdina a monstra pod 20 dostávají battleXp.
+export const lateBattleXp = (levels) => {
+  const list = levels.length ? levels : [1];
+  const avg = list.reduce((total, level) => total + monsterXp(level), 0) / list.length;
+  return Math.round(avg * Math.sqrt(list.length));
+};
 // Startovní pole nepřátel (nejvýš 5).
 const ENEMY_POSITIONS = [{ x: 8, y: 3 }, { x: 8, y: 5 }, { x: 9, y: 1 }, { x: 9, y: 6 }, { x: 7, y: 7 }];
 
@@ -119,7 +164,20 @@ const BATTLE_VIEW_DEFAULTS = { ...BATTLE_VIEW };
 const ACTION_W = 118; // šířka tlačítek akcí (Kouzla, Předmět, Ochočení, Čekat, Útěk)
 const COLUMNS = 10;
 const ROWS = 8;
-const ESCAPE_CHANCE = 70;
+// Šance na útěk podle síly nepřátel (stejný poměr jako násobič EXP – poškození nepřátel / party
+// za kolo): slabí nepřátelé (poměr ≤ 0,3) 95 %, silní (poměr ≥ 2) 5 %, mezi tím plynule.
+const ESCAPE_MIN = 5;
+const ESCAPE_MAX = 95;
+export function escapeChanceFor(partyDamage, enemyDamage) {
+  const mult = xpDifficultyMultiplier(partyDamage, enemyDamage);
+  const t = (mult - XP_DIFFICULTY_MIN) / (XP_DIFFICULTY_MAX - XP_DIFFICULTY_MIN);
+  return Math.round(Math.min(ESCAPE_MAX, Math.max(ESCAPE_MIN, ESCAPE_MAX - t * (ESCAPE_MAX - ESCAPE_MIN))));
+}
+// Náhodné překážky na bojišti: 3–6 (balvany, občas tůňka), mimo startovní pole a tak, aby se
+// dalo dojít všude. Tutoriál a boss mají pevné rozestavení.
+const OBSTACLES_MIN = 3;
+const OBSTACLES_MAX = 6;
+const FIXED_OBSTACLES = [{ x: 4, y: 2 }, { x: 5, y: 5 }, { x: 3, y: 5 }];
 const SPELL_ORIGIN = { x: 0, y: 3 };
 // Velikost modelů monster vůči poli (1 = model 118 px široký v nejbližší řadě).
 
@@ -161,9 +219,13 @@ const isOffensive = (skill) => skill?.category === 'physical' || skill?.category
 // kdekoli na bojišti: do 5 polí plné poškození, dál postih −70 %. Kouzla hrdiny bez postihu i omezení.
 const RANGED_FULL_RANGE = 5;
 const RANGED_FAR_MULTIPLIER = 0.3;
-// Fyzický útok divokých monster = podíl jejich Síly (dřív 0,4 – vlk dostával malé zásahy
-// a monstrum o 2 úrovně silnější šlo porazit bez potíží). Kouzla nepřátel berou plnou Magii.
-const ENEMY_ATTACK_SHARE = 0.8;
+// Omdlelé monstrum v partě dostane po vítězství tento podíl EXP (v simulaci z už polovičních).
+const FAINTED_XP_SHARE = 0.5;
+// Divoká monstra v souboji: plné životy (Vitalita), plná Síla a plná rychlost (Tempo) jako
+// monstra hráče. Dřív 65 % životů, 80 % Síly a 75 % rychlosti – parta úr. 30 pak porážela
+// pětice monster úr. 35+ na 100 %. Výuka (tutoriál) má dál mírnější soupeře (TUTORIAL_ENEMY).
+const ENEMY_STATS = { hp: 1, attack: 1, speed: 1 };
+const TUTORIAL_ENEMY = { hp: 0.65, attack: 0.8, speed: 0.75 };
 // Magické útoky (kouzla monster): monstrum se nehne a kouzlí z místa. Plné poškození do
 // 5 polí + 1 pole za každých 8 bodů Přesnosti nad 80; dál −70 %. Přesnost u kouzel nezvyšuje
 // šanci na zásah (ta je jen podle kouzla), jen dosah bez postihu.
@@ -176,8 +238,10 @@ const MELEE_RANGE = 1;
 // je jen jednou – v úvodním úkolu (tutoriál souboje), v běžných setkáních ne.
 const EXTRA_ENCOUNTER_SPECIES = {};
 const NO_RANDOM_SPECIES = new Set(['air_elemental']);
-// Noční vzácná monstra: šance na setkání v noci (23:00–05:00) a pořadí vzácnosti.
-const NIGHT_RARE_CHANCE = 0.15;
+// Vzácná monstra (vzácnost „rare“ a vyšší): na louce se normálně nelosují, přijdou jen se šancí
+// na setkání – na vzácné louce 5 % ve dne / 15 % v noci (23:00–05:00), na běžné 2,5 % / 5 %
+// (+ Štěstí). Vzácné setkání je jen to jedno vzácné monstrum, o úroveň výš než louka.
+const RARE_CHANCE = { rareZone: { day: 0.05, night: 0.15 }, zone: { day: 0.025, night: 0.05 } };
 const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 // Tutoriál souboje (úvodní úkol Krotitelova zkouška): texty Mága podle kroku.
 // Pauza mezi kroky tutoriálu, než se ukáže zatmavení s rámečkem a textem Mága.
@@ -227,11 +291,7 @@ export default class BattleScene extends Phaser.Scene {
       addItem(this.state, 'mage_crystal', this.mageCrystalRefill);
     }
 
-    this.grid = new BattleGrid(COLUMNS, ROWS, [
-      { x: 4, y: 2 },
-      { x: 5, y: 5 },
-      { x: 3, y: 5 }
-    ]);
+    this.grid = new BattleGrid(COLUMNS, ROWS, this.rollObstacles());
 
     this.round = 1;
     this.turnIndex = 0;
@@ -255,7 +315,7 @@ export default class BattleScene extends Phaser.Scene {
     this.selectedSkill = null;
     this.selectedSpell = null;
     this.spellReady = true;
-    this.logLines = this.mageCrystalRefill ? [`Mág ti doplnil Mágovy krystaly (×${this.mageCrystalRefill}) – platí jen tady na Skalní stráni.`] : [];
+    this.logLines = this.mageCrystalRefill ? [tr("Mág ti doplnil Mágovy krystaly (×{mageCrystalRefill}) – platí jen tady na Skalní stráni.", { mageCrystalRefill: tr(this.mageCrystalRefill) })] : [];
     this.capturedHp = new Map();
     this.namingMonster = false;
 
@@ -354,7 +414,11 @@ export default class BattleScene extends Phaser.Scene {
       const count = Phaser.Math.Clamp(rolled, 1, ENEMY_POSITIONS.length);
       // Louka setkání (WorldScene → encounter.zone): její druhy a pevný rozsah úrovní.
       const zone = this.encounter?.zone;
-      const zoneSpecies = (zone?.species ?? []).filter((id) => MONSTER_SPECIES.some((s) => s.id === id));
+      const known = (zone?.species ?? []).filter((id) => MONSTER_SPECIES.some((s) => s.id === id));
+      const isRareSpecies = (id) => (RARITY_RANK[MONSTER_SPECIES.find((s) => s.id === id)?.rarity] ?? 0) >= RARITY_RANK.rare;
+      const zoneRares = known.filter(isRareSpecies);
+      // Běžná setkání louky bez vzácných druhů (louka jen ze vzácných druhů: všechny).
+      const zoneSpecies = known.length > zoneRares.length ? known.filter((id) => !isRareSpecies(id)) : known;
       for (let i = 0; i < count; i++) {
         if (zoneSpecies.length) {
           const [min, max] = zone.level ?? [playerLevel, playerLevel];
@@ -364,16 +428,20 @@ export default class BattleScene extends Phaser.Scene {
         const chosenSpecies = availableSpecies[Phaser.Math.Between(0, availableSpecies.length - 1)];
         this.wildMonsters.push(createMonster(chosenSpecies.id, Math.max(1, playerLevel)));
       }
-      // Noc: se šancí NIGHT_RARE_CHANCE nahradí jedno monstrum nejvzácnější druh oblasti
-      // (vzácné, jinak neobvyklé – Greenvale: Zephyr Hound), o úroveň výš než louka.
-      const rare = this.nightRareSpecies(currentRegion);
-      if (rare && this.wildMonsters.length && timePhase(this.state).id === 'night' && Math.random() < NIGHT_RARE_CHANCE + luckRareBonus(this.state)) {
+      // Vzácné setkání: jen jedno monstrum – vzácný druh louky (bez něj nejvzácnější druh oblasti –
+      // Greenvale: Zephyr Hound), o úroveň výš než louka. Šance RARE_CHANCE podle louky a dne/noci.
+      const night = timePhase(this.state).id === 'night';
+      const chances = zone?.rare ? RARE_CHANCE.rareZone : RARE_CHANCE.zone;
+      const rareId = zoneRares.length ? zoneRares[Phaser.Math.Between(0, zoneRares.length - 1)] : this.nightRareSpecies(currentRegion)?.id;
+      if (rareId && this.wildMonsters.length && Math.random() < (night ? chances.night : chances.day) + luckRareBonus(this.state)) {
         const top = zone?.level?.[1] ?? Math.max(1, playerLevel);
-        const index = Phaser.Math.Between(0, this.wildMonsters.length - 1);
-        const monster = createMonster(rare.id, top + 1);
-        monster.nightRare = true;
-        this.wildMonsters[index] = monster;
+        const monster = createMonster(rareId, top + 1);
+        monster.nightRare = true; // vzácné setkání (★, kniha schopností 20 %)
+        this.wildMonsters = [monster];
       }
+      // Noc (22:00–5:00, jak varuje nástěnka u radnice): divoká monstra na loukách jsou silnější.
+      const minute = Number(this.state.time?.minute) || 0;
+      if (minute >= NIGHT_BUFF_FROM || minute < NIGHT_BUFF_TO) this.wildMonsters.forEach(applyNightBuff);
     }
 
     // Stejná monstra mají stejné jméno (bez písmen A, B – přání hráče).
@@ -404,7 +472,8 @@ export default class BattleScene extends Phaser.Scene {
 
   createEnemyUnit(monster, position) {
     const wildStats = monster.stats;
-    const wildBattleHp = Math.max(12, Math.ceil(wildStats.vitality * 0.65));
+    const share = this.tutorial ? TUTORIAL_ENEMY : ENEMY_STATS;
+    const wildBattleHp = Math.max(12, Math.ceil(wildStats.vitality * share.hp));
 
     return {
       id: monster.instanceId,
@@ -415,13 +484,13 @@ export default class BattleScene extends Phaser.Scene {
       boss: Boolean(monster.isBoss),
       hp: Math.min(monster.currentHp, wildBattleHp),
       maxHp: wildBattleHp,
-      attack: Math.max(2, Math.floor(wildStats.force * ENEMY_ATTACK_SHARE)),
+      attack: Math.max(2, Math.floor(wildStats.force * share.attack)),
       aether: Number(wildStats.aether) || 1,
       defense: Math.floor(wildStats.armor * 0.25),
       armor: Number(wildStats.armor) || 0,
       resolve: Number(wildStats.resolve) || 0,
-      speed: Math.max(2, Math.floor(wildStats.tempo * 0.75)),
-      move: 2,
+      speed: Math.max(2, Math.floor(wildStats.tempo * share.speed)),
+      move: moveRange(wildStats.tempo),
       range: 1,
       guarding: false,
       movedThisTurn: false,
@@ -496,7 +565,7 @@ export default class BattleScene extends Phaser.Scene {
         resolve: meal('resolve', monster.stats.resolve + commanderBonus.magicResistance),
         speed: meal('speed', monster.stats.tempo + bondBonus.speed + talents.monsterTempo), // Vůdce smečky
         statusChanceReduction: talents.statusChanceReduction, // Nezlomné velení
-        move: monster.stats.tempo >= 12 ? 3 : 2,
+        move: moveRange(monster.stats.tempo),
         range: 1,
         guarding: false,
         movedThisTurn: false,
@@ -581,6 +650,42 @@ export default class BattleScene extends Phaser.Scene {
     this.hoverGraphics?.clear();
   }
 
+  // Pole překážek souboje (viz OBSTACLES_MIN / MAX). Tůňka: jedna z překážek s šancí 25 %.
+  rollObstacles() {
+    const special = this.encounter?.type === 'tutorial_air' || this.encounter?.type === 'greenvale_cave_boss';
+    if (special) {
+      this.pondCell = { x: 3, y: 5 };
+      return FIXED_OBSTACLES;
+    }
+    const party = [{ x: 0, y: 2 }, { x: 0, y: 4 }, { x: 1, y: 2 }, { x: 1, y: 4 }];
+    const starts = [...party, ...ENEMY_POSITIONS];
+    const near = (c) => starts.some((p) => Math.abs(p.x - c.x) <= 1 && Math.abs(p.y - c.y) <= 1 && (p.x === c.x || p.y === c.y));
+    const candidates = [];
+    for (let y = 0; y < ROWS; y++) for (let x = 2; x <= 7; x++) if (!near({ x, y })) candidates.push({ x, y });
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const count = Phaser.Math.Between(OBSTACLES_MIN, OBSTACLES_MAX);
+      const cells = Phaser.Utils.Array.Shuffle([...candidates]).slice(0, count);
+      const blocked = new Set(cells.map((c) => `${c.x},${c.y}`));
+      // Celé bojiště musí zůstat průchozí (BFS z prvního pole party).
+      const seen = new Set(['0,2']);
+      const queue = [[0, 2]];
+      while (queue.length) {
+        const [x, y] = queue.shift();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+          if (nx < 0 || ny < 0 || nx >= COLUMNS || ny >= ROWS || blocked.has(k) || seen.has(k)) continue;
+          seen.add(k);
+          queue.push([nx, ny]);
+        }
+      }
+      if (seen.size !== COLUMNS * ROWS - cells.length) continue;
+      this.pondCell = Math.random() < 0.25 ? cells[Phaser.Math.Between(0, cells.length - 1)] : null;
+      return cells;
+    }
+    this.pondCell = { x: 3, y: 5 };
+    return FIXED_OBSTACLES;
+  }
+
   createObstacles() {
     this.obstacleObjects?.forEach((object) => object.destroy());
     this.obstacleObjects = [];
@@ -593,7 +698,7 @@ export default class BattleScene extends Phaser.Scene {
         const center = this.view.cellCenter(x, y);
         const scale = this.view.scaleAt(y + 0.5);
 
-        if (x === 3 && y === 5) {
+        if (this.pondCell && x === this.pondCell.x && y === this.pondCell.y) {
           // Tůňka.
           const g = this.add.graphics().setDepth(DEPTH.units + center.y - 30);
           const pond = this.view.cellQuad(x, y, 0.12);
@@ -705,10 +810,13 @@ export default class BattleScene extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.22).fillRoundedRect(x - width / 2 + 2, top + 1, Math.max(0, width * ratio - 4), 3, 2);
 
     const level = unit.monster?.level ? ` · ${unit.monster.level}` : '';
+    // Hráčovo monstrum na tahu: zlaté a větší jméno (k zlaté záři pod modelem).
+    const active = unit.side === 'player' && unit === this.currentUnit && !this.finished;
     unit.label
       .setText(`${unit.name}${level}`)
+      .setFontSize(active ? 21 : 16)
       .setPosition(x, top - 6)
-      .setColor(unit.side === 'enemy' ? '#ffd0d6' : '#d6f7ff')
+      .setColor(active ? '#ffd76a' : unit.side === 'enemy' ? '#ffd0d6' : '#d6f7ff')
       .setDepth(DEPTH.units + y + 2)
       .setVisible(true);
 
@@ -753,10 +861,13 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   // Souboj bez mřížky (volba „Bez mřížky“ před bojem): pořadí tahů zůstává, nikdo nechodí,
-  // každá schopnost dosáhne na každý cíl a útok na dálku nemá postih. Jednotky stojí ve dvou
-  // řadách proti sobě, deska je bez políček a bez překážek.
+  // každá schopnost dosáhne na každý cíl a útok na dálku nemá postih. Schopnosti monster zasáhnou
+  // jen cíl (zásah okolí se nepočítá). Jednotky stojí ve dvou řadách proti sobě, deska je bez
+  // políček a bez překážek. Rozestavení na mřížce v okamžiku přepnutí (gridX / gridY) si jednotky
+  // pamatují – podle něj se počítá plocha kouzel hrdiny (spellTargets).
   enterSimpleMode() {
     this.simple = true;
+    for (const u of this.units) { u.gridX = u.x; u.gridY = u.y; }
     const rows = (n) => [[4], [3, 5], [2, 4, 6], [1, 3, 5, 7], [1, 2, 4, 5, 7]][Math.max(1, Math.min(5, n)) - 1];
     const line = (side, col, altCol) => {
       const list = this.units.filter((u) => u.side === side);
@@ -775,7 +886,7 @@ export default class BattleScene extends Phaser.Scene {
     for (const unit of this.units) if (unit.model) this.placeUnit(unit, true, 420);
     this.refreshUnits();
     this.refreshBoard();
-    this.log('Souboj bez mřížky: všichni jsou na dosah, nepřátelé míří hlavně na monstra útočící z dálky.');
+    this.log('Souboj bez mřížky: všichni jsou na dosah, schopnosti zasáhnou jen cíl, nepřátelé míří hlavně na monstra útočící z dálky.');
   }
 
   // Cíl nepřítele bez mřížky: přednostně monstra s útoky na dálku (kouzla), mezi nimi
@@ -793,7 +904,7 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   heroVerb(male, female) {
-    return this.state.gender === 'female' ? female : male;
+    return tr(this.state.gender === 'female' ? female : male); // v angličtině jeden tvar
   }
 
   createArion() {
@@ -858,7 +969,7 @@ export default class BattleScene extends Phaser.Scene {
     }
 
     uiText(this, 162, 38, this.state.playerName || 'Arion', { size: 24, bold: true }).setDepth(DEPTH.ui + 1);
-    uiText(this, 162, 70, `Velitel · úroveň ${this.state.level ?? 1}`, { size: 15, color: UI_COLORS.muted }).setDepth(DEPTH.ui + 1);
+    uiText(this, 162, 70, tr("Velitel · úroveň {v}", { v: tr(this.state.level ?? 1) }), { size: 15, color: UI_COLORS.muted }).setDepth(DEPTH.ui + 1);
     this.manaBar = this.add.graphics().setDepth(DEPTH.ui + 1);
     this.manaText = uiText(this, 450, 96, '', { size: 14, color: '#bfe2ff', originX: 1 }).setDepth(DEPTH.ui + 2);
     this.spellStatus = uiText(this, 162, 124, '', { size: 14, bold: true }).setDepth(DEPTH.ui + 1);
@@ -934,7 +1045,7 @@ export default class BattleScene extends Phaser.Scene {
 
   refreshTurnOrder() {
     this.orderLayer.removeAll(true);
-    this.roundText.setText(`KOLO ${this.round}`);
+    this.roundText.setText(tr("KOLO {v}", { v: tr(this.round) }));
 
     const upcoming = (this.turnOrder ?? []).slice(this.turnIndex).filter((unit) => unit.hp > 0);
     const size = 58;
@@ -998,7 +1109,7 @@ export default class BattleScene extends Phaser.Scene {
       const category = CATEGORY[skill.category] ?? CATEGORY.physical;
       const button = new BattleButton(this, x, y, skillW, 76, {
         label: skill.name,
-        sub: `${category.label} · dosah ${skill.range ?? 1}`,
+        sub: tr("{label} · dosah {v}", { label: tr(category.label), v: tr(skill.range ?? 1) }),
         accent: category.color,
         hotkey: String(index + 1),
         titleSize: 17,
@@ -1033,17 +1144,17 @@ export default class BattleScene extends Phaser.Scene {
       .setDisabled(!playerTurn || !this.spellReady || !affordable)
       .setSelected(this.mode === 'spellTarget' || this.popover?.kind === 'spells');
     this.captureButton
-      .setContent('Ochočení', `krystaly ${crystals}`, 'C')
+      .setContent('Ochočení', tr("krystaly {crystals}", { crystals: tr(crystals) }), 'C')
       .setDisabled(!playerTurn || crystals <= 0 || this.isBoss || (this.tutorial && this.tutorialStep !== 'capture'))
       .setSelected(this.mode === 'capture');
     const itemKinds = this.battleItems().length;
     this.itemButton
-      .setContent('Předmět', itemKinds ? `${itemKinds} druhů` : 'nic', 'X')
+      .setContent('Předmět', itemKinds ? tr("{itemKinds} druhů", { itemKinds: tr(itemKinds) }) : 'nic', 'X')
       .setDisabled(!playerTurn || !itemKinds)
       .setSelected(this.mode === 'itemAlly' || this.mode === 'itemEnemy' || this.popover?.kind === 'items');
     // Tutoriál: bez čekání a útěku.
     this.waitButton.setContent('Čekat', 'přeskočit tah', 'Mezera').setDisabled(!playerTurn || this.tutorial);
-    this.fleeButton.setContent('Útěk', `šance ${ESCAPE_CHANCE} %`, 'F').setDisabled(!playerTurn || this.tutorial);
+    this.fleeButton.setContent('Útěk', tr("šance {ESCAPE_CHANCE} %", { ESCAPE_CHANCE: tr(this.escapeChance()) }), 'F').setDisabled(!playerTurn || this.tutorial);
 
     for (const button of this.skillButtons) {
       button.setSelected(this.selectedSkill?.id === button.skill.id && this.mode === 'act');
@@ -1051,18 +1162,47 @@ export default class BattleScene extends Phaser.Scene {
     }
   }
 
-  showSkillTip(skill, button, at = null, plan = null) {
+  // Odhad účinku schopnosti místo „síly“: útok = očekávané poškození proti cíli (bez cíle průměr
+  // proti živým nepřátelům; daleko −70 %), léčení = obnovené HP, posílení = účinek.
+  skillEstimate(skill, target = null, plan = null) {
+    const unit = this.currentUnit;
+    if (skill.category === 'healing') return tr('léčí {v} HP', { v: tr(Math.max(1, skill.power ?? 0)) });
+    if (skill.category === 'buff') {
+      const amount = Number(skill.effect?.amount) || 0;
+      return amount ? tr('posílení +{v} na {d} tahy', { v: tr(amount), d: tr(Math.max(1, Math.floor(Number(skill.effect?.duration) || 1))) }) : tr('posílení');
+    }
+    if (!unit) return '';
+    const targets = target ? [target] : this.units.filter((u) => u.side !== unit.side && u.hp > 0);
+    if (!targets.length) return '';
+    // Stejný výpočet jako při skutečném zásahu (bez náhody: kritický zásah a minutí se nepočítají).
+    const magical = skill.category === 'magical';
+    const damageTo = (t) => {
+      const power = magical ? Number(unit.aether ?? unit.monster?.stats?.aether) || 1 : Number(unit.attack) || 1;
+      const defense = magical
+        ? Number(t.resolve ?? t.monster?.stats?.resolve ?? t.defense) || 0
+        : Number(t.armor ?? t.monster?.stats?.armor ?? t.defense) || 0;
+      const result = calculateElementalDamage(Math.max(1, Math.floor((Number(skill.power) || 0) + power * 0.5 - defense * 0.5)), skill.element, t.monster?.element);
+      result.damage = Math.max(1, Math.round(result.damage * levelDamageMultiplier(unit, t)));
+      let damage = this.applyTalentDamage(result, unit, t, skill.category, skill.element);
+      if (plan?.far) damage = Math.max(1, Math.floor(damage * RANGED_FAR_MULTIPLIER));
+      return damage * Math.max(1, Math.floor(Number(skill.hits) || 1));
+    };
+    const avg = targets.reduce((sum, t) => sum + damageTo(t), 0) / targets.length;
+    return tr('≈{v} poškození', { v: tr(Math.max(1, Math.round(avg))) });
+  }
+
+  showSkillTip(skill, button, at = null, plan = null, target = null) {
     const category = CATEGORY[skill.category] ?? CATEGORY.physical;
     const ranged = isRangedSkill(skill);
     const lines = [
-      `${category.label} · ${ELEMENT_LABELS[normalizeElement(skill.element)] ?? 'Neutrální'}`,
-      `Síla ${skill.power ?? 0} · přesnost ${Math.round((skill.accuracy ?? 1) * 100)} %`,
+      `${tr(category.label)} · ${tr(ELEMENT_LABELS[normalizeElement(skill.element)] ?? 'Neutrální')}`,
+      tr("{est} · přesnost {v2} %", { est: this.skillEstimate(skill, target, plan), v2: tr(Math.round((skill.accuracy ?? 1) * 100)) }),
       ranged
-        ? `Kouzlo z místa (monstrum se nehne): plně do ${rangedFullRange(this.currentUnit)} polí, dál −70 %.`
+        ? tr("Kouzlo z místa (monstrum se nehne): plně do {rangedFullRange} polí, dál −70 %.", { rangedFullRange: tr(rangedFullRange(this.currentUnit)) })
         : 'Zblízka (dosah 1 pole)'
     ];
-    if (ranged) lines.push(`Přesnost +${PRECISION_PER_TILE} nad 80 = +1 pole plného dosahu.`);
-    if (plan?.far) lines.push(`Cíl je dál než ${plan.reach} polí – poškození −70 %.`);
+    if (ranged) lines.push(tr("Přesnost +{PRECISION_PER_TILE} nad 80 = +1 pole plného dosahu.", { PRECISION_PER_TILE: tr(PRECISION_PER_TILE) }));
+    if (plan?.far) lines.push(tr("Cíl je dál než {reach} polí – poškození −70 %.", { reach: tr(plan.reach) }));
     if (plan?.cell) lines.push('Monstrum nejdřív dojde k cíli a hned zaútočí.');
     if (skill.description) lines.push(skill.description);
     const left = (at?.x ?? 0) + button.container.x;
@@ -1072,11 +1212,11 @@ export default class BattleScene extends Phaser.Scene {
 
   showActionTip(button) {
     const tips = {
-      spell: ['Útočná kouzla z tvého Spellbooku.', 'Podpůrná kouzla: klikni na své monstrum.', `${this.heroName()} kouzlí jednou za kolo tvých monster.`],
-      capture: ['Pokus o ochočení divokého monstra krystalem.', 'Nižší HP a stavové efekty zvyšují šanci.', 'Krystal se spotřebuje i při neúspěchu.'],
+      spell: ['Útočná kouzla z tvého Spellbooku.', 'Podpůrná kouzla: klikni na své monstrum.', tr("{heroName} kouzlí jednou za kolo tvých monster.", { heroName: tr(this.heroName()) })],
+      capture: ['Pokus o ochočení divokého monstra krystalem.', 'Nižší HP a stavové efekty zvyšují šanci.', 'Silnější nepřátelé = menší šance (5–95 %), Štěstí ji zvýší.', 'Krystal se spotřebuje i při neúspěchu.'],
       item: ['Lektvar, protijed, elixír nebo vrhací směs z inventáře.', 'Léčení a protijed: klikni na své monstrum, směs: na nepřítele.', 'Použití předmětu zabere tah.'],
       wait: ['Monstrum přeskočí tah (bez pohybu i útoku).'],
-      flee: [`Šance na útěk ${ESCAPE_CHANCE} %. Při neúspěchu tah končí.`]
+      flee: [tr("Šance na útěk {ESCAPE_CHANCE} %. Při neúspěchu tah končí.", { ESCAPE_CHANCE: tr(this.escapeChance()) }), 'Silnější nepřátelé = menší šance (5–95 %), Štěstí ji zvýší.']
     };
     this.tooltip.show(button.container.x + button.w / 2, button.container.y, button.title.text, tips[button.tipId] ?? []);
   }
@@ -1244,13 +1384,13 @@ export default class BattleScene extends Phaser.Scene {
     const monster = unit.monster;
     const element = normalizeElement(monster?.element);
     const lines = [
-      `${ELEMENT_LABELS[element] ?? 'Neutrální'} · úroveň ${monster?.level ?? '?'}`,
-      `HP ${unit.hp} / ${unit.maxHp} · Tempo ${unit.speed}`
+      tr("{v} · úroveň {v2}", { v: tr(ELEMENT_LABELS[element] ?? 'Neutrální'), v2: tr(monster?.level ?? '?') }),
+      tr("HP {hp} / {maxHp} · Tempo {speed}", { hp: tr(unit.hp), maxHp: tr(unit.maxHp), speed: tr(unit.speed) })
     ];
 
     if (unit.side === 'enemy' && this.isPlayerActing()) {
       const reach = this.skillsReaching(this.currentUnit, unit);
-      lines.push(reach.length > 0 ? `V dosahu: ${reach.map((s) => s.name).join(', ')}` : 'Mimo dosah schopností');
+      lines.push(reach.length > 0 ? tr("V dosahu: {v}", { v: tr(reach.map((s) => s.name).join(', ')) }) : 'Mimo dosah schopností');
     }
     if (unit.side === 'player' && this.isPlayerActing()) {
       lines.push('Klikni: podpůrná kouzla');
@@ -1354,13 +1494,13 @@ export default class BattleScene extends Phaser.Scene {
     for (const skill of getMonsterSkills(unit.monster).filter(isOffensive)) {
       const plan = this.planAttack(unit, target, skill);
       const category = CATEGORY[skill.category] ?? CATEGORY.physical;
-      const where = !plan.ok ? 'mimo dosah' : plan.cell ? 'přesun + útok' : plan.far ? `−70 % (dál než ${plan.reach} polí)` : isRangedSkill(skill) ? 'z místa' : 'v dosahu';
+      const where = !plan.ok ? 'mimo dosah' : plan.cell ? 'přesun + útok' : plan.far ? tr("−70 % (dál než {reach} polí)", { reach: tr(plan.reach) }) : isRangedSkill(skill) ? 'z místa' : 'v dosahu';
       entries.push({
         label: skill.name,
-        sub: `${category.label} · síla ${skill.power} · ${where}`,
+        sub: tr("{label} · {est} · {where}", { label: tr(category.label), est: this.skillEstimate(skill, target, plan), where: tr(where) }),
         accent: plan.far ? 0xff9a5a : category.color,
         disabled: !plan.ok || skill.remainingUses <= 0,
-        onHover: (button, at) => this.showSkillTip(skill, button, at, plan),
+        onHover: (button, at) => this.showSkillTip(skill, button, at, plan, target),
         onClick: () => {
           this.closePopover();
           this.executeAttack(skill, target, plan);
@@ -1370,15 +1510,15 @@ export default class BattleScene extends Phaser.Scene {
     // Kouzla Ariona: poslední řádek tabulky útoků (otevře knihu kouzel s tímto cílem).
     if (this.availableSpells('enemy').length > 0) {
       entries.push({
-        label: `Kouzlit (${this.heroName()})`,
-        sub: this.spellReady ? `kniha kouzel · MP ${this.state.mp}/${this.state.maxMp}` : 'až po tazích monster',
+        label: tr("Kouzlit ({heroName})", { heroName: tr(this.heroName()) }),
+        sub: this.spellReady ? tr("kniha kouzel · MP {mp}/{maxMp}", { mp: tr(this.state.mp), maxMp: tr(this.state.maxMp) }) : 'až po tazích monster',
         accent: 0xb48cff,
         disabled: !this.spellReady,
         onClick: () => this.openSpellbook(target)
       });
     }
     const top = target.model.y - 175 * target.model.scale;
-    this.openPopover('attack', target.model.x, top, `Útok na: ${target.name}`, entries, UI_COLORS.inRangeAll);
+    this.openPopover('attack', target.model.x, top, tr("Útok na: {name}", { name: tr(target.name) }), entries, UI_COLORS.inRangeAll);
   }
 
   // Jak se schopnost na cíl použije: zblízka z místa nebo po přesunu (pohyb + útok v jednom
@@ -1446,7 +1586,7 @@ export default class BattleScene extends Phaser.Scene {
 
     if (this.selectedSkill) {
       const target = skill.category === 'healing' || skill.category === 'buff' ? 'na své monstrum' : 'na nepřítele';
-      this.setHint(`${skill.name}: dosah ${skill.range ?? 1}. Použiješ ji kliknutím ${target}.`);
+      this.setHint(tr("{name}: dosah {v}. Použiješ ji kliknutím {target}.", { name: tr(skill.name), v: tr(skill.range ?? 1), target: tr(target) }));
     } else {
       this.setHint(this.actHint());
     }
@@ -1481,7 +1621,7 @@ export default class BattleScene extends Phaser.Scene {
     this.placeUnit(this.currentUnit, true, 300);
     this.refreshBoard();
     this.refreshActionButtons();
-    this.log(`${this.currentUnit.name} se přesunul.`);
+    this.log(tr("{name} se přesunul.", { name: tr(this.currentUnit.name) }));
     this.time.delayedCall(420, () => this.endTurn());
   }
 
@@ -1489,6 +1629,7 @@ export default class BattleScene extends Phaser.Scene {
 
   refreshBoard() {
     if (!this.highlight) return;
+    this.refreshUnits(); // jméno monstra na tahu (zlaté) se mění se změnou tahu
     const g = this.highlight;
     g.clear();
 
@@ -1530,8 +1671,13 @@ export default class BattleScene extends Phaser.Scene {
       return;
     }
 
-    // Aktuální jednotka.
-    fillCell(unit.x, unit.y, 0xffd98a, 0.16, 0.9, 0.03);
+    // Aktuální jednotka. Hráčovo monstrum na tahu je výrazně zlaté (pole i záře pod modelem).
+    if (unit.side === 'player') {
+      fillCell(unit.x, unit.y, 0xffd76a, 0.3, 1, 0.03);
+      glowUnit(unit, 0xffd76a, true);
+    } else {
+      fillCell(unit.x, unit.y, 0xffd98a, 0.16, 0.9, 0.03);
+    }
 
     if (unit.side !== 'player' || this.phase !== 'units') return;
 
@@ -1676,7 +1822,7 @@ export default class BattleScene extends Phaser.Scene {
     }
     if (!this.isPlayerActing()) return;
     if (!this.spellReady) {
-      this.log(`${this.heroName()} už toto kolo ${this.heroVerb('kouzlil', 'kouzlila')}. Kouzla se obnoví po tazích tvých monster.`);
+      this.log(tr("{heroName} už toto kolo {heroVerb}. Kouzla se obnoví po tazích tvých monster.", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('kouzlil', 'kouzlila')) }));
       return;
     }
     this.openSpellbook(null);
@@ -1700,14 +1846,14 @@ export default class BattleScene extends Phaser.Scene {
     const bg = this.add.graphics();
     drawGlass(bg, 0, 0, width, height, { edge: 0xb48cff, edgeAlpha: 0.85, alpha: 0.95, radius: 16 });
     container.add(bg);
-    container.add(uiText(this, 18, 14, target ? `Kniha kouzel – cíl: ${target.name}` : 'Kniha kouzel', { size: 19, bold: true, color: UI_COLORS.gold }));
-    container.add(uiText(this, width - 18, 16, `MP ${this.state.mp}/${this.state.maxMp} · neomezený dosah`, { size: 15, color: UI_COLORS.muted, originX: 1 }));
+    container.add(uiText(this, 18, 14, target ? tr("Kniha kouzel – cíl: {name}", { name: tr(target.name) }) : 'Kniha kouzel', { size: 19, bold: true, color: UI_COLORS.gold }));
+    container.add(uiText(this, width - 18, 16, tr("MP {mp}/{maxMp} · neomezený dosah", { mp: tr(this.state.mp), maxMp: tr(this.state.maxMp) }), { size: 15, color: UI_COLORS.muted, originX: 1 }));
     SCHOOL_ORDER.forEach((school, i) => {
       const count = spells.filter((s) => s.school === school).length;
       const open = unlocked(school);
       const button = new BattleButton(this, 14, 50 + i * 66, 200, 58, {
         label: SCHOOL_NAMES[school],
-        sub: open ? `${count} kouzel` : 'zamčeno',
+        sub: open ? tr("{count} kouzel", { count: tr(count) }) : 'zamčeno',
         accent: elementColor(school),
         titleSize: 18,
         onClick: () => { this.spellbookSchool = school; this.openSpellbook(target); }
@@ -1721,7 +1867,7 @@ export default class BattleScene extends Phaser.Scene {
     list.slice(0, SCHOOL_ORDER.length).forEach((spell, i) => {
       const button = new BattleButton(this, 230, 50 + i * 66, width - 244, 58, {
         label: spell.name,
-        sub: `${this.spellManaCost(spell)} MP · poškození ${spell.damage}${spell.area > 0 ? ` · plocha ${spell.area * 2 + 1}×${spell.area * 2 + 1}` : spell.targets === 'all' ? ' · všichni' : spell.targets > 1 ? ` · ${spell.targets} cíle` : ''}${spell.statusEffect ? ` · ${SPELL_STATUS_NAMES[spell.statusEffect.id] ?? spell.statusEffect.id} ${Math.round(spell.statusEffect.chance * 100)} %` : ''}`,
+        sub: tr("{spellManaCost} MP · poškození {damage}{v}{v2}", { spellManaCost: tr(this.spellManaCost(spell)), damage: tr(spell.damage), v: tr(spell.area > 0 ? tr(" · plocha {v}×{v2}", { v: tr(spell.area * 2 + 1), v2: tr(spell.area * 2 + 1) }) : spell.targets === 'all' ? ' · všichni' : spell.targets > 1 ? tr(" · {targets} cíle", { targets: tr(spell.targets) }) : ''), v2: tr(spell.statusEffect ? ` · ${SPELL_STATUS_NAMES[spell.statusEffect.id] ?? spell.statusEffect.id} ${Math.round(spell.statusEffect.chance * 100)} %` : '') }),
         accent: elementColor(spell.school),
         titleSize: 17,
         onClick: () => {
@@ -1740,13 +1886,13 @@ export default class BattleScene extends Phaser.Scene {
 
   selectBattleSpell(spell) {
     if (this.state.mp < this.spellManaCost(spell)) {
-      this.log(`Na ${spell.name} nemáš dost many.`);
+      this.log(tr("Na {name} nemáš dost many.", { name: tr(spell.name) }));
       return;
     }
     this.closePopover();
     this.selectedSpell = spell;
     this.mode = 'spellTarget';
-    this.setHint(`${spell.name}: klikni na nepřítele (Esc zruší).`);
+    this.setHint(tr("{name}: klikni na nepřítele (Esc zruší).", { name: tr(spell.name) }));
     this.refreshBoard();
     this.refreshActionButtons();
   }
@@ -1774,8 +1920,8 @@ export default class BattleScene extends Phaser.Scene {
       const buff = skill.category === 'buff' && ally === unit;
       if (!healing && !buff) continue;
       entries.push({
-        label: `${skill.name} (schopnost)`,
-        sub: `${CATEGORY[skill.category].label} · síla ${skill.power ?? 0}`,
+        label: tr("{name} (schopnost)", { name: tr(skill.name) }),
+        sub: tr("{label} · {est}", { label: tr(CATEGORY[skill.category].label), est: this.skillEstimate(skill, ally) }),
         accent: CATEGORY[skill.category].color,
         onClick: () => {
           this.closePopover();
@@ -1786,7 +1932,7 @@ export default class BattleScene extends Phaser.Scene {
     }
 
     const top = ally.model.y - 170 * ally.model.scale;
-    const title = ready ? `Podpora: ${ally.name}` : `Podpora: ${ally.name} (kouzla po tazích monster)`;
+    const title = ready ? tr("Podpora: {name}", { name: tr(ally.name) }) : tr("Podpora: {name} (kouzla po tazích monster)", { name: tr(ally.name) });
     this.openPopover('support', ally.model.x, top, title, entries, UI_COLORS.support);
   }
 
@@ -1876,7 +2022,7 @@ export default class BattleScene extends Phaser.Scene {
     if (e.throw) {
       this.selectedItem = itemId;
       this.mode = 'itemEnemy';
-      this.setHint(`${getItem(itemId).name}: klikni na nepřítele (Esc zruší).`);
+      this.setHint(tr("{name}: klikni na nepřítele (Esc zruší).", { name: tr(getItem(itemId).name) }));
     } else if (e.revive) {
       const fainted = this.units.filter((u) => u.side === 'player' && u.hp <= 0);
       if (!fainted.length) {
@@ -1893,7 +2039,7 @@ export default class BattleScene extends Phaser.Scene {
     } else if (e.heal || e.regenTurn || e.cure) {
       this.selectedItem = itemId;
       this.mode = 'itemAlly';
-      this.setHint(`${getItem(itemId).name}: klikni na své monstrum (Esc zruší).`);
+      this.setHint(tr("{name}: klikni na své monstrum (Esc zruší).", { name: tr(getItem(itemId).name) }));
     } else {
       this.useBattleItem(itemId, null);
       return;
@@ -1928,7 +2074,7 @@ export default class BattleScene extends Phaser.Scene {
         target.hp = Math.max(0, target.hp - result.damage);
         if (target.monster) target.monster.currentHp = target.hp;
         this.fxHit(target, { type: 'damage', amount: result.damage, multiplier: result.multiplier });
-        notes.push(`${result.damage} poškození`);
+        notes.push(tr("{damage} poškození", { damage: tr(result.damage) }));
       }
       if (target.hp > 0 && t.status) {
         const applied = applyStatusEffect(target, { id: t.status, chance: 1, duration: t.turns }, user);
@@ -1944,22 +2090,22 @@ export default class BattleScene extends Phaser.Scene {
       target.model.setAlpha(1);
       this.placeUnit(target, false);
       this.refreshUnitBars(target);
-      notes.push(`${target.name} je zpět v boji`);
+      notes.push(tr("{name} je zpět v boji", { name: tr(target.name) }));
     }
     if (e.heal && target) notes.push(`${target.name} +${heal(target, e.heal)} HP`);
-    if (e.healAll) notes.push(`parta +${allies.reduce((sum, u) => sum + heal(u, e.healAll), 0)} HP`);
+    if (e.healAll) notes.push(tr("parta +{reduce} HP", { reduce: tr(allies.reduce((sum, u) => sum + heal(u, e.healAll), 0)) }));
     if (e.mana) {
       const gained = Math.min(e.mana, Math.max(0, this.state.maxMp - this.state.mp));
       this.state.mp += gained;
-      notes.push(`+${gained} many`);
+      notes.push(tr("+{gained} many", { gained: tr(gained) }));
     }
     if (e.regenTurn && target) {
       target.itemRegen = { hp: e.regenTurn, turns: e.turns };
-      notes.push(`regenerace ${e.regenTurn} HP za tah`);
+      notes.push(tr("regenerace {regenTurn} HP za tah", { regenTurn: tr(e.regenTurn) }));
     }
     if (e.manaTurn) {
       this.manaRegen = { mp: e.manaTurn, turns: e.turns };
-      notes.push(`mana +${e.manaTurn} za tah`);
+      notes.push(tr("mana +{manaTurn} za tah", { manaTurn: tr(e.manaTurn) }));
     }
     if (e.cure && target) {
       const before = (target.statusEffects ?? []).length;
@@ -1975,10 +2121,10 @@ export default class BattleScene extends Phaser.Scene {
         if (e.resist) unit.resist = { ...(unit.resist ?? {}), ...e.resist };
       }
       if (e.buffs) this.refreshUnitStats();
-      notes.push(`účinek na ${e.battles} ${e.battles < 5 ? 'souboje' : 'soubojů'}`);
+      notes.push(tr("účinek na {battles} {v}", { battles: tr(e.battles), v: tr(e.battles < 5 ? 'souboje' : 'soubojů') }));
     }
 
-    this.log(`${item.name}: ${notes.join(', ') || 'použito'}.`);
+    this.log(`${tr(item.name)}: ${notes.map((n) => tr(n)).join(', ') || tr('použito')}.`);
     this.refreshHeroPanel();
     this.refreshBoard();
     this.refreshActionButtons();
@@ -2009,17 +2155,26 @@ export default class BattleScene extends Phaser.Scene {
   wait() {
     if (!this.isPlayerActing() || this.tutorial) return;
     this.closePopover();
-    this.log(`${this.currentUnit.name} přeskakuje tah.`);
+    this.log(tr("{name} přeskakuje tah.", { name: tr(this.currentUnit.name) }));
     this.endTurn();
+  }
+
+  // Aktuální šance na útěk (podle současných HP a schopností obou stran).
+  escapeChance() {
+    if (exploreBonus(this.state, 'escape')) return 100;
+    const modify = this.simulationModify();
+    // + Štěstí hrdiny (plné = +20 procentních bodů), nikdy nad 95 %.
+    const base = escapeChanceFor(averageDamage(this.units, 'player', modify), averageDamage(this.units, 'enemy', modify));
+    return Math.min(95, Math.round(base + luckChanceBonus(this.state) * 100));
   }
 
   runAway() {
     if (!this.isPlayerActing() || this.tutorial) return;
     this.closePopover();
 
-    if (exploreBonus(this.state, 'escape') || Phaser.Math.Between(1, 100) <= ESCAPE_CHANCE) {
+    if (Phaser.Math.Between(1, 100) <= this.escapeChance()) {
       this.finished = true;
-      this.log(`${this.heroName()} se s monstry ${this.heroVerb('stáhl', 'stáhla')} z boje.`);
+      this.log(tr("{heroName} se s monstry {heroVerb} z boje.", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('stáhl', 'stáhla')) }));
       this.showResult('Útěk', ['Podařilo se uniknout.'], '#bfe2ff');
     } else {
       this.log('Útěk se nezdařil!');
@@ -2041,6 +2196,14 @@ export default class BattleScene extends Phaser.Scene {
     this.refreshActionButtons();
   }
 
+  // Šance na ochočení podle síly souboje (viz captureTarget), 5–95 %.
+  captureChanceFor(base, bonus = 0) {
+    const modify = this.simulationModify();
+    const mult = xpDifficultyMultiplier(averageDamage(this.units, 'player', modify), averageDamage(this.units, 'enemy', modify));
+    // + Štěstí hrdiny (plné = +20 procentních bodů), nikdy nad 95 %.
+    return Math.min(0.95, Math.max(0.05, base / mult + bonus + luckChanceBonus(this.state)));
+  }
+
   captureTarget(target) {
     const wild = target?.monster;
     if (!wild || target.side !== 'enemy') return;
@@ -2051,7 +2214,7 @@ export default class BattleScene extends Phaser.Scene {
         ? 'Prastarého draka ochočí jen Dragon Soul Crystal.' : 'Nemáš žádný Soul Crystal.');
       return;
     }
-    this.log(`Použit ${crystal.name}.`);
+    this.log(tr("Použit {name}.", { name: tr(crystal.name) }));
 
     wild.currentHp = target.hp;
     this.mode = 'busy';
@@ -2062,8 +2225,12 @@ export default class BattleScene extends Phaser.Scene {
     // Lektvary štěstí lovce / velkého lovu: +šance na ochočení.
     // + Charisma (0,5 % za bod).
     const tameBonus = exploreBonus(this.state, 'tame') + charismaTameBonus(this.state);
-    const result = tryCaptureMonster(wild, crystal.type, activeStatus?.id ?? null, Math.random() - tameBonus);
-    result.chance = Math.min(1, result.chance + tameBonus);
+    // Stejné pravidlo jako útěk a EXP: základ (vzácnost, HP, stav, krystal) se dělí poměrem síly
+    // (poškození nepřátel / party za kolo, ×0,3–×2) – silní nepřátelé se ochočují hůř, slabí snáz.
+    // Výsledek vždy 5–95 %.
+    const base = tryCaptureMonster(wild, crystal.type, activeStatus?.id ?? null).chance;
+    const chance = this.captureChanceFor(base, tameBonus);
+    const result = { chance, success: Math.random() < chance };
     // Tutoriál: po jednom zásahu je ochočení jisté (100 %).
     if (this.tutorial) {
       result.success = true;
@@ -2090,17 +2257,17 @@ export default class BattleScene extends Phaser.Scene {
         floatingText(this, target.model.x, target.model.y - 150 * target.model.scale, 'Ochočeno!', '#ffe3a0', 28);
         // Hráč zvíře pojmenuje (Enter s prázdným polem / Esc = jméno druhu).
         this.askMonsterName(wild, () => {
-          this.log(`${wild.name} se podařilo ochočit! ${where}`);
+          this.log(tr("{name} se podařilo ochočit! {where}", { name: tr(wild.name), where: tr(where) }));
           if (othersAlive) {
             // Další nepřátelé bojují dál.
             this.time.delayedCall(300, () => this.endTurn());
             return;
           }
           this.finished = true;
-          this.showResult('Monstrum ochočeno', [`${wild.name} se přidává k tobě.`, where, ...this.tutorialSpellNotes()], '#ffe3a0');
+          this.showResult('Monstrum ochočeno', [tr("{name} se přidává k tobě.", { name: tr(wild.name) }), where, ...this.tutorialSpellNotes()], '#ffe3a0');
         });
       } else {
-        this.log(`Ochočení selhalo (${Math.round(result.chance * 100)} %). Krystal se spotřeboval.`);
+        this.log(tr("Ochočení selhalo ({v} %). Krystal se spotřeboval.", { v: tr(Math.round(result.chance * 100)) }));
         floatingText(this, target.model.x, target.model.y - 150 * target.model.scale, 'Zvíře se nenechalo ochočit', '#ffd27a', 26);
         // Poslední krystal vyplýtvaný: hned říct, kde vzít další (úkol, jehož zadavatel doplní).
         if (!this.hasCaptureCrystal()) this.crystalRefillTip(true);
@@ -2115,10 +2282,10 @@ export default class BattleScene extends Phaser.Scene {
     const quest = this.mageCrystalQuest();
     const zoneName = quest?.mageCrystal.zoneName;
     const tip = !quest ? ''
-      : this.mageCrystalHere() ? ` Mágovy krystaly se ti doplní v dalším souboji na ${zoneName === 'Skalní stráň' ? 'Skalní stráni' : zoneName}.`
+      : this.mageCrystalHere() ? tr(" Mágovy krystaly se ti doplní v dalším souboji na {v}.", { v: tr(zoneName === 'Skalní stráň' ? 'Skalní stráni' : zoneName) })
       : getItemCount(this.state, 'mage_crystal') > 0 ? ' Mágův krystal funguje jen na Skalní stráni.'
       : ' Mágovy krystaly se ti doplní v souboji na Skalní stráni.';
-    this.log(`${wasted ? 'To byl tvůj poslední krystal.' : 'Nemáš krystal, který tu jde použít.'}${tip}`);
+    this.log(`${tr(wasted ? 'To byl tvůj poslední krystal.' : 'Nemáš krystal, který tu jde použít.')}${tr(tip)}`);
     if (tip) this.showBanner(wasted ? 'Poslední krystal vyplýtván' : 'Žádný použitelný krystal', '#ff9b9b');
   }
 
@@ -2144,7 +2311,7 @@ export default class BattleScene extends Phaser.Scene {
     const unlocked = unlockMagicSchool(this.state, 'air');
     const names = spellRows.filter((row) => unlocked?.unlockedSpellIds?.includes(row.id)).map((row) => row.name);
     const many = names.length > 1;
-    return [`Probudil se v tobě vítr – odemčena magie Vzduchu.${names.length ? ` ${many ? 'Nová kouzla' : 'Nové kouzlo'}: ${names.join(', ')}.` : ''} Najdeš ${many ? 'je' : 'ho'} v Knize kouzel a v souboji pod Kouzla (Q).`];
+    return [tr("Probudil se v tobě vítr – odemčena magie Vzduchu.{v} Najdeš {v2} v Knize kouzel a v souboji pod Kouzla (Q).", { v: tr(names.length ? ` ${tr(many ? 'Nová kouzla' : 'Nové kouzlo')}: ${names.map((n) => tr(n)).join(', ')}.` : ''), v2: tr(many ? 'je' : 'ho') })];
   }
 
   // Animace ochočení: zlaté světlo obklopí monstrum. Úspěch = monstrum se stáhne do krystalu,
@@ -2252,7 +2419,7 @@ export default class BattleScene extends Phaser.Scene {
     let outcome = { type: 'none' };
 
     if (Math.random() > hitChance) {
-      message = `${monster.name} použil ${skill.name}, ale minul.`;
+      message = tr("{name} použil {name2}, ale minul.", { name: tr(monster.name), name2: tr(skill.name) });
       outcome = { type: 'miss' };
     } else if (offensive) {
       const attackPower = skill.category === 'magical'
@@ -2284,7 +2451,7 @@ export default class BattleScene extends Phaser.Scene {
       if (target.monster) target.monster.currentHp = target.hp;
       if (attacker.side === 'player') this.tutorialAfterHit(target, 'monster');
 
-      message = `${monster.name}: ${skill.name} → ${damageResult.damage} poškození${hits > 1 ? ` (${hits} zásahy)` : ''}${crit ? ' (kritický zásah!)' : ''}${far ? ' (z dálky −70 %)' : ''}.${damageResult.effectivenessMessage}`;
+      message = tr("{name}: {name2} → {damage} poškození{v}{v2}{v3}.{effectivenessMessage}", { name: tr(monster.name), name2: tr(skill.name), damage: tr(damageResult.damage), v: tr(hits > 1 ? tr(" ({hits} zásahy)", { hits: tr(hits) }) : ''), v2: tr(crit ? ' (kritický zásah!)' : ''), v3: tr(far ? ' (z dálky −70 %)' : ''), effectivenessMessage: tr(damageResult.effectivenessMessage) });
       outcome = { type: 'damage', amount: damageResult.damage, multiplier: damageResult.multiplier, crit, attacker };
 
       // Vysátí (drain): útočník si vyléčí podíl způsobeného poškození.
@@ -2294,11 +2461,12 @@ export default class BattleScene extends Phaser.Scene {
           attacker.hp += healed;
           if (attacker.monster) attacker.monster.currentHp = attacker.hp;
           outcome.drain = healed;
-          message += ` Vysál ${healed} HP.`;
+          message += tr(" Vysál {healed} HP.", { healed: tr(healed) });
         }
       }
       // Zásah okolí (splash): nepřátelé cíle vedle něj dostanou podíl poškození (nejvýš 2).
-      if (skill.splash) {
+      // V rychlém souboji (bez mřížky) schopnosti zasáhnou jen cíl.
+      if (skill.splash && !this.simple) {
         const near = this.units
           .filter((u) => u !== target && u.side === target.side && u.hp > 0 && this.dist(u.x, u.y, target.x, target.y) <= 1)
           .slice(0, 2);
@@ -2308,14 +2476,14 @@ export default class BattleScene extends Phaser.Scene {
           if (u.monster) u.monster.currentHp = u.hp;
           return { unit: u, amount };
         });
-        if (outcome.splash.length) message += ` Okolí: ${outcome.splash.map((s) => `${s.unit.name} −${s.amount}`).join(', ')}.`;
+        if (outcome.splash.length) message += tr(" Okolí: {v}.", { v: tr(outcome.splash.map((s) => `${s.unit.name} −${s.amount}`).join(', ')) });
       }
       // Posílení sebe (selfBuff) po útoku.
       const selfStat = { attack: 'attack', defense: 'defense', aether: 'aether', resolve: 'resolve', speed: 'speed' }[skill.selfBuff?.stat];
       if (selfStat && typeof attacker[selfStat] === 'number') {
         this.addBuff(attacker, skill.id, selfStat, Number(skill.selfBuff.amount) || 0, Math.max(1, Number(skill.selfBuff.duration) || 1));
         outcome.selfBuff = selfStat;
-        message += ` ${statLabel(selfStat)} +${skill.selfBuff.amount} na ${skill.selfBuff.duration} tahy.`;
+        message += tr(" {statLabel} +{amount} na {duration} tahy.", { statLabel: tr(statLabel(selfStat)), amount: tr(skill.selfBuff.amount), duration: tr(skill.selfBuff.duration) });
       }
 
       // Tutoriál: první útok vlka dá vždy krvácení, bez hodu na odolnost (Mág ho vysvětlí v kroku capture).
@@ -2328,14 +2496,14 @@ export default class BattleScene extends Phaser.Scene {
       const statusEffect = this.tutorial ? null : skill.statusEffect;
       if (statusEffect) {
         const result = applyStatusEffect(target, statusEffect, monster);
-        if (result.applied) message += ` Efekt: ${result.name}.`;
+        if (result.applied) message += tr(" Efekt: {name}.", { name: tr(result.name) });
         else if (result.resisted) message += ' Cíl efektu odolal.';
       }
     } else if (skill.category === 'healing') {
       const healing = Math.max(1, skill.power);
       target.hp = Math.min(target.maxHp, target.hp + healing);
       if (target.monster) target.monster.currentHp = target.hp;
-      message = `${monster.name}: ${skill.name} obnovil ${healing} HP.`;
+      message = tr("{name}: {name2} obnovil {healing} HP.", { name: tr(monster.name), name2: tr(skill.name), healing: tr(healing) });
       outcome = { type: 'heal', amount: healing };
     } else if (skill.category === 'buff') {
       const unitStat = { attack: 'attack', force: 'attack', defense: 'defense', armor: 'defense', aether: 'aether', resolve: 'resolve', tempo: 'speed' }[skill.effect?.stat];
@@ -2344,9 +2512,9 @@ export default class BattleScene extends Phaser.Scene {
 
       if (unitStat && typeof attacker[unitStat] === 'number') {
         this.addBuff(attacker, skill.id, unitStat, amount, duration);
-        message = `${monster.name}: ${skill.name} na ${duration} tahy.`;
+        message = tr("{name}: {name2} na {duration} tahy.", { name: tr(monster.name), name2: tr(skill.name), duration: tr(duration) });
       } else {
-        message = `${monster.name} použil ${skill.name}.`;
+        message = tr("{name} použil {name2}.", { name: tr(monster.name), name2: tr(skill.name) });
       }
       outcome = { type: 'buff', stat: unitStat };
     }
@@ -2354,7 +2522,7 @@ export default class BattleScene extends Phaser.Scene {
     if (offensive && !this.hasAttackCharges(monster)) {
       attacker.hp = 0;
       monster.currentHp = 0;
-      message += ` ${monster.name} vyčerpal útočné techniky a omdlel.`;
+      message += tr(" {name} vyčerpal útočné techniky a omdlel.", { name: tr(monster.name) });
     }
 
     this.log(message);
@@ -2422,11 +2590,11 @@ export default class BattleScene extends Phaser.Scene {
     this.actedPlayerIds.clear();
 
     const school = SCHOOL_NAMES[spell.school] ?? spell.school;
-    let note = mastery.gained ? ` Magie ${school} +${mastery.gained} EXP.` : '';
-    if (mastery.levelsGained > 0) note += ` Škola ${school} dosáhla úrovně ${mastery.level}.`;
+    let note = mastery.gained ? tr(" Magie {school} +{gained} EXP.", { school: tr(school), gained: tr(mastery.gained) }) : '';
+    if (mastery.levelsGained > 0) note += tr(" Škola {school} dosáhla úrovně {level}.", { school: tr(school), level: tr(mastery.level) });
     if (mastery.unlockedSpellIds.length > 0) {
       const names = spellRows.filter((entry) => mastery.unlockedSpellIds.includes(entry.id)).map((entry) => entry.name);
-      note += ` Odemčeno: ${names.join(', ')}.`;
+      note += tr(" Odemčeno: {v}.", { v: tr(names.join(', ')) });
     }
     return note;
   }
@@ -2456,16 +2624,16 @@ export default class BattleScene extends Phaser.Scene {
       let status = '';
       if (spell.statusEffect && unit.hp > 0) {
         const result = applyStatusEffect(unit, spell.statusEffect, null);
-        if (result.applied) status = ` (${result.name})`;
+        if (result.applied) status = ` (${tr(result.name)})`;
       }
       return { unit, damageResult, status };
     });
     this.tutorialAfterHit(target, 'spell');
 
-    const verb = `${this.heroName()} ${this.heroVerb('seslal', 'seslala')} ${spell.name}`;
+    const verb = `${this.heroName()} ${this.heroVerb('seslal', 'seslala')} ${tr(spell.name)}`;
     if (hits.length === 1) {
       const { damageResult, status } = hits[0];
-      this.log(`${verb}: ${damageResult.damage} poškození${status}.${damageResult.effectivenessMessage}${note}`);
+      this.log(tr("{verb}: {damage} poškození{status}.{effectivenessMessage}{note}", { verb: tr(verb), damage: tr(damageResult.damage), status: tr(status), effectivenessMessage: tr(damageResult.effectivenessMessage), note: tr(note) }));
     } else {
       this.log(`${verb}: ${hits.map((h) => `${h.unit.name} ${h.damageResult.damage}${h.status}`).join(', ')}.${note}`);
     }
@@ -2493,15 +2661,15 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   // Cíle útočného kouzla: plocha (area = poloměr, 1 = 3 × 3 pole kolem cíle), všichni nepřátelé,
-  // nebo vybraný cíl + další živí nepřátelé (nejzraněnější první). Bez mřížky stojí nepřátelé
-  // v řadě po dvou polích – plocha zasáhne cíl a jeho sousedy v řadě.
+  // nebo vybraný cíl + další živí nepřátelé (nejzraněnější první). Bez mřížky se plocha počítá
+  // podle rozestavení na mřížce v okamžiku přepnutí do rychlého souboje (gridX / gridY).
   spellTargets(spell, target) {
     const enemies = this.units.filter((u) => u.side === 'enemy' && u.hp > 0);
     const area = Number(spell.area) || 0;
     if (area > 0) {
-      const inArea = (u) => (this.simple
-        ? Math.abs(u.y - target.y) <= area * 2
-        : Math.max(Math.abs(u.x - target.x), Math.abs(u.y - target.y)) <= area);
+      const pos = (u) => (this.simple ? { x: u.gridX ?? u.x, y: u.gridY ?? u.y } : u);
+      const t = pos(target);
+      const inArea = (u) => { const p = pos(u); return Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) <= area; };
       return [target, ...enemies.filter((u) => u !== target && inArea(u))];
     }
     if (spell.targets === 'all') return enemies;
@@ -2531,15 +2699,15 @@ export default class BattleScene extends Phaser.Scene {
           if (unit.monster) unit.monster.statusEffects = [];
           cleansed = true;
         }
-        return { unit, outcome: { type: 'heal', amount: unit.hp - before || healing }, text: `+${unit.hp - before} HP${cleansed ? ', efekty odstraněny' : ''}` };
+        return { unit, outcome: { type: 'heal', amount: unit.hp - before || healing }, text: `+${unit.hp - before} HP${cleansed ? tr(', efekty odstraněny') : ''}` };
       }
       this.addBuff(unit, spell.id, effect.stat, Number(effect.amount) || 0, Math.max(1, Number(effect.duration) || 1));
       return { unit, outcome: { type: 'buff', stat: effect.stat }, text: '' };
     });
 
-    const verb = `${this.heroName()} ${this.heroVerb('seslal', 'seslala')} ${spell.name}`;
+    const verb = `${this.heroName()} ${this.heroVerb('seslal', 'seslala')} ${tr(spell.name)}`;
     const message = allies.length > 1
-      ? `${verb} na celou partu${outcomes[0].text ? `: ${outcomes.map((o) => `${o.unit.name} ${o.text}`).join(', ')}` : ''}.`
+      ? tr("{verb} na celou partu{v}.", { verb: tr(verb), v: tr(outcomes[0].text ? `: ${outcomes.map((o) => `${o.unit.name} ${o.text}`).join(', ')}` : '') })
       : `${verb} na ${ally.name}${outcomes[0].text ? `: ${outcomes[0].text}` : ''}.`;
 
     this.log(message + note);
@@ -2711,7 +2879,7 @@ export default class BattleScene extends Phaser.Scene {
     if (this.currentUnit.monster && !this.hasAttackCharges(this.currentUnit.monster)) {
       this.currentUnit.hp = 0;
       this.currentUnit.monster.currentHp = 0;
-      this.log(`${this.currentUnit.name} nemá útočné techniky a omdlévá.`);
+      this.log(tr("{name} nemá útočné techniky a omdlévá.", { name: tr(this.currentUnit.name) }));
       this.faintUnit(this.currentUnit);
       if (this.checkOutcome()) return;
       this.turnIndex += 1;
@@ -2749,10 +2917,10 @@ export default class BattleScene extends Phaser.Scene {
     this.refreshHeroPanel();
 
     const isPlayer = this.currentUnit.side === 'player';
-    this.showBanner(isPlayer ? `Na tahu: ${this.currentUnit.name}` : `Nepřítel: ${this.currentUnit.name}`, isPlayer ? '#8ff0ff' : '#ff9aa6');
+    this.showBanner(isPlayer ? tr("Na tahu: {name}", { name: tr(this.currentUnit.name) }) : tr("Nepřítel: {name}", { name: tr(this.currentUnit.name) }), isPlayer ? '#8ff0ff' : '#ff9aa6');
 
     if (statusResult.skipped) {
-      this.setHint(`${this.currentUnit.name} nemůže jednat.`);
+      this.setHint(tr("{name} nemůže jednat.", { name: tr(this.currentUnit.name) }));
       this.mode = 'busy';
       this.time.delayedCall(800, () => this.endTurn());
       return;
@@ -2760,7 +2928,7 @@ export default class BattleScene extends Phaser.Scene {
 
     if (isPlayer && this.tutorialStep === 'wait') this.setTutorialStep('attack');
     if (!isPlayer) {
-      this.setHint(`${this.currentUnit.name} se chystá k útoku…`);
+      this.setHint(tr("{name} se chystá k útoku…", { name: tr(this.currentUnit.name) }));
       this.time.delayedCall(750, () => this.enemyTurn());
     } else {
       this.setHint(this.actHint());
@@ -2773,7 +2941,7 @@ export default class BattleScene extends Phaser.Scene {
     const unit = this.currentUnit;
     // Tutoriál: Air Elemental neútočí (hráč si v klidu vyzkouší útok a ochočení).
     if (this.tutorial) {
-      this.log(`${unit.name} krouží kolem a vyčkává.`);
+      this.log(tr("{name} krouží kolem a vyčkává.", { name: tr(unit.name) }));
       if (this.tutorialStep === 'attack') this.setTutorialStep('wait');
       this.time.delayedCall(600, () => this.endTurn());
       return;
@@ -2786,7 +2954,7 @@ export default class BattleScene extends Phaser.Scene {
     if (availableSkills.length === 0) {
       unit.hp = 0;
       if (enemyMonster) enemyMonster.currentHp = 0;
-      this.log(`${unit.name} vyčerpal útočné techniky a omdlel.`);
+      this.log(tr("{name} vyčerpal útočné techniky a omdlel.", { name: tr(unit.name) }));
       this.faintUnit(unit);
       if (this.checkOutcome()) return;
       this.time.delayedCall(500, () => this.endTurn());
@@ -2811,7 +2979,7 @@ export default class BattleScene extends Phaser.Scene {
         this.selectedSkill = skill;
         this.useSelectedSkill(target);
       } else {
-        this.log(`${unit.name} se nedostal do dosahu své techniky.`);
+        this.log(tr("{name} se nedostal do dosahu své techniky.", { name: tr(unit.name) }));
         this.time.delayedCall(400, () => this.endTurn());
       }
     };
@@ -2903,15 +3071,21 @@ export default class BattleScene extends Phaser.Scene {
     // HP party před přidělením EXP (nová úroveň mění Max. HP).
     const hp = this.hpSnapshot();
 
-    // Odměna roste s počtem divokých monster. Peníze hrdina nezíská – jen materiály (drop).
-    const enemyCount = Math.max(1, this.wildMonsters?.length ?? 1);
+    // Odměna roste s počtem a úrovní divokých monster. Peníze hrdina nezíská – jen materiály (drop).
+    const enemyLevels = (this.wildMonsters ?? []).map((wild) => wild.level);
     // Simulace: poloviční EXP a kořist (SIMULATION_REWARD).
     const rewardShare = simulated ? SIMULATION_REWARD : 1;
-    const reward = Math.round(battleXp(enemyCount) * (1 + exploreBonus(this.state, 'monsterXp')) * rewardShare);
+    // Obtížnost (poškození nepřátel / party, openPreBattle) násobí EXP: ×0,3 až ×2.
+    const difficulty = this.xpDifficulty?.mult ?? 1;
+    const rewardOf = (xp) => Math.max(1, Math.round(xp * difficulty * (1 + exploreBonus(this.state, 'monsterXp')) * rewardShare));
+    const reward = rewardOf(battleXp(enemyLevels));
+    // Monstra od úrovně 20: menší bonus za skupinu (lateBattleXp).
+    const lateReward = rewardOf(lateBattleXp(enemyLevels));
     const notes = [];
     const table = [];
     const heroOldLevel = this.state.level;
-    this.state.exp += reward;
+    // Hrdina od úrovně 20 jako monstra: menší bonus za skupinu (lateReward).
+    const heroReward = this.state.level >= HERO_SLOW_LEVEL ? lateReward : reward;
 
     const loot = {};
     for (const wild of this.wildMonsters ?? []) {
@@ -2925,6 +3099,9 @@ export default class BattleScene extends Phaser.Scene {
         if (simulated) for (let i = 0; i < drop.qty; i++) if (Math.random() >= rewardShare) qty -= 1;
         if (qty > 0) loot[drop.id] = (loot[drop.id] ?? 0) + qty;
       }
+      // Kniha schopností elementu (boss jistě, vzácné noční 20 %, jinak od úr. 10 jen 0,5 %).
+      const book = rollSkillBook(wild, { boss: this.isBoss && wild === this.wildMonsters[0], random: dropRandom });
+      if (book) loot[book] = (loot[book] ?? 0) + 1;
     }
     // Kořist do inventáře jen po potvrzení hráčem (okno kořisti, LootScene).
     const lootItems = Object.entries(loot).map(([id, qty]) => ({ id, qty }));
@@ -2932,7 +3109,9 @@ export default class BattleScene extends Phaser.Scene {
     if (this.isBoss) {
       this.state.flags ??= {};
       this.state.flags.greenvaleCaveBossDefeated = true;
+      unlockRegion(this.state, 'Verdant Forest'); // brána do Verdant Forest se otevře
       notes.push('Orčí válečník je poražen. Vrať se za starostou Edricem na radnici.');
+      notes.push('Cesta do Verdant Forest je otevřená.');
     }
     notes.push(...this.tutorialSpellNotes());
 
@@ -2940,38 +3119,52 @@ export default class BattleScene extends Phaser.Scene {
 
     for (const monster of this.state.party ?? []) {
       const oldLevel = monster.level;
-      // Omdlelé monstrum zkušenosti (ani tréninkový bod a důvěru) nedostane.
-      if (!(Number(monster.currentHp) > 0)) {
-        table.push({
-          name: monster.name, exp: 0, oldLevel, level: monster.level,
-          progress: monster.level >= 100 ? 'max.' : `${monster.experience} / ${experienceToNextLevel(monster)}`,
-          training: 'omdlelo', bond: '+0'
-        });
-        continue;
-      }
-      gainMonsterExperience(monster, reward);
+      // Omdlelé monstrum dostane polovinu EXP (v simulaci tedy 50 % z 50 %), tréninkový bod
+      // ani důvěru ne.
+      const fainted = !(Number(monster.currentHp) > 0);
+      const base = monster.level >= MONSTER_SLOW_LEVEL ? lateReward : reward;
+      const gained = fainted ? Math.max(1, Math.round(base * FAINTED_XP_SHARE)) : base;
+      // Monstrum hráče vybírá milníky 20/40/80, kterých dosáhne u hráče (chycené od své úrovně).
+      openSkillChoices(monster);
+      gainMonsterExperience(monster, gained);
 
+      // Na milníku s výběrem se pevná schopnost tabulky neučí – hráč vybere 1 ze 4 v kartě Parta.
       for (let level = oldLevel + 1; level <= monster.level; level++) {
+        if (isChoiceMilestone(monster, level)) continue;
         for (const skillId of getSkillsLearnedAtLevel(monster.speciesId, level, monster.element)) {
           const result = learnSkill(monster, skillId);
-          if (result.success) notes.push(`${monster.name} se naučilo ${result.skill.name}`);
+          if (result.success) notes.push(tr("{name} se naučilo {name2}", { name: tr(monster.name), name2: tr(result.skill.name) }));
         }
+      }
+      if (monster.level > oldLevel && pendingSkillChoices(monster).length) {
+        notes.push(tr('{name} si může vybrat novou schopnost (Parta → Schopnosti).', { name: tr(monster.name) }));
+      }
+      if (fainted) {
+        // Omdlení: důvěra −1.
+        const bondBefore = Number(monster.bond) || 0;
+        changeMonsterBond(monster, -1, 'Omdlelo v souboji');
+        table.push({
+          name: monster.name, exp: gained, oldLevel, level: monster.level,
+          progress: monster.level >= 100 ? 'max.' : `${monster.experience} / ${experienceToNextLevel(monster)}`,
+          training: 'omdlelo', bond: `${(Number(monster.bond) || 0) - bondBefore}`
+        });
+        continue;
       }
 
       // Lektvar pouta: důvěra za vítězství víckrát.
       const bondBefore = Number(monster.bond) || 0;
       for (let extra = 1; extra < exploreBonus(this.state, 'bond', 1); extra++) rewardBondForVictory(monster);
       const bondResult = rewardBondForVictory(monster);
-      if (bondResult.levelUp) notes.push(`Důvěra: ${monster.name} je nyní ${bondResult.newLevel}`);
-      if (bondResult.bondSkillResult?.success) notes.push(`${monster.name} získalo schopnost ${bondResult.bondSkillResult.skill.name}`);
+      if (bondResult.levelUp) notes.push(tr("Důvěra: {name} je nyní {newLevel}", { name: tr(monster.name), newLevel: tr(bondResult.newLevel) }));
+      if (bondResult.bondSkillResult?.success) notes.push(tr("{name} získalo schopnost {name2}", { name: tr(monster.name), name2: tr(bondResult.bondSkillResult.skill.name) }));
 
       const freePoints = Math.max(0, Math.floor(Number(monster.unspentTrainingPoints) || 0));
-      const training = freePoints < 100 ? 1 : 0;
+      const training = freePoints < 100 && getTotalTrainingPoints(monster) + freePoints < MAX_TRAINING_POINTS ? 1 : 0;
       if (training) monster.unspentTrainingPoints = freePoints + 1;
 
       table.push({
         name: monster.name,
-        exp: reward,
+        exp: gained,
         oldLevel,
         level: monster.level,
         progress: monster.level >= 100 ? 'max.' : `${monster.experience} / ${experienceToNextLevel(monster)}`,
@@ -2980,24 +3173,21 @@ export default class BattleScene extends Phaser.Scene {
       });
     }
 
-    while (this.state.exp >= this.state.level * 20) {
-      this.state.exp -= this.state.level * 20;
-      this.state.level += 1;
-      applyHeroLevelUp(this.state);
-    }
+    addHeroExp(this.state, heroReward);
     table.unshift({
       name: this.heroName(),
       hero: true,
-      exp: reward,
+      exp: heroReward,
       oldLevel: heroOldLevel,
       level: this.state.level,
-      progress: `${this.state.exp} / ${this.state.level * 20}`,
+      progress: this.state.level >= HERO_MAX_LEVEL ? 'max.' : `${this.state.exp} / ${heroXpToNext(this.state.level)}`,
       training: '—',
       bond: '—'
     });
-    if (this.state.level > heroOldLevel) notes.push(`${this.heroName()} ${this.heroVerb('postoupil', 'postoupila')} na úroveň ${this.state.level}!`);
+    if (this.state.level > heroOldLevel) notes.push(tr("{heroName} {heroVerb} na úroveň {level}!", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('postoupil', 'postoupila')), level: tr(this.state.level) }));
 
-    if (simulated) notes.push(`Simulace: ${Math.round(SIMULATION_REWARD * 100)} % EXP a kořisti`);
+    if (simulated) notes.push(tr("Simulace: {v} % EXP a kořisti", { v: tr(Math.round(SIMULATION_REWARD * 100)) }));
+    if (this.xpDifficulty && difficulty !== 1) notes.push(tr('Obtížnost: EXP ×{mult} (poškození nepřátel {enemy} / party {party})', { mult: String(difficulty).replace('.', ','), enemy: this.xpDifficulty.enemy, party: this.xpDifficulty.party }));
     this.log('Vítězství!');
     // Úkoly: vyhraný souboj, s aktivním jídlem zvlášť (Vaření III – Před bitvou).
     countQuestEvent(this.state, 'win');
@@ -3017,7 +3207,7 @@ export default class BattleScene extends Phaser.Scene {
       items: lootItems,
       onClose: ({ taken }) => {
         const names = taken.map(({ id, qty }) => `${getItem(id)?.name ?? id}${qty > 1 ? ` ×${qty}` : ''}`);
-        finishVictory(names.length ? `Získáno: ${names.join(', ')}` : 'Kořist jsi nechal na bojišti.');
+        finishVictory(names.length ? tr("Získáno: {v}", { v: tr(names.join(', ')) }) : 'Kořist jsi nechal na bojišti.');
       }
     });
   }
@@ -3043,6 +3233,13 @@ export default class BattleScene extends Phaser.Scene {
   // Panel před bojem: nepřátelé, porovnání sil, šance na výhru a tři volby.
   openPreBattle() {
     if (this.finished) return;
+    // Obtížnost pro EXP: poškození party a nepřátel za kolo na začátku souboje.
+    {
+      const modify = this.simulationModify();
+      const party = averageDamage(this.units, 'player', modify);
+      const enemy = averageDamage(this.units, 'enemy', modify);
+      this.xpDifficulty = { party, enemy, mult: xpDifficultyMultiplier(party, enemy) };
+    }
     // Tutoriál: bez panelu (žádná simulace ani útěk), rovnou boj s průvodcem.
     if (this.tutorial) {
       this.preBattle = true;
@@ -3057,7 +3254,7 @@ export default class BattleScene extends Phaser.Scene {
     const estimate = estimateBattle(this.units, { modify: this.simulationModify(), crit: { player: critChance(this.state), enemy: BASE_CRIT_CHANCE } });
     const chance = Math.round(estimate.winChance * 100);
     const chanceColor = chance >= 70 ? '#9ff0a8' : chance >= 40 ? '#ffe08a' : '#ff9aa6';
-    const escape = exploreBonus(this.state, 'escape') ? 100 : ESCAPE_CHANCE;
+    const escape = this.escapeChance();
 
     const layer = this.add.container(0, 0).setDepth(DEPTH.popover + 50);
     const shade = this.add.rectangle(0, 0, 1920, 1080, 0x02060a, 0.35).setOrigin(0).setInteractive();
@@ -3070,22 +3267,27 @@ export default class BattleScene extends Phaser.Scene {
     if (!bg) { bg = this.add.graphics(); drawGlass(bg, x, y, width, height, { edge: 0xffd98a, edgeAlpha: 0.7, alpha: 0.94, radius: 22 }); }
 
     // Noční vzácné monstrum má v přehledu hvězdu.
-    const enemies = this.wildMonsters.map((m) => `${m.nightRare ? "★ " : ""}${m.name} (úr. ${m.level}${m.nightRare ? ", vzácné v noci" : ""})`).join(", ");
+    const enemies = this.wildMonsters.map((m) => tr("{v}{name} (úr. {level}{v2})", { v: tr(m.nightRare ? "★ " : ""), name: tr(m.name), level: tr(m.level), v2: tr(m.nightRare ? ", vzácné v noci" : "") })).join(", ");
+    const nightNote = this.wildMonsters.some((m) => m.nightBuff)
+      ? tr('Noc: divoká monstra jsou silnější (+{pct} %).', { pct: Math.round(NIGHT_BUFF * 100 - 100) }) : '';
     const row = (label, p, e, yy) => [
       cardText(this, x + 50, yy, label, { size: 20, color: '#dcd2b8' }),
       cardText(this, x + 560, yy, String(p), { size: 22, bold: true, color: '#8ff0ff', originX: 0.5 }),
       cardText(this, x + 780, yy, String(e), { size: 22, bold: true, color: '#ff9aa6', originX: 0.5 })
     ];
     const texts = [
-      cardText(this, 960, y + 26, this.isBoss ? 'Souboj s bossem' : this.encounter?.zone?.name ? `Setkání – ${this.encounter.zone.name}` : 'Setkání', { size: 40, bold: true, color: '#ffe3a0', originX: 0.5 }),
-      cardText(this, 960, y + 84, enemies, { size: 21, originX: 0.5, wrap: width - 80, align: 'center' }),
+      cardText(this, 960, y + 26, this.isBoss ? 'Souboj s bossem' : this.encounter?.zone?.name ? tr("Setkání – {name}", { name: tr(this.encounter.zone.name) }) : 'Setkání', { size: 40, bold: true, color: '#ffe3a0', originX: 0.5 }),
+      cardText(this, 960, y + (nightNote ? 76 : 84), enemies, { size: 21, originX: 0.5, wrap: width - 80, align: 'center' }),
+      cardText(this, 960, y + 106, nightNote, { size: 18, bold: true, color: '#ffb36b', originX: 0.5 }),
+      // Obtížnost pro EXP (poměr poškození nepřátel a party, openPreBattle).
+      cardText(this, x + 50, y + 136, tr('Obtížnost: EXP ×{mult}', { mult: String(this.xpDifficulty?.mult ?? 1).replace('.', ',') }), { size: 19, bold: true, color: '#ffd76a' }),
       cardText(this, x + 560, y + 136, 'Tvoje parta', { size: 19, bold: true, color: '#8ff0ff', originX: 0.5 }),
       cardText(this, x + 780, y + 136, 'Nepřátelé', { size: 19, bold: true, color: '#ff9aa6', originX: 0.5 }),
       ...row('Poškození za kolo (průměr)', estimate.player.damage, estimate.enemy.damage, y + 174),
       ...row('HP celkem', estimate.player.hp, estimate.enemy.hp, y + 212),
       ...row('Zbroj / Vůle', `${estimate.player.armor} / ${estimate.player.resolve}`, `${estimate.enemy.armor} / ${estimate.enemy.resolve}`, y + 250),
-      cardText(this, 960, y + 306, `Šance na výhru v simulaci: ${chance} %`, { size: 28, bold: true, color: chanceColor, originX: 0.5 }),
-      cardText(this, 960, y + 352, `Simulace: bez tvých kouzel, s nevýhodou ${Math.round(SIMULATION_HANDICAP * 100)} %, za ${Math.round(SIMULATION_REWARD * 100)} % EXP a kořisti.`, { size: 19, color: '#dcd2b8', originX: 0.5, wrap: width - 80, align: 'center' })
+      cardText(this, 960, y + 306, tr("Šance na výhru v simulaci: {chance} %", { chance: tr(chance) }), { size: 28, bold: true, color: chanceColor, originX: 0.5 }),
+      cardText(this, 960, y + 352, tr("Simulace: bez tvých kouzel, s nevýhodou {v} %, za {v2} % EXP a kořisti.", { v: tr(Math.round(SIMULATION_HANDICAP * 100)), v2: tr(Math.round(SIMULATION_REWARD * 100)) }), { size: 19, color: '#dcd2b8', originX: 0.5, wrap: width - 80, align: 'center' })
     ];
 
     layer.add([shade, bg, ...texts]);
@@ -3103,12 +3305,12 @@ ${sub}`, onClick, { size: 21, ...options });
     button(x + 30, 'Bojovat', 'na mřížce', 'Enter', () => this.preBattleFight(), {},
       'Plný souboj na mřížce. + Pohyb a postavení, útoky na dálku s výhodou, kouzla hrdiny, ochočení, plné EXP a kořist. − Trvá nejdéle.');
     button(x + 250, 'Bez mřížky', 'rychlý souboj', 'R', () => this.preBattleFight({ simple: true }), {},
-      'Rychlý souboj: všichni stojí proti sobě a každý útok dosáhne. + Rychlejší, kouzla hrdiny, ochočení, plné EXP a kořist. − Žádná taktika s postavením.');
+      'Rychlý souboj, akčnější a rychlejší varianta, zbavuje hru taktického hlediska');
     // Boss (Orčí hrozba) se simulovat nedá.
-    button(x + 470, 'Simulovat', this.isBoss ? 'u bosse nejde' : `výhra ${chance} %`, 'S', () => this.preBattleSimulate(), { disabled: this.isBoss },
-      `Výsledek se dopočítá hned. + Okamžitě. − Bez kouzel hrdiny a ochočení, nevýhoda ${Math.round(SIMULATION_HANDICAP * 100)} %, jen ${Math.round(SIMULATION_REWARD * 100)} % EXP a kořisti.`);
-    button(x + 690, 'Útěk', `šance ${escape} %`, 'F', () => this.preBattleFlee(), { danger: true },
-      `Pokus o útěk se šancí ${escape} %. − Žádné EXP ani kořist; při neúspěchu monstra v partě přijdou o polovinu HP.`);
+    button(x + 470, 'Simulovat', this.isBoss ? 'u bosse nejde' : tr("výhra {chance} %", { chance: tr(chance) }), 'S', () => this.preBattleSimulate(), { disabled: this.isBoss },
+      tr("Výsledek se dopočítá hned. + Okamžitě. − Bez kouzel hrdiny a ochočení, nevýhoda {v} %, jen {v2} % EXP a kořisti.", { v: tr(Math.round(SIMULATION_HANDICAP * 100)), v2: tr(Math.round(SIMULATION_REWARD * 100)) }));
+    button(x + 690, 'Útěk', tr("šance {escape} %", { escape: tr(escape) }), 'F', () => this.preBattleFlee(), { danger: true },
+      tr("Pokus o útěk se šancí {escape} %. − Žádné EXP ani kořist; při neúspěchu monstra v partě přijdou o polovinu HP.", { escape: tr(escape) }));
     layer.setAlpha(0);
     this.tweens.add({ targets: layer, alpha: 1, duration: 250 });
     this.preBattleLayer = layer;
@@ -3187,7 +3389,10 @@ ${sub}`, onClick, { size: 21, ...options });
     this.spotlightShade.clear();
     this.spotlightRing.clear();
     this.spotlightDelay?.remove();
-    if (!rect) return;
+    if (!rect) {
+      if (this.tutorialLayer) this.tutorialLayer.y = 0; // bez zvýraznění panel Mága na výchozím místě
+      return;
+    }
     // Krátká pauza mezi kroky, pak zatmavení, světlý rámeček a text Mága naráz (plynule).
     // Během pauzy je panel Mága schovaný celý (prázdný panel by problikl).
     this.tutorialLayer?.setAlpha(0);
@@ -3210,11 +3415,27 @@ ${sub}`, onClick, { size: 21, ...options });
     shade.fillRect(x + w, y, 1920 - x - w, h);
     ring.lineStyle(10, 0xffe08a, 0.25).strokeRoundedRect(x - 4, y - 4, w + 8, h + 8, 18);
     ring.lineStyle(4, 0xffe08a, 1).strokeRoundedRect(x, y, w, h, 14);
+    this.placeTutorialPanel(x - 8, y - 8, w + 16, h + 16);
     this.tutorialText?.setText(this.tutorialLine(this.tutorialStep));
     for (const target of [shade, this.tutorialLayer].filter(Boolean)) {
       target.setAlpha(0);
       this.tweens.add({ targets: target, alpha: 1, duration: this.tutorialFast ? 110 : 260 });
     }
+  }
+
+  // Panel Mága (výchozí y 150–286, šířka 1000 uprostřed) nesmí ležet přes zlatý rámeček cíle:
+  // když se překrývají, posune se nad rámeček, a není-li tam místo, pod něj.
+  placeTutorialPanel(rx, ry, rw, rh) {
+    if (!this.tutorialLayer) return;
+    const PANEL = { x: 460, y: 150, w: 1000, h: 136 };
+    const gap = 14;
+    const overlaps = (py) => rx < PANEL.x + PANEL.w && rx + rw > PANEL.x && ry < py + PANEL.h + gap && ry + rh + gap > py;
+    let py = PANEL.y;
+    if (overlaps(py)) {
+      const above = ry - gap - PANEL.h;
+      py = above >= 12 ? above : ry + rh + gap;
+    }
+    this.tutorialLayer.y = py - PANEL.y;
   }
 
   tutorialLine(step) {
@@ -3272,7 +3493,7 @@ ${sub}`, onClick, { size: 21, ...options });
       this.refreshUnitBars(unit);
       if (unit.hp <= 0) this.faintUnit(unit);
     }
-    this.log(`Simulace: ${result.win ? 'vítězství' : 'porážka'} po ${result.rounds} kolech.`);
+    this.log(tr("Simulace: {v} po {rounds} kolech.", { v: tr(result.win ? 'vítězství' : 'porážka'), rounds: tr(result.rounds) }));
     this.time.delayedCall(700, () => (result.win ? this.winBattle({ simulated: true }) : this.loseBattle()));
   }
 
@@ -3283,8 +3504,8 @@ ${sub}`, onClick, { size: 21, ...options });
     this.closePreBattle();
     this.finished = true;
     this.mode = 'busy';
-    if (exploreBonus(this.state, 'escape') || Phaser.Math.Between(1, 100) <= ESCAPE_CHANCE) {
-      this.log(`${this.heroName()} se s monstry ${this.heroVerb('stáhl', 'stáhla')} dřív, než boj začal.`);
+    if (Phaser.Math.Between(1, 100) <= this.escapeChance()) {
+      this.log(tr("{heroName} se s monstry {heroVerb} dřív, než boj začal.", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('stáhl', 'stáhla')) }));
       this.showResult('Útěk', ['Podařilo se uniknout.'], '#bfe2ff');
       return;
     }
@@ -3310,10 +3531,14 @@ ${sub}`, onClick, { size: 21, ...options });
     this.state.hp = 1;
 
     this.log('Tvoje monstra padla.');
+    for (const monster of this.state.party ?? []) {
+      changeMonsterBond(monster, -2, 'Prohraný souboj');
+      if (!(Number(monster.currentHp) > 0)) changeMonsterBond(monster, -1, 'Omdlelo v souboji');
+    }
     // Návrat do posledního navštíveného hostince / k léčitelce (InteriorScene.REST_POINTS).
     this.defeated = true;
     const place = (this.state.lastRestPoint ?? 'greenvale_tavern') === 'greenvale_home_3' ? 'k Lioře do domu léčitelky' : 'do hostince';
-    this.showResult('Porážka', ['Tvoje monstra padla.', `${this.heroName()} ${this.heroVerb('upadl', 'upadla')} do bezvědomí. ${this.heroVerb('Přinesou ho', 'Přinesou ji')} ${place}, kde se všichni zotaví.`], '#ff9aa6', { hp: this.hpSnapshot() });
+    this.showResult('Porážka', ['Tvoje monstra padla.', tr("{heroName} {heroVerb} do bezvědomí. {heroVerb2} {place}, kde se všichni zotaví.", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('upadl', 'upadla')), heroVerb2: tr(this.heroVerb('Přinesou ho', 'Přinesou ji')), place: tr(place) })], '#ff9aa6', { hp: this.hpSnapshot() });
   }
 
   // Přehled po boji. Bez summary jen nadpis a řádky; s `hp` karty monster party
@@ -3438,7 +3663,7 @@ ${sub}`, onClick, { size: 21, ...options });
     }
 
     add(cardText(this, x + w / 2, y + 150, monster.name, { size: 21, bold: true, color: '#ffe7ae', originX: 0.5 }));
-    add(cardText(this, x + w / 2, y + 177, end <= 0 ? `Úroveň ${monster.level} · padlo` : `Úroveň ${monster.level}`, {
+    add(cardText(this, x + w / 2, y + 177, end <= 0 ? tr("Úroveň {level} · padlo", { level: tr(monster.level) }) : tr("Úroveň {level}", { level: tr(monster.level) }), {
       size: 17, color: end <= 0 ? '#ff9aa6' : '#c9b98f', originX: 0.5
     }));
 
@@ -3509,6 +3734,14 @@ ${sub}`, onClick, { size: 21, ...options });
       // Porážka: probuzení v posledním hostinci / u léčitelky, všichni vyléčení.
       if (this.defeated) {
         teleport = REST_POINTS[this.state.lastRestPoint] ? this.state.lastRestPoint : 'greenvale_tavern';
+        // Přenos do regionu hostince / léčitelky (prohra v jiném regionu): po odchodu z interiéru
+        // hrdina stojí u jeho dveří (WorldScene – exitDoor), ne na místě souboje.
+        const restRegion = regionOfBuilding(teleport);
+        if (restRegion) {
+          this.state.region = restRegion;
+          delete this.state.arrivalFrom;
+          delete this.state.arrivalStone;
+        }
         restoreParty(this.state);
         this.state.flags ??= {};
         this.state.flags.revivedHere = true;

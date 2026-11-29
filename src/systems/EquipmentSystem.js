@@ -2,6 +2,8 @@
 // a mění jen state.equipment a o změně dají vědět událostí na game.events.
 // Statistiky se tu nepočítají – bonusy předmětů zatím nic nemění.
 
+import { syncIntellectMana } from './IntellectSystem.js';
+
 export const EQUIPMENT_SLOT_IDS = [
   'weapon',
   'shield',
@@ -48,6 +50,8 @@ export function equipItem(state, slot, item, events = null) {
   const previous = equipment[slot];
 
   equipment[slot] = item ?? null;
+  // Intelekt z výbavy: +2 maximální many za bod.
+  syncIntellectMana(state);
   events?.emit(EQUIPMENT_CHANGED, { slot, item: equipment[slot], previous });
 
   return previous;

@@ -60,8 +60,8 @@ export const FISH = FISH_ROWS.map(([id, name, rarity, water, minLevel, tags]) =>
 // Vodní suroviny pro Řemeslnictví. Naplavené dřevo se počítá jako běžné Dřevo (wood).
 // [id, název, vzácnost, kde, cena, XP, ikona, skupiny]
 const MATERIAL_ROWS = [
-  ['river_shell', 'Říční lastura', 'common', 'sladké vody', 2, 8, 'icons05_039', ['fresh']],
-  ['sea_shell', 'Mořská lastura', 'common', 'pobřeží, moře', 4, 15, 'icons05_039', ['sea']],
+  ['river_shell', 'Říční lastura', 'common', 'sladké vody', 8, 8, 'icons05_039', ['fresh']],
+  ['sea_shell', 'Mořská lastura', 'common', 'pobřeží, moře', 14, 15, 'icons05_039', ['sea']],
   ['common_pearl', 'Běžná perla', 'uncommon', 'sladké vody', 15, 30, 'icons05_040', ['pearl']],
   ['quality_pearl', 'Kvalitní perla', 'rare', 'jezera, oáza, moře', 50, 120, 'icons05_041', ['pearl']],
   ['mat_morska_perla', 'Mořská perla', 'epic', 'pobřeží, moře', 150, 300, null, ['pearl', 'sea']],
@@ -103,6 +103,11 @@ export const LOCATIONS = [
     table: { fish_roach: 30, fish_perch: 20, fish_carp: 18, fish_tench: 12, river_shell: 10, wood: 6, common_pearl: 3, fish_golden_carp: 0.9, fish_old_one: 0.1 } },
   { id: 'greenvale_dock', name: 'Molo na řece', region: 'Greenvale', water: 'řeka', minLevel: 1, metal: 'hook',
     table: { fish_roach: 25, fish_perch: 25, fish_trout: 15, fish_carp: 10, river_shell: 8, fish_pike: 6, fish_eel: 5, wood: 5, common_pearl: 1 } },
+  // Další místa v Greenvale (rozeseté po oblasti, data/maps/greenvale.js – fishingSpots).
+  { id: 'greenvale_river', name: 'Řeka u vesnice', region: 'Greenvale', water: 'řeka', minLevel: 1, metal: 'hook',
+    table: { fish_roach: 25, fish_perch: 25, fish_trout: 15, fish_carp: 10, river_shell: 8, fish_pike: 6, fish_eel: 5, wood: 5, common_pearl: 1 } },
+  { id: 'greenvale_lake', name: 'Jezírko v Greenvale', region: 'Greenvale', water: 'rybník', minLevel: 3, metal: 'hook',
+    table: { fish_roach: 26, fish_perch: 20, fish_carp: 20, fish_tench: 14, river_shell: 10, wood: 6, common_pearl: 3, fish_golden_carp: 0.9, fish_old_one: 0.1 } },
   { id: 'verdant_river', name: 'Lesní řeka', region: 'Verdant Forest', water: 'řeka', minLevel: 10, metal: 'hook',
     table: { fish_trout: 22, fish_perch: 20, fish_pike: 14, fish_roach: 12, fish_eel: 10, fish_catfish: 8, river_shell: 8, common_pearl: 3, wood: 3, tough_fish_scale: 8 } },
   { id: 'stonehelm_lake', name: 'Horské jezero', region: 'Stonehelm Range', water: 'jezero', minLevel: 20, metal: 'hook',
@@ -126,6 +131,10 @@ export const LOCATIONS = [
   { id: 'dragon_springs', name: 'Termální prameny', region: "Dragon's Nest", water: 'magická voda', minLevel: 90, metal: 'spear', element: 'oheň',
     table: { [E]: 42, fish_catfish: 15, fish_deep_eel: 15, quality_pearl: 13, fish_moon: 13, magic_pearl: 1, fish_dragon_carp: 1 } }
 ];
+// Rybářské místo se po SPOT_CATCHES úlovcích vyloví a obnoví se za SPOT_RESPAWN_MS (jako běžná
+// naleziště Těžby a bylin).
+export const SPOT_CATCHES = 5;
+export const SPOT_RESPAWN_MS = 12 * 60000;
 export const LOCATION_BY_ID = Object.fromEntries(LOCATIONS.map((l) => [l.id, l]));
 export const SEA_WATERS = new Set(['pobřežní vody', 'hluboké moře']);
 
@@ -165,29 +174,31 @@ export const RODS = [
 ];
 
 // Návnady: wait = násobek čekání (jen ve vyznačené vodě), boost = násobky vah skupin úlovků.
+// Každá návnada navíc přidá zkušenosti z úlovku (BAIT_XP_BONUS), aby se vyplatilo ji používat.
 // Skupiny: fresh, sea, deep, predator, ice, elemental, moon, pearl, common, uncommon, legendary.
 export const BAITS = [
-  { id: 'bread_bait', name: 'Chlebová návnada', price: 1, pack: 5, wait: 0.95, waters: 'all',
-    effect: 'Čekání −5 %.' },
-  { id: 'worm_bait', name: 'Žížaly', price: 2, pack: 5, wait: 0.9, waters: 'fresh', boost: { commonFresh: 1.2 },
-    effect: 'Čekání −10 % ve sladké vodě, běžné ryby ×1,2.' },
-  { id: 'herbal_bait', name: 'Bylinková návnada', boost: { uncommonFresh: 1.5 },
-    effect: 'Neobvyklé sladkovodní úlovky ×1,5. (Řemeslnictví 5: Lesní šalvěj, Léčivé byliny → 5 ks.)' },
-  { id: 'spiced_bait', name: 'Kořeněná návnada', boost: { predator: 2 },
-    effect: 'Štika, Sumec, Úhoř ×2. (Řemeslnictví 20: Hořký kořen, Poutnický tymián → 5 ks.)' },
-  { id: 'ice_bait', name: 'Ledová návnada', boost: { ice: 1.5, elementalIce: 2 },
-    effect: 'Ledový siven a Mrazivý síh ×1,5, Elementální ryba v ledu ×2. (Řemeslnictví 25.)' },
-  { id: 'sea_bait', name: 'Mořská návnada', wait: 0.9, waters: 'sea', boost: { uncommonSea: 1.5 },
-    effect: 'Čekání −10 % v moři, neobvyklé mořské ×1,5. (Řemeslnictví 30.)' },
-  { id: 'fire_bait', name: 'Ohnivá návnada', boost: { elementalFire: 2 },
-    effect: 'Elementální ryba ×2 v oáze a termech. (Řemeslnictví 35.)' },
-  { id: 'glow_bait', name: 'Svítivá návnada', boost: { deep: 2, deepPearlCoral: 1.5 },
-    effect: 'Hlubinné ryby ×2, hlubinná perla a korál ×1,5. (Řemeslnictví 50.)' },
-  { id: 'moon_bait', name: 'Měsíční návnada', boost: { moonFish: 2, magicPearl: 1.5 },
-    effect: 'Měsíční ryba ×2, Magická perla ×1,5. (Řemeslnictví 70.)' },
-  { id: 'astral_bait', name: 'Astrální návnada', boost: { legendary: 2 },
-    effect: 'Legendární úlovky ×2 (stále nejvýš 1 %). (Řemeslnictví 90.)' }
+  { id: 'bread_bait', name: 'Chlebová návnada', price: 1, pack: 5, wait: 0.85, waters: 'all',
+    effect: 'Čekání −15 %. Zkušenosti z úlovku +20 %.' },
+  { id: 'worm_bait', name: 'Žížaly', price: 2, pack: 5, wait: 0.75, waters: 'fresh', boost: { commonFresh: 1.5 },
+    effect: 'Čekání −25 % ve sladké vodě, běžné ryby ×1,5. Zkušenosti z úlovku +20 %.' },
+  { id: 'herbal_bait', name: 'Bylinková návnada', boost: { uncommonFresh: 2.5 },
+    effect: 'Neobvyklé sladkovodní úlovky ×2,5. Zkušenosti z úlovku +20 %. (Řemeslnictví 5: Lesní šalvěj, Léčivé byliny → 5 ks.)' },
+  { id: 'spiced_bait', name: 'Kořeněná návnada', boost: { predator: 3 },
+    effect: 'Štika, Sumec, Úhoř ×3. Zkušenosti z úlovku +20 %. (Řemeslnictví 20: Hořký kořen, Poutnický tymián → 5 ks.)' },
+  { id: 'ice_bait', name: 'Ledová návnada', boost: { ice: 2.5, elementalIce: 3 },
+    effect: 'Ledový siven a Mrazivý síh ×2,5, Elementální ryba v ledu ×3. Zkušenosti z úlovku +20 %. (Řemeslnictví 25.)' },
+  { id: 'sea_bait', name: 'Mořská návnada', wait: 0.75, waters: 'sea', boost: { uncommonSea: 2.5 },
+    effect: 'Čekání −25 % v moři, neobvyklé mořské ×2,5. Zkušenosti z úlovku +20 %. (Řemeslnictví 30.)' },
+  { id: 'fire_bait', name: 'Ohnivá návnada', boost: { elementalFire: 3 },
+    effect: 'Elementální ryba ×3 v oáze a termech. Zkušenosti z úlovku +20 %. (Řemeslnictví 35.)' },
+  { id: 'glow_bait', name: 'Svítivá návnada', boost: { deep: 3, deepPearlCoral: 2.5 },
+    effect: 'Hlubinné ryby ×3, hlubinná perla a korál ×2,5. Zkušenosti z úlovku +20 %. (Řemeslnictví 50.)' },
+  { id: 'moon_bait', name: 'Měsíční návnada', boost: { moonFish: 3, magicPearl: 2.5 },
+    effect: 'Měsíční ryba ×3, Magická perla ×2,5. Zkušenosti z úlovku +20 %. (Řemeslnictví 70.)' },
+  { id: 'astral_bait', name: 'Astrální návnada', boost: { legendary: 3 },
+    effect: 'Legendární úlovky ×3 (stále nejvýš 1 %). Zkušenosti z úlovku +20 %. (Řemeslnictví 90.)' }
 ];
+export const BAIT_XP_BONUS = 1.2;
 export const BAIT_BY_ID = Object.fromEntries(BAITS.map((b) => [b.id, b]));
 
 // Pravidla (odd. 3, 7, 8 návrhu).

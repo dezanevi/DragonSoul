@@ -6,22 +6,27 @@ import { TILE_SIZE, TILE_TYPES } from '../data/tiles.js';
 import { createPartyHud } from '../ui/partyHud.js';
 import { createQuestTracker } from '../ui/questTracker.js';
 import { QUEST_STATUS, getQuestStatus, trackedQuest, questTarget, worldQuestMarks, questEndBuildings, completePassiveQuests } from '../systems/QuestSystem.js';
-import { canTravelToRegion, isRegionUnlocked } from '../systems/RegionSystem.js';
+import { canTravelToRegion, isRegionUnlocked, regionRequirementMissing } from '../systems/RegionSystem.js';
 import { loadWorldMap, encounterZoneAt, areaAt } from '../data/maps/index.js';
-import { locationById, normalizeFishing } from '../systems/FishingSystem.js';
+import { locationById, normalizeFishing, fishingLevel, fishingSpotKey, spotStatus, formatSpotWait } from '../systems/FishingSystem.js';
 import { createCardTabBar, CARD_FOR_TAB, tabRect } from '../ui/cardTabBar.js';
 import { showGuide } from '../ui/guideSpotlight.js';
 import { canChooseSpecialization } from '../systems/TalentSystem.js';
+import { tr } from '../i18n/lang.js';
+import { openLoot } from './LootScene.js';
+import { backdropForRegion } from '../battle/backdrops.js';
+import { confirmSpend } from '../ui/spendConfirm.js';
+import { goldText } from '../ui/goldText.js';
 
 // Karty, pod kterými jde chodit (svět se při nich nepozastaví).
 const WORLD_CARD_SCENES = [...new Set(['Hero', ...Object.values(CARD_FOR_TAB)])];
-import { uiPrompt, uiToast, cardText } from '../ui/fantasyCard.js';
+import { uiPrompt, uiToast, cardText, cardButton } from '../ui/fantasyCard.js';
 import { normalizeCooking, mealExploreStep } from '../systems/CookingSystem.js';
 import { normalizeAlchemy, exploreBonus } from '../systems/AlchemySystem.js';
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
-import { normalizeMining, depositById, depositStatus, activeHidden, currentMeteor, formatWait } from '../systems/MiningSystem.js';
+import { normalizeMining, miningLevel, depositById, depositStatus, activeHidden, currentMeteor, formatWait } from '../systems/MiningSystem.js';
 import { depositTint } from '../data/mining.js';
-import { normalizeHerbalism, herbSiteById, herbSiteStatus, activeHiddenHerbs, formatHerbWait, siteMain } from '../systems/HerbalismSystem.js';
+import { normalizeHerbalism, herbLevel, herbSiteById, herbSiteStatus, activeHiddenHerbs, formatHerbWait, siteMain } from '../systems/HerbalismSystem.js';
 import { HERB_BY_ID } from '../data/herbalism.js';
 import TerrainEditor, { renderPlacements, registerMapObject, applyMapEdits } from '../world/TerrainEditor.js';
 
@@ -34,6 +39,7 @@ import { createIsoProjection, ISO_TILE_WIDTH, ISO_TILE_HEIGHT } from '../world/i
 import { pickTerrainVariant, terrainPlacement } from '../world/terrainTiles.js';
 import { OBJECT_VARIANTS, SHEET_SCALE, objectTextureKey } from '../entities/objectSprites.js';
 import { tickTime, darkness, dayClockLabel } from '../systems/TimeSystem.js';
+import { fillTestGame } from '../systems/TestGameSystem.js';
 
 // Verze rozvržení světa v uložené hře. Při změně se hráč přesune na start mapy.
 const WORLD_LAYOUT_VERSION = 8;
@@ -51,8 +57,14 @@ const TILESET_KEY = 'world-tileset';
 
 // Po kolika polích tmavé louky přijde náhodné setkání (náhodně v tomto rozmezí).
 const ENCOUNTER_STEPS = { min: 8, max: 18 };
+// Zoom světa kolečkem myši: nejmenší (nejvíc odzoomováno) a největší přiblížení.
+const WORLD_ZOOM_MIN = 1;
+const WORLD_ZOOM_MAX = 2;
 const DOOR_REACH = TILE_SIZE * 0.9;
 const CAVE_REACH = TILE_SIZE * 1.6;
+const STONE_REACH = TILE_SIZE * 1.6; // dosah k magickému kameni
+// Plavba lodí mezi oblastmi (brána na molu, map.exits[].boat): cena v zlatě.
+const BOAT_FARE = 20;
 // Body elipsy (značky nalezišť, kruhy vstupů): výchozích 32 je zbytečně moc – grafika se
 // přepočítává každý snímek.
 const ELLIPSE_POINTS = 20;
@@ -63,6 +75,7 @@ const CAVE_QUEST = 'greenvale_cave_slime';
 
 // Kolik místa nad horním rohem mapy nechat kameře (hlavy postav, střechy).
 const CAMERA_TOP_MARGIN = 360;
+const CAMERA_LERP = 0.12; // plynulost sledování hrdiny (podíl vzdálenosti za snímek při 60 fps)
 
 // Bod úvodního úkolu: louka za Loveckou chatou (Greenvale), tam čeká Air Elemental.
 const INTRO_MEADOW = { x: 32, y: 56 };
@@ -125,6 +138,9 @@ export default class WorldScene extends Phaser.Scene {
     this.encounterSteps = 0;
     this.encounterThreshold = null;
 
+    // Testovací hra (admin91): doplnit materiály a splněné úkoly i do dříve uložené hry.
+    if (fillTestGame(this.state)) SaveSystem.save(this.state);
+
     this.map = loadWorldMap(this.state.region);
     this.iso = createIsoProjection(this.map.width, this.map.height);
 
@@ -147,7 +163,11 @@ export default class WorldScene extends Phaser.Scene {
     this.physics.add.collider(this.player.mover, this.decorBodies);
 
     // Viditelného hrdinu promítneme až po kroku fyziky.
-    this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => this.player?.syncView());
+    // Kamera hned po něm (followCamera – plynulé dobrzdění u okraje mapy).
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, (_time, delta) => {
+      this.player?.syncView();
+      this.followCamera(delta);
+    });
 
     this.setupCamera();
     this.setupInput();
@@ -184,7 +204,7 @@ export default class WorldScene extends Phaser.Scene {
       if (!this.cardOpen()) {
         for (const quest of completePassiveQuests(this.state)) {
           SaveSystem.save(this.state);
-          this.showWorldMessage(`Úkol splněn: ${quest.title}. Odměna: ${quest.reward}`);
+          this.showWorldMessage(tr("Úkol splněn: {title}. Odměna: {reward}", { title: tr(quest.title), reward: tr(quest.reward) }));
         }
       }
     } });
@@ -233,11 +253,11 @@ export default class WorldScene extends Phaser.Scene {
         this.editorActive = true;
         this.player.stop();
         this.prompt.setVisible(false);
-        this.cameras.main.stopFollow();
+        this.cameraFollow = false;
       },
       onClose: () => {
         this.editorActive = false;
-        this.cameras.main.startFollow(this.player.view, true, 0.12, 0.12, 0, 40);
+        this.cameraFollow = true;
       }
     });
     renderPlacements(this, region, onSprite).then((sprites) => this.terrainEditor?.adopt(sprites));
@@ -320,7 +340,9 @@ export default class WorldScene extends Phaser.Scene {
 
     for (let y = 0; y < this.map.height; y++) {
       for (let x = 0; x < this.map.width; x++) {
-        const tile = this.map.tiles[y][x];
+        // Pod magickým kamenem se kreslí terén souseda (sníh, suť…).
+        const stoneGround = this.map.tiles[y][x].id === 'magic_stone' ? this.stoneGroundCell(x, y) : null;
+        const tile = stoneGround ? this.map.tiles[stoneGround.y][stoneGround.x] : this.map.tiles[y][x];
         const type = this.groundTypeAt(x, y);
         const placement = terrainPlacement(type, pickTerrainVariant(type, tileHash(x * 3 + 1, y * 5 + 2)), ISO_TILE_WIDTH);
         const center = this.iso.toScreen((x + 0.5) * TILE_SIZE, (y + 0.5) * TILE_SIZE);
@@ -341,7 +363,7 @@ export default class WorldScene extends Phaser.Scene {
         // Most, molo, vodopád a základní terény ostatních regionů (písek, sníh, láva…)
         // zatím jako plochá pole přes terén; jemné stínování podle pole.
         // Suť lomu v ručně kreslené mapě (Greenvale): hliněná textura místo ploché barvy.
-        const quarry = tile.id === 'gravel' && !this.map.generated;
+        const quarry = tile.id === 'gravel' && this.isQuarry(x, y);
         const flat = (tile.flat && !quarry) || (this.map.generated && tile.id === 'cliff');
         if (['bridge', 'dock', 'waterfall'].includes(tile.id) || flat) {
           this.drawFlatTile(overlay, x, y, tile, flat ? 0.9 + tileHash(x * 7 + 3, y * 11 + 5) * 0.14 : 1);
@@ -362,6 +384,10 @@ export default class WorldScene extends Phaser.Scene {
   // most, molo a vodopád stojí na vodě, jeskyně ve skále.
   groundTypeAt(x, y) {
     const id = this.tileAt(x, y)?.id;
+    if (id === 'magic_stone') {
+      const n = this.stoneGroundCell(x, y);
+      return n ? this.groundTypeAt(n.x, n.y) : 'grass';
+    }
 
     if (id === 'rock' && this.isQuarry(x, y)) return 'gravel';
     if (id === 'tree' || id === 'spruce' || id === 'rock') {
@@ -470,6 +496,8 @@ export default class WorldScene extends Phaser.Scene {
   // Pole dna lomu: štěrk, nebo balvan obklopený štěrkem (ručně kreslená mapa).
   isQuarry(x, y) {
     if (this.map.generated) return false;
+    // Mapa s vyznačenými lomy (map.quarries): dno jen tam, jinde je suť rovná.
+    if (this.map.quarryCells) return this.map.quarryCells.has(`${x},${y}`);
     const id = this.tileAt(x, y)?.id;
     if (id === 'gravel') return true;
     if (id !== 'rock') return false;
@@ -704,7 +732,7 @@ export default class WorldScene extends Phaser.Scene {
           this.trackMapObject(this.add.image(screen.x, screen.y, key)
             .setOrigin(0.5, 0.84)
             .setScale(SHEET_SCALE)
-            .setDepth(screen.y), `decor-${decorIndex}`, `Plot (${x}, ${y})`);
+            .setDepth(screen.y), `decor-${decorIndex}`, tr("Plot ({x}, {y})", { x: tr(x), y: tr(y) }));
         }
 
         const long = TILE_SIZE;
@@ -728,7 +756,7 @@ export default class WorldScene extends Phaser.Scene {
             .setScale(SHEET_SCALE * OBJECT_SCALE * 1.25)
             .setTint(depositTint(extra))
             .setDepth(baseY);
-          this.trackMapObject(image, `decor-${decorIndex}`, `Skála – ${depositById(extra)?.name ?? extra} (${x}, ${y})`);
+          this.trackMapObject(image, `decor-${decorIndex}`, tr("Skála – {v} ({x}, {y})", { v: tr(depositById(extra)?.name ?? extra), x: tr(x), y: tr(y) }));
         }
         this.decorBodies.add(this.add.zone((x + 0.5) * TILE_SIZE, (y + 0.5) * TILE_SIZE, TILE_SIZE * 0.8, TILE_SIZE * 0.8));
         continue;
@@ -749,23 +777,35 @@ export default class WorldScene extends Phaser.Scene {
     }
 
     this.createCave();
+    this.createMagicStones();
     this.createNpcMarkers();
     this.createFishingMarkers();
     this.createMiningMarkers();
     this.createHerbMarkers();
   }
 
-  // Rybářská místa: modrý kruh na vodě u břehu, název ukáže výzva „E: rybařit“.
+  // Rybářská místa: modrý kruh na vodě u břehu, název ukáže výzva „E: rybařit“. Vylovené místo
+  // (5 úlovků, FishingSystem.spotStatus) je šedé, dokud se neobnoví.
   createFishingMarkers() {
     this.fishingSpots = (this.map.fishingSpots ?? [])
-      .map((spot) => ({ ...spot, info: locationById(spot.location) }))
-      .filter((spot) => spot.info);
-    for (const spot of this.fishingSpots) {
-      const p = this.iso.toScreen((spot.x + 0.5) * TILE_SIZE, (spot.y + 0.5) * TILE_SIZE);
-      p.y += this.groundLift(spot.x, spot.y);
-      const g = this.cullPoint(this.add.graphics().setDepth(p.y - 1), p.x, p.y);
-      g.lineStyle(3, 0x7fd0ff, 0.95).strokeEllipse(p.x, p.y, 54, 26, ELLIPSE_POINTS);
-      g.fillStyle(0x7fd0ff, 0.22).fillEllipse(p.x, p.y, 54, 26, ELLIPSE_POINTS);
+      .map((spot) => ({ ...spot, info: locationById(spot.location), key: fishingSpotKey(spot) }))
+      .filter((spot) => spot.info)
+      .map((spot) => {
+        const p = this.iso.toScreen((spot.x + 0.5) * TILE_SIZE, (spot.y + 0.5) * TILE_SIZE);
+        p.y += this.groundLift(spot.x, spot.y);
+        return { ...spot, screen: p, graphics: this.cullPoint(this.add.graphics().setDepth(p.y - 1), p.x, p.y) };
+      });
+    this.refreshFishingMarkers();
+  }
+
+  refreshFishingMarkers(now = Date.now()) {
+    for (const spot of this.fishingSpots ?? []) {
+      const { x, y } = spot.screen;
+      const ready = spotStatus(this.state, spot.key, now).ready;
+      const g = spot.graphics.clear();
+      const color = ready ? 0x7fd0ff : 0x5f6b72;
+      g.lineStyle(3, color, ready ? 0.95 : 0.8).strokeEllipse(x, y, 54, 26, ELLIPSE_POINTS);
+      g.fillStyle(color, ready ? 0.22 : 0.3).fillEllipse(x, y, 54, 26, ELLIPSE_POINTS);
     }
   }
 
@@ -861,12 +901,36 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   miningPrompt(spot) {
-    const name = spot.hidden ? `Skrytá žíla – ${spot.info.name}` : spot.info.name;
-    const wait = spot.ready ? '' : ` – vytěženo, obnova za ${formatWait(spot.until - Date.now())}`;
-    return `E: těžit – ${name} (Těžba ${spot.info.minLevel}+)${wait}`;
+    const name = spot.hidden ? tr("Skrytá žíla – {name}", { name: tr(spot.info.name) }) : spot.info.name;
+    const wait = spot.ready ? '' : tr(" – vytěženo, obnova za {formatWait}", { formatWait: tr(formatWait(spot.until - Date.now())) });
+    return tr("E: těžit – {name} (Těžba {minLevel}+){wait}", { name: tr(name), minLevel: tr(spot.info.minLevel), wait: tr(wait) });
+  }
+
+  // Šedá hláška nad hrdinou (bez podkladu) – naleziště vytěžené nebo nad úroveň hráče.
+  gatherNotice(text) {
+    this.gatherNoticeText?.destroy();
+    const t = cardText(this, this.player.view.x, this.player.view.y - 175, text, {
+      size: 24, bold: true, color: '#b9c0c8', originX: 0.5, originY: 1, strokeThickness: 5, align: 'center', wrap: 760
+    }).setDepth(DEPTH.hud);
+    this.gatherNoticeText = t;
+    this.tweens.add({ targets: t, alpha: 0, y: t.y - 20, delay: 2200, duration: 600, onComplete: () => t.destroy() });
+  }
+
+  // Okno sběru se neotevře, když naleziště čeká na obnovu nebo na něj hráč nemá úroveň.
+  gatherBlocked(spot, level, depletedText) {
+    if (level < (spot.info.minLevel ?? 1)) {
+      this.gatherNotice(tr('Pro toto naleziště nemáš dostatečný level ({level} / {need}).', { level, need: spot.info.minLevel }));
+      return true;
+    }
+    if (depletedText && spot.ready === false) {
+      this.gatherNotice(depletedText);
+      return true;
+    }
+    return false;
   }
 
   openMining(spot) {
+    if (this.gatherBlocked(spot, miningLevel(this.state), tr('Toto je vytěžené, počkej na obnovu ({wait}).', { wait: formatWait(spot.until - Date.now()) }))) return;
     this.player.stop();
     this.prompt.setVisible(false);
     this.savePosition();
@@ -936,11 +1000,12 @@ export default class WorldScene extends Phaser.Scene {
   herbPrompt(spot) {
     const info = spot.info;
     const name = info.special ? info.name : `${info.name} – ${HERB_BY_ID[siteMain(this.state, info)]?.name ?? ''}`;
-    const wait = spot.ready ? '' : ` – sebráno, obnova za ${formatHerbWait(spot.until - Date.now())}`;
-    return `E: sbírat – ${name} (Sběr bylin ${info.minLevel}+)${wait}`;
+    const wait = spot.ready ? '' : tr(" – sebráno, obnova za {formatHerbWait}", { formatHerbWait: tr(formatHerbWait(spot.until - Date.now())) });
+    return tr("E: sbírat – {name} (Sběr bylin {minLevel}+){wait}", { name: tr(name), minLevel: tr(info.minLevel), wait: tr(wait) });
   }
 
   openHerbalism(spot) {
+    if (this.gatherBlocked(spot, herbLevel(this.state), tr('Toto je sebrané, počkej na obnovu ({wait}).', { wait: formatHerbWait(spot.until - Date.now()) }))) return;
     this.player.stop();
     this.prompt.setVisible(false);
     this.savePosition();
@@ -972,11 +1037,13 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   openFishing(spot) {
+    const status = spotStatus(this.state, spot.key);
+    if (this.gatherBlocked({ ...spot, ready: status.ready }, fishingLevel(this.state), tr('Toto místo je vylovené, počkej na obnovu ({wait}).', { wait: formatSpotWait(status.until - Date.now()) }))) return;
     this.player.stop();
     this.prompt.setVisible(false);
     this.savePosition();
     this.scene.pause();
-    this.scene.launch('Fishing', { state: this.state, returnScene: this.scene.key, locationId: spot.location });
+    this.scene.launch('Fishing', { state: this.state, returnScene: this.scene.key, locationId: spot.location, spotKey: spot.key });
     this.scene.bringToTop('Fishing');
   }
 
@@ -987,7 +1054,7 @@ export default class WorldScene extends Phaser.Scene {
       const g = this.cullPoint(this.add.graphics().setDepth(p.y), p.x, p.y);
       g.lineStyle(3, 0xffd76a, 0.9).strokeEllipse(p.x, p.y, 70, 34, ELLIPSE_POINTS);
       g.fillStyle(0xffd76a, 0.18).fillEllipse(p.x, p.y, 70, 34, ELLIPSE_POINTS);
-      this.add.text(p.x, p.y - 30, `NPC: ${npc.label}`, {
+      this.add.text(p.x, p.y - 30, tr("NPC: {label}", { label: tr(npc.label) }), {
         fontSize: '18px', color: '#fff1c6', backgroundColor: '#2a1a10cc', padding: { x: 6, y: 3 }
       }).setOrigin(0.5, 1).setDepth(p.y + 1);
     }
@@ -1002,14 +1069,14 @@ export default class WorldScene extends Phaser.Scene {
       for (let x = 0; x < this.map.width; x++) {
         if (this.map.tiles[y][x].id !== 'cave') continue;
         // Vchod do jeskyně (úkol Orčí hrozba).
-        this.caveSpots.push({ x: (x + 0.5) * TILE_SIZE, y: (y + 0.5) * TILE_SIZE });
+        this.caveSpots.push({ x: (x + 0.5) * TILE_SIZE, y: (y + 0.5) * TILE_SIZE, tileX: x, tileY: y });
         if (!this.textures.exists(key)) continue;
 
         const front = this.iso.toScreen((x + 0.85) * TILE_SIZE, (y + 0.85) * TILE_SIZE);
         this.trackMapObject(this.add.image(front.x, front.y, key)
           .setOrigin(0.5, 0.95)
           .setScale(SHEET_SCALE * 1.35)
-          .setDepth(front.y), `cave-${x},${y}`, `Jeskyně (${x}, ${y})`);
+          .setDepth(front.y), `cave-${x},${y}`, tr("Jeskyně ({x}, {y})", { x: tr(x), y: tr(y) }));
       }
     }
   }
@@ -1279,18 +1346,49 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   gatePrompt(gate) {
+    // Brána na molu (gate.boat): do sousední oblasti se pluje lodí.
+    if (gate.boat && canTravelToRegion(this.state, gate.to)) return tr("E: plout lodí do oblasti {to}", { to: tr(gate.to) });
     return canTravelToRegion(this.state, gate.to)
-      ? `E: cesta do oblasti ${gate.to}`
-      : `${gate.to} – cesta je zatím uzavřená`;
+      ? tr("E: cesta do oblasti {to}", { to: tr(gate.to) })
+      : tr("{to} – cesta je zatím uzavřená", { to: tr(gate.to) });
   }
 
   // Přechod do sousedního regionu: svět se načte znovu a hráč stojí u brány zpět.
   travelThrough(gate) {
+    // Plavba lodí (brána na molu) stojí BOAT_FARE zlata – potvrzení útraty před odplutím.
+    if (gate.boat && !gate.paid && canTravelToRegion(this.state, gate.to)) {
+      if (this.boatConfirmOpen || this.stoneMenu) return;
+      const gold = Math.floor(Number(this.state.gold) || 0);
+      if (gold < BOAT_FARE) {
+        this.showWorldMessage(tr("Plavba do oblasti {to} stojí {fare}. Nemáš dost zlata.", { to: tr(gate.to), fare: goldText(BOAT_FARE) }));
+        return;
+      }
+      this.player.stop();
+      this.prompt.setVisible(false);
+      this.boatConfirmOpen = true;
+      confirmSpend(this, {
+        title: tr("Převozník – plavba do oblasti {to}", { to: tr(gate.to) }),
+        lines: [tr("Loď tě převeze do oblasti {to}.", { to: tr(gate.to) })],
+        cost: BOAT_FARE,
+        onConfirm: () => {
+          this.boatConfirmOpen = false;
+          this.state.gold = gold - BOAT_FARE;
+          this.travelThrough({ ...gate, paid: true });
+        },
+        onCancel: () => {
+          this.boatConfirmOpen = false;
+          this.input.keyboard.resetKeys();
+        }
+      });
+      return;
+    }
     if (!canTravelToRegion(this.state, gate.to)) {
+      const locked = regionRequirementMissing(this.state, gate.to);
+      if (locked?.seenFlag) { this.state.flags ??= {}; this.state.flags[locked.seenFlag] = true; }
       this.showWorldMessage(
-        isRegionUnlocked(this.state, gate.to)
-          ? `Do oblasti ${gate.to} se odsud nedá projít.`
-          : `Cesta do oblasti ${gate.to} je zatím uzavřená.`
+        locked ? tr(locked.text) : isRegionUnlocked(this.state, gate.to)
+          ? tr("Do oblasti {to} se odsud nedá projít.", { to: tr(gate.to) })
+          : tr("Cesta do oblasti {to} je zatím uzavřená.", { to: tr(gate.to) })
       );
       return;
     }
@@ -1303,22 +1401,211 @@ export default class WorldScene extends Phaser.Scene {
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart({ state: this.state }));
   }
 
+  // ---------------------------------------------------- magické kameny (teleport)
+  // Pole kamene se skládá z dlaždice 'M' (editor map). Aktivované kameny: state.magicStoneSites
+  // [{ region, x, y, label }]. Teleport mezi aktivovanými kameny je zdarma.
+
+  // Volné sousední pole kamene (podle něj terén pod kamenem i místo příchodu).
+  stoneGroundCell(x, y) {
+    for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1]]) {
+      const t = this.tileAt(x + dx, y + dy);
+      if (t && t.id !== 'magic_stone' && !t.collides) return { x: x + dx, y: y + dy };
+    }
+    return null;
+  }
+
+  createMagicStones() {
+    this.magicStoneSpots = [];
+    for (let y = 0; y < this.map.height; y++) {
+      for (let x = 0; x < this.map.width; x++) {
+        if (this.map.tiles[y][x].id !== 'magic_stone') continue;
+        const spot = { tileX: x, tileY: y, x: (x + 0.5) * TILE_SIZE, y: (y + 0.5) * TILE_SIZE };
+        spot.graphics = this.add.graphics();
+        this.drawMagicStone(spot);
+        // Klik na kámen (z blízka) = stejné jako E.
+        const base = this.iso.toScreen(spot.x, spot.y);
+        spot.zone = this.add.zone(base.x, base.y - 50, 80, 120).setInteractive({ useHandCursor: true });
+        spot.zone.on('pointerdown', () => {
+          if (this.cardOpen() || this.stoneMenu || this.boatConfirmOpen) return;
+          if (this.findNearbyMagicStone() === spot) this.useMagicStone(spot);
+          else this.showWorldMessage('Dojdi až ke kameni.');
+        });
+        this.magicStoneSpots.push(spot);
+      }
+    }
+  }
+
+  // Menhir z šedého kamene s runou; aktivovaný kámen má runu a záři modrou.
+  drawMagicStone(spot) {
+    const base = this.iso.toScreen(spot.x, spot.y);
+    const active = this.stoneActive(spot);
+    const g = spot.graphics.clear().setDepth(base.y + 10);
+    const w = 26, h = 96;
+    if (active) {
+      g.fillStyle(0x6fc8ff, 0.18).fillEllipse(base.x, base.y + 4, 120, 46);
+      g.fillStyle(0x6fc8ff, 0.12).fillEllipse(base.x, base.y - h * 0.5, 90, 150);
+    }
+    g.fillStyle(0x000000, 0.28).fillEllipse(base.x + 6, base.y + 6, 78, 26);
+    // Tělo: lichoběžník s osvětlenou a stinnou stranou.
+    g.fillStyle(0x6e6a72, 1).fillPoints([
+      { x: base.x - w, y: base.y }, { x: base.x + w, y: base.y },
+      { x: base.x + w * 0.7, y: base.y - h }, { x: base.x - w * 0.6, y: base.y - h - 8 }
+    ], true);
+    g.fillStyle(0x8f8a94, 1).fillPoints([
+      { x: base.x - w, y: base.y }, { x: base.x - 2, y: base.y },
+      { x: base.x - 4, y: base.y - h - 4 }, { x: base.x - w * 0.6, y: base.y - h - 8 }
+    ], true);
+    g.lineStyle(2, 0x3a3640, 0.8).strokePoints([
+      { x: base.x - w, y: base.y }, { x: base.x + w, y: base.y },
+      { x: base.x + w * 0.7, y: base.y - h }, { x: base.x - w * 0.6, y: base.y - h - 8 }
+    ], true);
+    // Runa.
+    const rune = active ? 0x9fe6ff : 0x4a4652;
+    g.lineStyle(4, rune, active ? 1 : 0.9);
+    g.strokeCircle(base.x, base.y - h * 0.55, 10);
+    g.lineBetween(base.x, base.y - h * 0.55 - 18, base.x, base.y - h * 0.55 + 18);
+    g.lineBetween(base.x - 12, base.y - h * 0.3, base.x + 12, base.y - h * 0.3);
+  }
+
+  stoneActive(spot) {
+    const region = this.state.region || 'Greenvale';
+    return (this.state.magicStoneSites ?? []).some((s) => s.region === region && s.x === spot.tileX && s.y === spot.tileY);
+  }
+
+  findNearbyMagicStone() {
+    return (this.magicStoneSpots ?? []).find(
+      (spot) => Phaser.Math.Distance.Between(this.player.x, this.player.y, spot.x, spot.y) < STONE_REACH
+    ) ?? null;
+  }
+
+  useMagicStone(spot) {
+    this.player.stop();
+    if (!this.stoneActive(spot)) {
+      const region = this.state.region || 'Greenvale';
+      const area = areaAt(this.map, spot.tileX, spot.tileY);
+      (this.state.magicStoneSites ??= []).push({ region, x: spot.tileX, y: spot.tileY, label: area ? `${region} – ${area}` : region });
+      this.state.magicStones = this.state.magicStoneSites.length;
+      SaveSystem.save(this.state);
+      this.drawMagicStone(spot);
+      this.cameras.main.flash(260, 150, 220, 255);
+      this.showWorldMessage('Magický kámen aktivován. Odteď se k němu přeneseš z kteréhokoli aktivovaného kamene.');
+      return;
+    }
+    this.openStoneMenu(spot);
+  }
+
+  // Seznam cílů: všechny aktivované kameny kromě tohoto. Klik = teleport zdarma.
+  openStoneMenu(spot) {
+    const region = this.state.region || 'Greenvale';
+    const targets = (this.state.magicStoneSites ?? []).filter((s) => !(s.region === region && s.x === spot.tileX && s.y === spot.tileY));
+    if (!targets.length) {
+      this.showWorldMessage('Zatím nemáš aktivovaný jiný magický kámen. Najdi a aktivuj další.');
+      return;
+    }
+    this.prompt.setVisible(false);
+    const before = new Set(this.children.list);
+    const W = 760;
+    const rowH = 66;
+    const shown = targets.slice(0, 8);
+    const H = 150 + shown.length * rowH + 90;
+    const cx = this.scale.width / 2;
+    const x = cx - W / 2;
+    const y = this.scale.height / 2 - H / 2;
+    const objects = [];
+    const shade = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x02060a, 0.55).setOrigin(0).setInteractive().setDepth(DEPTH.hud + 200);
+    const g = this.add.graphics().setDepth(DEPTH.hud + 201);
+    g.fillStyle(0x0d1d33, 0.97).fillRoundedRect(x, y, W, H, 18).lineStyle(4, 0x6fc8ff, 1).strokeRoundedRect(x, y, W, H, 18);
+    objects.push(shade, g);
+    objects.push(cardText(this, cx, y + 28, 'Magický kámen – cestování', { size: 30, bold: true, color: '#bfe6ff', originX: 0.5 }).setDepth(DEPTH.hud + 202));
+    objects.push(cardText(this, cx, y + 76, 'Vyber kámen, ke kterému se chceš přenést (zdarma).', { size: 20, color: '#dbe6f3', originX: 0.5 }).setDepth(DEPTH.hud + 202));
+    const close = () => {
+      this.stoneMenu?.forEach((o) => o.destroy());
+      this.stoneMenu = null;
+      this.input.keyboard.off('keydown-ESC', close);
+      this.input.keyboard.resetKeys();
+    };
+    shown.forEach((t, i) => {
+      const button = cardButton(this, null, x + 40, y + 120 + i * rowH, W - 80, 56, t.label ?? t.region, () => {
+        close();
+        this.teleportToStone(t);
+      }, { size: 22 });
+      button.objects.forEach((o) => o.setDepth?.(DEPTH.hud + 203));
+      objects.push(...button.objects);
+    });
+    const cancel = cardButton(this, null, cx - 130, y + H - 76, 260, 58, 'Zavřít (Esc)', close, { size: 22 });
+    cancel.objects.forEach((o) => o.setDepth?.(DEPTH.hud + 203));
+    objects.push(...cancel.objects);
+    // Okno patří jen kameře rozhraní (nezoomuje se se světem).
+    this.cameras.main.ignore(this.children.list.filter((o) => !before.has(o)));
+    this.stoneMenu = objects;
+    this.input.keyboard.once('keydown-ESC', close);
+  }
+
+  teleportToStone(target) {
+    this.player.stop();
+    this.savePosition();
+    this.state.arrivalStone = { x: target.x, y: target.y };
+    const changeRegion = target.region !== (this.state.region || 'Greenvale');
+    this.state.region = target.region;
+    SaveSystem.save(this.state);
+    this.cameras.main.flash(220, 150, 220, 255);
+    this.cameras.main.fadeOut(420, 10, 20, 40);
+    this.cameras.main.once('camerafadeoutcomplete', () => this.scene.restart({ state: this.state, teleported: changeRegion }));
+  }
+
   findNearbyCave() {
-    // Jeskyně se slizem je jen v Greenvale.
-    if ((this.state.region || 'Greenvale') !== 'Greenvale') return null;
     return (this.caveSpots ?? []).find(
       (spot) => Phaser.Math.Distance.Between(this.player.x, this.player.y, spot.x, spot.y) < CAVE_REACH
     ) ?? null;
   }
 
-  cavePrompt() {
+  // Jeskyně mimo Greenvale: jednorázový nález z map.caveFinds (podle pole vchodu), jinak prázdná.
+  caveFindAt(cave) {
+    return (this.map.caveFinds ?? []).find((find) => find.x === cave.tileX && find.y === cave.tileY) ?? null;
+  }
+
+  cavePrompt(cave) {
+    if ((this.state.region || 'Greenvale') !== 'Greenvale') return 'E: prozkoumat jeskyni';
     const status = getQuestStatus(this.state, CAVE_QUEST);
     if (status === QUEST_STATUS.active) return 'E: vstoupit do jeskyně – Orčí hrozba';
     return 'E: prohlédnout jeskyni';
   }
 
+  // Průzkum jeskyně s nálezem: poprvé text a okno kořisti (potvrzení jako u lootu). Nález se
+  // označí jako sebraný, až hráč něco vezme – při „Nevzít nic“ zůstane v jeskyni.
+  exploreCave(cave) {
+    const find = this.caveFindAt(cave);
+    const flags = (this.state.flags ??= {});
+    const looted = (flags.caveFinds ??= {});
+    if (!find) {
+      this.showWorldMessage('Jeskyně je tichá a prázdná.');
+      return;
+    }
+    if (looted[find.id]) {
+      this.showWorldMessage(find.empty);
+      return;
+    }
+    this.player.stop();
+    this.prompt.setVisible(false);
+    openLoot(this, {
+      state: this.state,
+      title: find.title,
+      lines: find.lines,
+      items: find.items,
+      onClose: ({ taken }) => {
+        if (taken.length) looted[find.id] = true;
+        SaveSystem.save(this.state);
+        this.input.keyboard.resetKeys();
+      }
+    });
+  }
+
   // Jeskyně: s přijatým úkolem souboj s jeskynním slizem, jinak jen hláška.
-  enterCave() {
+  enterCave(cave) {
+    if ((this.state.region || 'Greenvale') !== 'Greenvale') {
+      this.exploreCave(cave);
+      return;
+    }
     const status = getQuestStatus(this.state, CAVE_QUEST);
     if (status === QUEST_STATUS.active) {
       const ready = (this.state.party ?? []).some((monster) => monster.currentHp > 0);
@@ -1348,11 +1635,12 @@ export default class WorldScene extends Phaser.Scene {
     const flags = (this.state.flags ??= {});
     let tab = null;
     let text = null;
-    if (!flags.guideWhatNext && getQuestStatus(this.state, 'greenvale_first_hunt') === QUEST_STATUS.ready) {
+    // Až po odevzdání Prvního lovu (dřív hráč nejdřív musí úkol odevzdat, Co dál? by ho svedlo jinam).
+    if (!flags.guideWhatNext && getQuestStatus(this.state, 'greenvale_first_hunt') === QUEST_STATUS.done) {
       tab = 'quests';
       flags.guideWhatNext = true;
       this.registry.set('guideWhatNext', true); // karta Úkoly pak zvýrazní tlačítko Co dál?
-      text = 'Tři divočáci padli – První lov je splněný! Klikni na Úkoly a pak na Co dál? – ukáže ti, kam jít teď.';
+      text = 'První lov je odevzdaný! Klikni na Úkoly a pak na Co dál? – ukáže ti, kam jít teď.';
     } else if (!flags.guideTalents && canChooseSpecialization(this.state).ok) {
       tab = 'talents';
       flags.guideTalents = true;
@@ -1403,19 +1691,29 @@ export default class WorldScene extends Phaser.Scene {
     // Příchod z jiného regionu: hráč stojí kousek od brány, kterou přišel.
     const arrivalFrom = this.state.arrivalFrom;
     delete this.state.arrivalFrom;
-    const arrivalGate = arrivalFrom && (this.map.exits ?? []).find((exit) => exit.to === arrivalFrom);
-    if (arrivalGate) {
+    const arrivalGates = arrivalFrom ? (this.map.exits ?? []).filter((exit) => exit.to === arrivalFrom) : [];
+    if (arrivalGates.length) {
       this.state.worldLayoutVersion = WORLD_LAYOUT_VERSION;
-      // O dvě pole směrem ke středu mapy.
-      const sx = Math.sign(this.map.width / 2 - arrivalGate.x);
-      const sy = Math.sign(this.map.height / 2 - arrivalGate.y);
+      // Hráč stojí přímo na poli brány (u brány z více polí na prostředním).
+      const arrivalGate = arrivalGates[Math.floor((arrivalGates.length - 1) / 2)];
       return {
-        x: (arrivalGate.x + sx * 2 + 0.5) * TILE_SIZE,
-        y: (arrivalGate.y + sy * 2 + 0.5) * TILE_SIZE
+        x: (arrivalGate.x + 0.5) * TILE_SIZE,
+        y: (arrivalGate.y + 0.5) * TILE_SIZE
       };
     }
 
     // Odchod z interiéru: hráč stojí na poli dveří budovy.
+    // Teleport magickým kamenem: hráč stojí na volném poli vedle cílového kamene.
+    const arrivalStone = this.state.arrivalStone;
+    delete this.state.arrivalStone;
+    if (arrivalStone) {
+      this.state.worldLayoutVersion = WORLD_LAYOUT_VERSION;
+      const spot = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]
+        .map(([dx, dy]) => ({ x: arrivalStone.x + dx, y: arrivalStone.y + dy }))
+        .find((p) => this.tileAt(p.x, p.y) && !this.tileAt(p.x, p.y).collides) ?? arrivalStone;
+      return { x: (spot.x + 0.5) * TILE_SIZE, y: (spot.y + 0.5) * TILE_SIZE };
+    }
+
     const exitDoor = this.state.exitDoor;
     delete this.state.exitDoor;
     const exitBuilding = exitDoor && this.map.buildings.find((building) => building.id === exitDoor && building.door);
@@ -1456,15 +1754,35 @@ export default class WorldScene extends Phaser.Scene {
 
     camera.setBounds(0, -CAMERA_TOP_MARGIN, this.iso.width, this.iso.height + CAMERA_TOP_MARGIN);
     camera.setZoom(1);
-    camera.startFollow(this.player.view, true, 0.12, 0.12, 0, 40);
+    camera.setRoundPixels(true);
+    this.cameraFollow = true;
+    this.followCamera(16, true);
 
     this.onWheel = (_pointer, _objects, _dx, dy) => {
       if (this.cardOpen()) return; // kolečko patří kartě
-      const zoom = Phaser.Math.Clamp(camera.zoom + (dy < 0 ? 0.1 : -0.1), 0.4, 2);
+      // Odzoomovat jde nejvýš na 1 (výchozí pohled), přiblížit na 2.
+      const zoom = Phaser.Math.Clamp(Math.round((camera.zoom + (dy < 0 ? 0.1 : -0.1)) * 10) / 10, WORLD_ZOOM_MIN, WORLD_ZOOM_MAX);
       camera.setZoom(zoom);
     };
 
     this.input.on('wheel', this.onWheel);
+  }
+
+  // Kamera sleduje hrdinu (dřív startFollow Phaseru). Cíl se omezí na okraj mapy ještě před
+  // plynulým dojezdem, takže kamera u okraje plynule zpomalí a zastaví – dřív jela plnou
+  // rychlostí a na hranici se zarazila (skok). snap = hned na místo (start scény).
+  followCamera(delta = 16, snap = false) {
+    const camera = this.cameras.main;
+    const view = this.player?.view;
+    if (!this.cameraFollow || !view) return;
+    const targetX = camera.clampX(view.x - camera.width / 2);
+    const targetY = camera.clampY(view.y - 40 - camera.height / 2);
+    const k = snap ? 1 : 1 - Math.pow(1 - CAMERA_LERP, Math.min(delta, 100) / (1000 / 60));
+    let x = camera.scrollX + (targetX - camera.scrollX) * k;
+    let y = camera.scrollY + (targetY - camera.scrollY) * k;
+    if (Math.abs(targetX - x) < 0.05) x = targetX;
+    if (Math.abs(targetY - y) < 0.05) y = targetY;
+    camera.setScroll(x, y);
   }
 
   setupInput() {
@@ -1490,7 +1808,7 @@ export default class WorldScene extends Phaser.Scene {
       inventory: Keys.I,
       worldMap: Keys.M,
       cook: Keys.V,
-      testBattle: Keys.B
+      bestiary: Keys.B
     });
   }
 
@@ -1507,8 +1825,9 @@ export default class WorldScene extends Phaser.Scene {
     // Jídlo s průzkumným bonusem: +HP monstrům každých 50 kroků.
     if (mealExploreStep(this.state)) this.showWorldMessage?.('Najedená monstra nabrala síly na cestě.');
 
-    // Setkání jen na louce v Greenvale (ostatní regiony zatím bez náhodných setkání).
-    if ((this.state.region || 'Greenvale') !== 'Greenvale') return false;
+    // Setkání jen v regionech s loukami setkání (map.encounterZones – Greenvale, Verdant Forest);
+    // automaticky vygenerované regiony je zatím nemají.
+    if (!(this.map.encounterZones ?? []).length) return false;
     if (!this.tileAt(tileX, tileY)?.encounter) {
       this.currentZoneId = null;
       return false;
@@ -1516,7 +1835,7 @@ export default class WorldScene extends Phaser.Scene {
     // Vstup na louku: název a úrovně monster (jako cedule u cesty).
     const enteredZone = encounterZoneAt(this.map, tileX, tileY);
     if (enteredZone && enteredZone.id !== this.currentZoneId) {
-      this.showWorldMessage(`${enteredZone.name} – monstra úr. ${enteredZone.level[0]}–${enteredZone.level[1]}${enteredZone.rare ? ' (vzácná louka)' : ''}`);
+      this.showWorldMessage(tr("{name} – monstra úr. {v}–{v2}{v3}", { name: tr(enteredZone.name), v: tr(enteredZone.level[0]), v2: tr(enteredZone.level[1]), v3: tr(enteredZone.rare ? ' (vzácná louka)' : '') }));
     }
     this.currentZoneId = enteredZone?.id ?? null;
 
@@ -1544,7 +1863,8 @@ export default class WorldScene extends Phaser.Scene {
 
     // Louka setkání: konkrétní monstra a úrovně (map.encounterZones).
     const zone = encounterZoneAt(this.map, tileX, tileY);
-    this.startBattle({ type: 'wild', backdrop: 'greenvale_meadow', zone: zone ? { id: zone.id, name: zone.name, level: zone.level, species: zone.species } : null });
+    // Kulisa souboje podle oblasti (Greenvale = louka u jeskyně).
+    this.startBattle({ type: 'wild', backdrop: backdropForRegion(this.state.region || 'Greenvale'), zone: zone ? { id: zone.id, name: zone.name, level: zone.level, species: zone.species, rare: Boolean(zone.rare) } : null });
     return true;
   }
 
@@ -1624,6 +1944,7 @@ export default class WorldScene extends Phaser.Scene {
   createSignposts() {
     this.signposts = [];
     if (this.map.generated) return;
+    this.createNoticeBoardNote();
     const W = this.map.width;
     const H = this.map.height;
     const id = (x, y) => this.map.tiles[y]?.[x]?.id;
@@ -1728,10 +2049,23 @@ export default class WorldScene extends Phaser.Scene {
   // Popisky rozcestníků: vidět jen u hrdiny (do 3 polí).
   refreshSignposts(tileX, tileY) {
     for (const s of this.signposts ?? []) {
-      const near = Math.max(Math.abs(s.x - tileX), Math.abs(s.y - tileY)) <= 3;
+      const near = Math.max(Math.abs(s.x - tileX), Math.abs(s.y - tileY)) <= (s.reach ?? 3);
       s.text.setVisible(near);
-      s.bg.setVisible(near);
+      s.bg?.setVisible(near);
     }
+  }
+
+  // Nástěnka u radnice (Greenvale): při průchodu kolem se nad ní ukáže oznámení – jako popisek
+  // rozcestníku, jen bez podkladu (obrys písma). Varuje před silnějšími monstry v noci.
+  createNoticeBoardNote() {
+    const board = (this.map.buildings ?? []).find((b) => b.id === 'greenvale_notice_board');
+    if (!board) return;
+    const screen = this.iso.toScreen((board.x + board.width / 2) * TILE_SIZE, (board.y + board.height / 2) * TILE_SIZE);
+    const lines = [tr('Nástěnka – oznámení'), tr('Varování: mezi 22:00 a 5:00 se monstra zdají silnější.')];
+    const text = cardText(this, screen.x, screen.y - 120, lines.join('\n'), {
+      size: 20, bold: true, color: '#ffe7ae', originX: 0.5, originY: 1, strokeThickness: 6, lineSpacing: 4, align: 'center'
+    }).setDepth(DEPTH.hud - 1).setVisible(false);
+    this.signposts.push({ x: board.x, y: board.y, text, bg: null, lines, reach: 4 });
   }
 
   // ------------------------------------------------- reference a ladění
@@ -1869,9 +2203,9 @@ export default class WorldScene extends Phaser.Scene {
 
     this.debugInfo.setText(
       tile
-        ? `Myš: pole ${tileX},${tileY}  "${tile.char}" ${tile.name}${tile.collides ? ' (kolize)' : ''}\n` +
-          `Hráč: pole ${playerTileX},${playerTileY}`
-        : `Hráč: pole ${playerTileX},${playerTileY}`
+        ? tr("Myš: pole {tileX},{tileY}  \"{char}\" {name}{v}\n", { tileX: tr(tileX), tileY: tr(tileY), char: tr(tile.char), name: tr(tile.name), v: tr(tile.collides ? ' (kolize)' : '') }) +
+          tr("Hráč: pole {playerTileX},{playerTileY}", { playerTileX: tr(playerTileX), playerTileY: tr(playerTileY) })
+        : tr("Hráč: pole {playerTileX},{playerTileY}", { playerTileX: tr(playerTileX), playerTileY: tr(playerTileY) })
     );
   }
 
@@ -2133,9 +2467,9 @@ export default class WorldScene extends Phaser.Scene {
     const level = diplomacyLevel(this.state);
     const locked = !owned && level < needed;
     let prompt;
-    if (owned) prompt = `E: vstoupit – ${shop.name}`;
-    else if (locked) prompt = `${prop.name} – na prodej (odemkne se na Diplomacii ${needed}, máš ${level})`;
-    else prompt = `${prop.name} – na prodej · kup ho u starosty na radnici`;
+    if (owned) prompt = tr("E: vstoupit – {name}", { name: tr(shop.name) });
+    else if (locked) prompt = tr("{name} – na prodej (odemkne se na Diplomacii {needed}, máš {level})", { name: tr(prop.name), needed: tr(needed), level: tr(level) });
+    else prompt = tr("{name} – na prodej · kup ho u starosty na radnici", { name: tr(prop.name) });
     return { owned, locked, prompt };
   }
 
@@ -2154,6 +2488,13 @@ export default class WorldScene extends Phaser.Scene {
   // úseky = jeden kosodélník) a jen při změně pole hrdiny nebo rozsahu pohledu.
   // Síla tmy podle denní doby (alpha celé vrstvy) – na úsvitu a soumraku plynule.
   createNightOverlay() {
+    // Trvalé zatmavení regionu (map.shade, např. hustý Verdant Forest): tmavě zelený závoj přes
+    // svět pod tmou noci a pod HUD. Pevně k obrazovce, s rezervou kvůli přiblížení kamery.
+    if (this.map.shade) {
+      const { width, height } = this.scale;
+      this.add.rectangle(width / 2, height / 2, width * 6, height * 6, this.map.shade.color ?? 0x06140a, this.map.shade.alpha)
+        .setScrollFactor(0).setDepth(DEPTH.night - 1);
+    }
     this.nightShade = this.add.graphics().setDepth(DEPTH.night);
     this.nightKey = '';
     this.updateNight();
@@ -2253,6 +2594,8 @@ export default class WorldScene extends Phaser.Scene {
       this.updateUnderCard();
       return;
     }
+    // Okno potvrzení plavby lodí: hrdina stojí, svět čeká na volbu.
+    if (this.boatConfirmOpen) return;
     this.updateTime(delta);
     if (this.wasUnderCard) {
       this.wasUnderCard = false;
@@ -2266,7 +2609,7 @@ export default class WorldScene extends Phaser.Scene {
     const property = door ? this.propertyDoorState(door.building.id) : null;
     if (door) {
       this.prompt
-        .setText(property ? property.prompt : `E: vstoupit – ${door.building.name}`)
+        .setText(property ? property.prompt : tr("E: vstoupit – {name}", { name: tr(door.building.name) }))
         .setPosition(this.player.view.x, this.player.view.y - 125)
         .setVisible(true);
     } else {
@@ -2305,7 +2648,8 @@ export default class WorldScene extends Phaser.Scene {
     const fishing = door || gate ? null : this.findNearbyFishingSpot();
     if (fishing) {
       this.prompt
-        .setText(`E: rybařit – ${fishing.info.name} (Rybolov ${fishing.info.minLevel}+)`)
+        .setText(tr("E: rybařit – {name} (Rybolov {minLevel}+)", { name: tr(fishing.info.name), minLevel: tr(fishing.info.minLevel) })
+          + (spotStatus(this.state, fishing.key).ready ? '' : tr(' – vyloveno, obnova za {wait}', { wait: formatSpotWait(spotStatus(this.state, fishing.key).until - Date.now()) })))
         .setPosition(this.player.view.x, this.player.view.y - 125)
         .setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.keys.interact)) {
@@ -2340,16 +2684,29 @@ export default class WorldScene extends Phaser.Scene {
       this.miningRefreshAt = this.time.now;
       this.refreshMiningMarkers();
       this.refreshHerbMarkers();
+      this.refreshFishingMarkers();
     }
 
     const cave = door || gate || fishing || mining || herb ? null : this.findNearbyCave();
     if (cave) {
       this.prompt
-        .setText(this.cavePrompt())
+        .setText(this.cavePrompt(cave))
         .setPosition(this.player.view.x, this.player.view.y - 125)
         .setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.keys.interact)) {
-        this.enterCave();
+        this.enterCave(cave);
+        return;
+      }
+    }
+
+    const stone = door || gate || fishing || mining || herb || cave ? null : this.findNearbyMagicStone();
+    if (stone) {
+      this.prompt
+        .setText(this.stoneActive(stone) ? 'E: magický kámen – cestovat' : 'E: aktivovat magický kámen')
+        .setPosition(this.player.view.x, this.player.view.y - 125)
+        .setVisible(true);
+      if (Phaser.Input.Keyboard.JustDown(this.keys.interact)) {
+        this.useMagicStone(stone);
         return;
       }
     }
@@ -2384,6 +2741,12 @@ export default class WorldScene extends Phaser.Scene {
       return;
     }
 
+    // B = Bestiář (jak uvádí úkol Bestiář).
+    if (Phaser.Input.Keyboard.JustDown(this.keys.bestiary)) {
+      this.openCard('Bestiary');
+      return;
+    }
+
     if (Phaser.Input.Keyboard.JustDown(this.keys.inventory)) {
       this.openCard('Inventory');
       return;
@@ -2391,11 +2754,6 @@ export default class WorldScene extends Phaser.Scene {
 
     if (Phaser.Input.Keyboard.JustDown(this.keys.party)) {
       this.openCard('Party');
-      return;
-    }
-
-    if (Phaser.Input.Keyboard.JustDown(this.keys.testBattle)) {
-      this.startBattle({ type: 'test' });
       return;
     }
 

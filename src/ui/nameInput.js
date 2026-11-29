@@ -1,4 +1,5 @@
 import { cardText, cardButton, nineImage } from './fantasyCard.js';
+import { tr } from '../i18n/lang.js';
 
 // Okno pro zadání jména (pojmenování monstra, přejmenování obchodu…). Píše se na klávesnici;
 // klávesy se berou přímo z prohlížeče (fronta Phaseru spojuje rychle napsané znaky v jednom
@@ -40,7 +41,7 @@ export function askName(scene, options) {
   layer.add(cardText(scene, cx, y + 28, title, { size: 30, bold: true, color: '#ffe7ae', originX: 0.5 }));
   const text = cardText(scene, cx, y + 132, '', { size: 30, bold: true, originX: 0.5, originY: 0.5 });
   layer.add(text);
-  layer.add(cardText(scene, cx, y + 188, `Piš na klávesnici · Enter = potvrdit · Esc = zrušit · nejvíc ${maxLength} znaků`, {
+  layer.add(cardText(scene, cx, y + 188, tr("Piš na klávesnici · Enter = potvrdit · Esc = zrušit · nejvíc {maxLength} znaků", { maxLength: tr(maxLength) }), {
     size: 18, color: '#9fb3c8', originX: 0.5
   }));
 

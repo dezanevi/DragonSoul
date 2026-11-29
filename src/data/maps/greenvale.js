@@ -245,14 +245,16 @@ export const GREENVALE_MAP = {
     ['bush',81.56,77.41,4], ['bush',69.28,80.62,1],
     // Statek Greenvale: jedna velká ohrada kolem Statku, mlýna, stáje, studny, polí a záhonů
     // bylin (vstup od mostu na západě, brána na jih). Dřívější Bylinková louka je zrušená.
+    // Jižní plot vede o pole níž (y 84), aby budova Statku nepřesahovala přes plot; u útesů na
+    // východě zůstává na y 83 (svislý kousek na x 88).
     ['fence',76.5,75,'x'], ['fence',77.5,75,'x'], ['fence',78.5,75,'x'], ['fence',79.5,75,'x'], ['fence',80.5,75,'x'], ['fence',81.5,75,'x'],
     ['fence',82.5,75,'x'], ['fence',83.5,75,'x'], ['fence',84.5,75,'x'], ['fence',85.5,75,'x'], ['fence',86.5,75,'x'], ['fence',87.5,75,'x'],
     ['fence',88.5,75,'x'], ['fence',89.5,75,'x'], ['fence',90.5,75,'x'], ['fence',91,75.5,'y'], ['fence',91,76.5,'y'], ['fence',91,77.5,'y'],
-    ['fence',91,78.5,'y'], ['fence',91,79.5,'y'], ['fence',91,80.5,'y'], ['fence',91,81.5,'y'], ['fence',91,82.5,'y'], ['fence',73.5,83,'x'],
-    ['fence',74.5,83,'x'], ['fence',75.5,83,'x'], ['fence',76.5,83,'x'], ['fence',77.5,83,'x'], ['fence',78.5,83,'x'], ['fence',81.5,83,'x'],
-    ['fence',82.5,83,'x'], ['fence',83.5,83,'x'], ['fence',84.5,83,'x'], ['fence',85.5,83,'x'], ['fence',86.5,83,'x'], ['fence',87.5,83,'x'],
+    ['fence',91,78.5,'y'], ['fence',91,79.5,'y'], ['fence',91,80.5,'y'], ['fence',91,81.5,'y'], ['fence',91,82.5,'y'], ['fence',73.5,84,'x'],
+    ['fence',74.5,84,'x'], ['fence',75.5,84,'x'], ['fence',76.5,84,'x'], ['fence',77.5,84,'x'], ['fence',78.5,84,'x'], ['fence',81.5,84,'x'],
+    ['fence',82.5,84,'x'], ['fence',83.5,84,'x'], ['fence',84.5,84,'x'], ['fence',85.5,84,'x'], ['fence',86.5,84,'x'], ['fence',87.5,84,'x'],
     ['fence',88.5,83,'x'], ['fence',89.5,83,'x'], ['fence',90.5,83,'x'], ['fence',73,79.5,'y'], ['fence',73,80.5,'y'], ['fence',73,81.5,'y'],
-    ['fence',73,82.5,'y'],
+    ['fence',73,82.5,'y'], ['fence',73,83.5,'y'], ['fence',88,83.5,'y'],
     // Skály nalezišť v lomu (pole x, y; obarvené podle suroviny) – kolem každé 4 naleziště.
     ['oreRock',71,91,'N01'], ['oreRock',76,90,'N33'], ['oreRock',67,91,'N37'], ['oreRock',71,94,'N34'], ['oreRock',75,94,'N36'],
     ['oreRock',67,94,'N02'], ['oreRock',63,91,'N39'], ['oreRock',59,91,'N03'], ['oreRock',60,93,'N27'],
@@ -261,13 +263,22 @@ export const GREENVALE_MAP = {
     ['signpost',54.5,59.5,0], ['signpost',67.5,54.5,0]
   ],
 
-  // Rybářská místa (src/data/fishing.js) – v Greenvale jen lokality do úrovně 10 (rybník, molo,
-  // Lesní řeka). Vyšší lokality přijdou s dalšími oblastmi.
+  // Rybářská místa (src/data/fishing.js) – v Greenvale jen lokality do úrovně 10. Dvě na molu
+  // (úkoly Rybáře – první místo lokality), ostatní rozeseté po oblasti: řeka od mola na jihozápad,
+  // řeka a jezírko ve vesnici, jezírko na jihu a rybníček na jihozápadě. Každé místo se po
+  // 5 úlovcích vyloví a obnoví se za 12 min (FishingSystem – spotStatus).
   fishingSpots: [
     {location: 'greenvale_pond', x: 93, y: 56},
     {location: 'greenvale_dock', x: 92, y: 56},
-    {location: 'verdant_river', x: 94, y: 56},
-    {location: 'verdant_river', x: 36, y: 109}
+    {location: 'greenvale_river', x: 86, y: 62},
+    {location: 'greenvale_river', x: 78, y: 67},
+    {location: 'greenvale_river', x: 45, y: 63},
+    {location: 'greenvale_river', x: 47, y: 69},
+    {location: 'greenvale_lake', x: 59, y: 79},
+    {location: 'greenvale_lake', x: 66, y: 76},
+    {location: 'verdant_river', x: 36, y: 109},
+    {location: 'verdant_river', x: 39, y: 113},
+    {location: 'verdant_river', x: 8, y: 114}
   ],
 
   // Naleziště Těžby: lom Greenvale jižně pod statkem (tools/greenvale-quarry.mjs),

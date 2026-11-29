@@ -1,5 +1,6 @@
 // Diplomacie (1. etapa): dovednost s XP, nákup provozovny, vlastní obchod se skladem,
 // prodejními sloty a automatickým prodejem zákazníkům během hraní (bez offline příjmu).
+// 2. etapa: zaměstnanci (mzdy, účinky na prodej) a speciální zákaznické objednávky.
 //
 // Stav ve hře:
 //   state.professions.diplomacy  { level, exp, next }  (stejně jako ostatní profese)
@@ -7,18 +8,25 @@
 //   state.business               { clock, nextInterval, day, market: { region: { kategorie: nasycení } },
 //                                  properties: { id: obchod } }
 import { SaveSystem } from './SaveSystem.js';
+import { tr } from '../i18n/lang.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { addCharismaXp, CHARISMA_XP_SHARE, ownShopMultiplier, npcBuyMultiplier } from './HeroStatsSystem.js';
 import { getItem } from '../data/items.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { itemValue, boughtValue } from './ItemValueSystem.js';
+import { ENCHANT_SHOP_PREMIUM } from '../data/enchanting.js';
 import { addItem, removeItem, getItemCount } from './InventorySystem.js';
+import { regionSupply } from './RegionSupplySystem.js';
 import {
   DIPLOMACY_MAX_LEVEL, xpToNextDiplomacyLevel, DIPLOMACY_XP, diplomacyItemXp, GAME_DAY_MS, TRADE_INTERVAL_MS,
   INTERVALS_PER_DAY, PROPERTY_TYPES, PROPERTIES, maxProperties, ECONOMIC_CATEGORIES, economicCategory, itemPopularity,
   CUSTOMER_TYPES, REGION_ECONOMY, saturationModifier, REPUTATION_START, reputationBand, REPUTATION_BANDS,
-  CALIBRATION, MAX_BUY_CHANCE
+  CALIBRATION, MAX_BUY_CHANCE, EMPLOYEES, EMPLOYEE_EFFECTS, ORDER_TIERS, ORDER_LIMITS, ORDER_CUSTOMERS, TRADEABLE_ITEM_IDS
 } from '../data/diplomacy.js';
+
+// Očarovaný kus: zákazníci vlastního obchodu ho ocení o 25 % výš (tržní hodnota beze změny).
+const enchantPremium = (itemId) => (getItem(itemId)?.enchant ? ENCHANT_SHOP_PREMIUM : 1);
+const shopValue = (itemId) => Math.max(1, Math.round(itemValue(itemId) * enchantPremium(itemId)));
 
 // ------------------------------------------------------------------ stav
 export function normalizeDiplomacy(state) {
@@ -190,7 +198,7 @@ export function setSlot(state, shopId, index, itemId) {
   const shop = getShop(state, shopId);
   if (!shop || index < 0 || index >= shop.slots.length) return false;
   if (itemId && shop.slots.some((s, i) => i !== index && s?.itemId === itemId)) return false;
-  shop.slots[index] = itemId ? { itemId, price: Math.max(1, itemValue(itemId)) } : null;
+  shop.slots[index] = itemId ? { itemId, price: shopValue(itemId) } : null;
   return true;
 }
 
@@ -239,7 +247,8 @@ export function marketSaturation(state, region, cat) {
 export function customersPerDay(state, shop) {
   const type = PROPERTY_TYPES[shop.type];
   const region = REGION_ECONOMY[shop.region] ?? REGION_ECONOMY.Greenvale;
-  return type.customers * reputationBand(shop.reputation)[2] * region.population * ownShopMultiplier(state); // + Charisma
+  const seller = hasEmployee(shop, 'seller') ? EMPLOYEE_EFFECTS.sellerCustomers : 1; // Prodavač
+  return type.customers * reputationBand(shop.reputation)[2] * region.population * ownShopMultiplier(state) * seller; // + Charisma
 }
 
 // Pravděpodobnost, že zákazník daného typu s potřebou kategorie koupí předmět za cenu.
@@ -256,12 +265,13 @@ export function buyChance(state, shop, itemId, price, typeId) {
   // za kterou ji hrdina koupí (sleva z Charismatu), aby se nevyplatil ani přeprodej se slevou.
   const bought = boughtValue(itemId);
   const share = value > 0 ? bought / value : 0;
-  const fair = bought * npcBuyMultiplier(state) + (value - bought) * type.tolerance;
+  const fair = (bought * npcBuyMultiplier(state) + (value - bought) * type.tolerance) * enchantPremium(itemId);
   const ratio = fair / Math.max(1, price);
   const priceFactor = Math.min(1.5, ratio ** (ratio < 1 ? 2 + 4 * share : 2));
   const sat = saturationModifier(marketSaturation(state, shop.region, cat));
   const p = (itemPopularity(itemId) / 100) * pref * (region.mods[cat] ?? 1) * priceFactor * sat * CALIBRATION * ownShopMultiplier(state); // + Charisma
-  return Math.min(MAX_BUY_CHANCE, Math.max(0, p));
+  const expert = hasEmployee(shop, 'expert') ? EMPLOYEE_EFFECTS.expertChance : 1; // Zkušený prodavač
+  return Math.min(MAX_BUY_CHANCE, Math.max(0, p * expert));
 }
 
 const needWeights = (typeId, region) => {
@@ -353,6 +363,7 @@ function processInterval(state) {
   for (const shop of Object.values(b.properties)) {
     if (!shop.open) continue;
     rollDay(shop, b.day);
+    if (hasEmployee(shop, 'stocker')) restockSlots(shop); // Skladník
     const visitors = poisson(customersPerDay(state, shop) / INTERVALS_PER_DAY);
     for (let i = 0; i < visitors; i++) sold = serveCustomer(state, shop) || sold;
   }
@@ -369,7 +380,8 @@ function rollDay(shop, day) {
 // pro každou potřebu a rozhodne se podle pravděpodobnosti nákupu. Nikdy nekupuje všechno.
 function serveCustomer(state, shop) {
   const region = REGION_ECONOMY[shop.region] ?? REGION_ECONOMY.Greenvale;
-  const typeId = pickWeighted(Object.entries(region.mix));
+  const prestige = hasEmployee(shop, 'master') ? EMPLOYEE_EFFECTS.masterPrestige : 1; // Mistr obchodník
+  const typeId = pickWeighted(Object.entries(region.mix).map(([id, w]) => [id, id === 'noble' || id === 'collector' ? w * prestige : w]));
   const type = CUSTOMER_TYPES[typeId];
   let budget = Math.round(rand(type.budget[0], type.budget[1]));
   shop.stats.customers += 1;
@@ -427,6 +439,8 @@ function sell(state, shop, slot, qty, typeId) {
   s.today.trades += 1;
   s.today.priceRatioSum += price / value;
   s.today.priceRatioCount += 1;
+  s.today.sold = s.today.sold ?? {};
+  s.today.sold[itemId] = (s.today.sold[itemId] ?? 0) + qty; // Správce obchodu (úprava cen)
   const row = (s.items[itemId] ??= { qty: 0, revenue: 0 });
   row.qty += qty;
   row.revenue += revenue;
@@ -455,7 +469,7 @@ function processDay(state, day) {
     rollDay(shop, day - 1);
     const today = shop.stats.today;
     if (shop.open) {
-      const cost = PROPERTY_TYPES[shop.type].dailyCost;
+      const cost = PROPERTY_TYPES[shop.type].dailyCost + dailyWages(shop); // provoz + mzdy zaměstnanců
       // Provoz se platí nejdřív z pokladny obchodu, zbytek ze zlata hrdiny.
       if ((Number(shop.till) || 0) + (state.gold ?? 0) >= cost) {
         payFromTill(state, shop, cost);
@@ -477,9 +491,184 @@ function processDay(state, day) {
       if (new Set(offered.map((s) => economicCategory(s.itemId))).size >= 4) delta += 0.5;
       if (today.trades >= 10) delta += 0.5;
       changeReputation(state, shop, delta);
+      if (hasEmployee(shop, 'manager')) adjustPrices(shop, today); // Správce obchodu
     }
+    updateOrders(state, shop, day);
     rollDay(shop, day);
   }
+}
+
+// ------------------------------------------------------------------ 2. etapa: zaměstnanci
+export const hasEmployee = (shop, id) => Boolean(shop?.employees?.includes(id));
+export const dailyWages = (shop) => (shop?.employees ?? []).reduce((sum, id) => sum + (EMPLOYEES[id]?.wage ?? 0), 0);
+
+export function hireEmployee(state, shopId, id) {
+  const shop = getShop(state, shopId);
+  const def = EMPLOYEES[id];
+  if (!shop || !def) return { ok: false, reason: 'Neznámý zaměstnanec.' };
+  if (hasEmployee(shop, id)) return { ok: false, reason: 'Už u tebe pracuje.' };
+  if (diplomacyLevel(state) < def.level) return { ok: false, reason: tr('Potřebuješ Diplomacii {lvl}.', { lvl: def.level }) };
+  shop.employees = [...(shop.employees ?? []), id];
+  return { ok: true };
+}
+
+export function fireEmployee(state, shopId, id) {
+  const shop = getShop(state, shopId);
+  if (!shop || !hasEmployee(shop, id)) return { ok: false };
+  shop.employees = shop.employees.filter((e) => e !== id);
+  return { ok: true };
+}
+
+// Skladník: prázdný slot nebo slot bez zásob zaplní zbožím ze skladu, které ještě není v nabídce
+// (za tržní cenu). Jen skutečné zásoby skladu – nic nevyrábí.
+function restockSlots(shop) {
+  const offered = new Set(shop.slots.filter((sl) => sl && storageQty(shop, sl.itemId) > 0).map((sl) => sl.itemId));
+  const spare = Object.keys(shop.storage).filter((id) => storageQty(shop, id) > 0 && !offered.has(id));
+  shop.slots.forEach((slot, i) => {
+    if (slot && storageQty(shop, slot.itemId) > 0) return;
+    const next = spare.shift();
+    if (next) shop.slots[i] = { itemId: next, price: shopValue(next) };
+  });
+}
+
+// Správce obchodu: dobře prodávané zboží zdraží, neprodávané zlevní – vždy 80–130 % tržní ceny.
+function adjustPrices(shop, today) {
+  const e = EMPLOYEE_EFFECTS;
+  for (const slot of shop.slots) {
+    if (!slot || storageQty(shop, slot.itemId) <= 0) continue;
+    const value = Math.max(1, itemValue(slot.itemId));
+    const sold = today?.sold?.[slot.itemId] ?? 0;
+    const factor = sold >= 3 ? e.managerUp : sold === 0 ? e.managerDown : 1;
+    slot.price = Math.round(Math.min(value * e.managerMax, Math.max(value * e.managerMin, slot.price * factor)));
+    slot.price = Math.max(1, slot.price);
+  }
+}
+
+// ------------------------------------------------------------------ 2. etapa: objednávky
+// shop.orders = { offers: [...], accepted: [...], done: [...], seq }
+function ordersOf(shop) {
+  shop.orders ??= { offers: [], accepted: [], done: [], seq: 0 };
+  return shop.orders;
+}
+
+const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+// Nová nabídka objednávky: předmět, který hráč už získal a který jde získat v regionu obchodu
+// (RegionSupplySystem – i výrobek, když všechny suroviny receptu jdou získat tam), stupeň podle
+// vzácnosti a Diplomacie. Množství podle zdroje: rychlý (ryby, rudy, obchody) celé rozpětí stupně,
+// pomalý (byliny, drop z monster, zboží s denním limitem) nejvýš 4–10 ks, výrobek 2–5 výrob.
+const SLOW_QTY = [4, 10];
+const CRAFT_BATCHES = [2, 5];
+function createOrder(state, shop, day) {
+  const level = diplomacyLevel(state);
+  const agent = hasEmployee(shop, 'agent');
+  const seen = state.itemsSeen ?? {};
+  const supply = regionSupply(state, shop.region ?? 'Greenvale');
+  const pool = TRADEABLE_ITEM_IDS.filter((id) => {
+    if (!seen[id] || !supply.has(id)) return false;
+    const tier = ORDER_TIERS[getItem(id)?.rarity ?? 'common'] ?? ORDER_TIERS.common;
+    return level >= tier.minDiplomacy && (!tier.agent || agent) && itemValue(id) > 1;
+  });
+  const taken = new Set([...ordersOf(shop).offers, ...ordersOf(shop).accepted].map((o) => o.itemId));
+  const choices = pool.filter((id) => !taken.has(id));
+  if (!choices.length) return null;
+  const itemId = choices[Math.floor(Math.random() * choices.length)];
+  const item = getItem(itemId);
+  const rarity = ORDER_TIERS[item.rarity] ? item.rarity : 'common';
+  const tier = ORDER_TIERS[rarity];
+  const source = supply.get(itemId);
+  let want = randInt(tier.qty[0], tier.qty[1]);
+  if (source.pace === 'slow') want = Math.min(want, randInt(SLOW_QTY[0], SLOW_QTY[1]));
+  if (source.pace === 'craft') want = Math.min(want, randInt(CRAFT_BATCHES[0], CRAFT_BATCHES[1]) * Math.max(1, Number(source.recipe.qty) || 1));
+  const qty = Math.min(want, Math.max(1, (item.stack ?? 1) * 3));
+  const orders = ordersOf(shop);
+  orders.seq += 1;
+  return {
+    id: `${shop.id}-${orders.seq}`, itemId, qty, rarity,
+    customer: ORDER_CUSTOMERS[economicCategory(itemId)] ?? 'Obchodník',
+    reward: Math.max(5, Math.round(itemValue(itemId) * qty * tier.premium)),
+    xp: tier.xp, days: tier.days, minDiplomacy: tier.minDiplomacy,
+    offeredDay: day, offerUntil: day + ORDER_LIMITS.offerDays
+  };
+}
+
+// Konec dne (a otevření záložky): staré nabídky zmizí (i nabídky na zboží, které v regionu
+// obchodu získat nejde – ze starších uložených her), přijaté po lhůtě propadnou (−3 reputace),
+// přibudou nové nabídky (Obchodní zástupce: víc a i vzácné).
+export function updateOrders(state, shop, day = currentGameDay(state)) {
+  const orders = ordersOf(shop);
+  const supply = regionSupply(state, shop.region ?? 'Greenvale');
+  orders.offers = orders.offers.filter((o) => o.offerUntil > day && supply.has(o.itemId));
+  for (const o of orders.accepted.filter((a) => a.deadline <= day)) {
+    orders.done = [{ ...o, status: 'expired', doneDay: day }, ...orders.done].slice(0, ORDER_LIMITS.history);
+    changeReputation(state, shop, -3);
+  }
+  orders.accepted = orders.accepted.filter((a) => a.deadline > day);
+  const agent = hasEmployee(shop, 'agent');
+  const max = agent ? ORDER_LIMITS.offersAgent : ORDER_LIMITS.offers;
+  if ((orders.lastDay ?? -1) < day) {
+    orders.lastDay = day;
+    for (let i = 0; i < (agent ? ORDER_LIMITS.perDayAgent : ORDER_LIMITS.perDay) && orders.offers.length < max; i++) {
+      const order = createOrder(state, shop, day);
+      if (order) orders.offers.push(order);
+    }
+  }
+  return orders;
+}
+
+export function acceptOrder(state, shopId, orderId) {
+  const shop = getShop(state, shopId);
+  const orders = ordersOf(shop);
+  const order = orders.offers.find((o) => o.id === orderId);
+  if (!order) return { ok: false, reason: 'Nabídka už neplatí.' };
+  if (orders.accepted.length >= ORDER_LIMITS.accepted) return { ok: false, reason: tr('Přijatých objednávek můžeš mít nejvýš {n}.', { n: ORDER_LIMITS.accepted }) };
+  const day = currentGameDay(state);
+  orders.offers = orders.offers.filter((o) => o !== order);
+  orders.accepted.push({ ...order, acceptedDay: day, deadline: day + order.days });
+  return { ok: true };
+}
+
+// Kolik kusů má hráč k odevzdání (sklad obchodu + inventář).
+export const orderHave = (state, shop, order) => storageQty(shop, order.itemId) + getItemCount(state, order.itemId);
+
+// Přijaté objednávky všech obchodů pro sledování v HUD (ui/questTracker.js):
+// [{ shop, order, have, daysLeft }] seřazené podle lhůty. Stav hry nemění.
+export function trackedOrders(state) {
+  const shops = Object.values(state?.business?.properties ?? {});
+  const day = currentGameDay(state);
+  return shops
+    .flatMap((shop) => (shop.orders?.accepted ?? []).map((order) => ({
+      shop, order, have: (shop.storage?.[order.itemId] ?? 0) + getItemCount(state, order.itemId), daysLeft: Math.max(0, order.deadline - day)
+    })))
+    .sort((a, b) => a.order.deadline - b.order.deadline);
+}
+
+export function deliverOrder(state, shopId, orderId) {
+  const shop = getShop(state, shopId);
+  const orders = ordersOf(shop);
+  const order = orders.accepted.find((o) => o.id === orderId);
+  if (!order) return { ok: false, reason: 'Objednávka už neplatí.' };
+  if (orderHave(state, shop, order) < order.qty) return { ok: false, reason: 'Nemáš dost zboží (sklad obchodu + inventář).' };
+  // Nejdřív ze skladu obchodu, zbytek z inventáře.
+  let need = order.qty;
+  const fromStore = Math.min(need, storageQty(shop, order.itemId));
+  if (fromStore) {
+    shop.storage[order.itemId] -= fromStore;
+    if (shop.storage[order.itemId] <= 0) delete shop.storage[order.itemId];
+    need -= fromStore;
+  }
+  if (need) removeItem(state, order.itemId, need);
+  state.gold = (Number(state.gold) || 0) + order.reward;
+  shop.stats.revenue += order.reward;
+  shop.stats.today.revenue += order.reward;
+  shop.stats.trades += 1;
+  shop.stats.today.trades += 1;
+  shop.stats.history = [{ day: currentGameDay(state), time: state.business.clock, customer: 'order', orderCustomer: order.customer, itemId: order.itemId, qty: order.qty, price: Math.round(order.reward / order.qty) }, ...shop.stats.history].slice(0, 60);
+  orders.accepted = orders.accepted.filter((o) => o !== order);
+  orders.done = [{ ...order, status: 'done', doneDay: currentGameDay(state) }, ...orders.done].slice(0, ORDER_LIMITS.history);
+  changeReputation(state, shop, 2);
+  addDiplomacyXp(state, order.xp, 'Objednávka');
+  return { ok: true, reward: order.reward };
 }
 
 export { PROPERTY_TYPES, PROPERTIES, CUSTOMER_TYPES, REGION_ECONOMY };

@@ -11,6 +11,33 @@ import { npcBuyPrice, npcSellPrice, npcSellMultiplier } from '../systems/HeroSta
 import { RARITY } from '../data/fishing.js';
 import { describeGearBonus } from '../data/smithing.js';
 import { heroStatSuffix } from '../data/heroStatLabels.js';
+import { tr } from '../i18n/lang.js';
+import { isTool, toolDurabilityText, toolUseProblem } from '../systems/InventorySystem.js';
+
+// Kasa obchodníka (každý zvlášť): výkup od hráče z ní platí, nákupy hráče do ní přidávají
+// (koupí za 60 → kasa +60). Při směně se počítá jen konečný rozdíl. Na začátku herního dne
+// (0:00) se kasa doplní aspoň na TRADER_BASE_GOLD. state.traderGold[klíč] = { day, gold }.
+// Starší uložení { day, paid } (denní limit výkupu) se převede: kasa = základ − dnes vyplaceno.
+export const TRADER_BASE_GOLD = 40;
+function traderRecord(state, key) {
+  const day = state.time?.day ?? 1;
+  state.traderGold ??= {};
+  let rec = state.traderGold[key];
+  if (!rec || typeof rec.gold !== 'number') {
+    rec = { day, gold: Math.max(0, TRADER_BASE_GOLD - (rec && rec.day === day ? Number(rec.paid) || 0 : 0)) };
+    state.traderGold[key] = rec;
+  }
+  if (rec.day !== day) {
+    rec.day = day;
+    rec.gold = Math.max(rec.gold, TRADER_BASE_GOLD);
+  }
+  return rec;
+}
+export const traderCash = (state, key) => traderRecord(state, key).gold;
+function traderCashAdd(state, key, delta) {
+  const rec = traderRecord(state, key);
+  rec.gold = Math.max(0, Math.round(rec.gold + delta));
+}
 
 // Košík obchodu (obchodník, Bylinkářka, Rybář, Hornický mistr). Tlačítka v nabídkách jen
 // vkládají; košík ukazuje zeleně „+“ co hráč dostane (nákup) a červeně „−“ co odevzdá (prodej),
@@ -23,6 +50,7 @@ import { heroStatSuffix } from '../data/heroStatLabels.js';
 //                         zlato připíše košík
 //   buyOne(good)        – koupí 1 balení: 'ok' | 'full' | 'gold'; zlato strhává sám
 //   onDone(text)        – zpráva po obchodu (scéna ji ukáže a překreslí)
+//   traderKey           – klíč obchodníka pro jeho kasu (výchozí klíč scény)
 // good = { id, price, qty } (qty = kusů v balení).
 
 // Tlačítka výkupu u řádku: Prodat 1 · Prodat X (okno s volbou množství) · Prodat vše.
@@ -149,6 +177,7 @@ function showItemTip(scene, itemId, px, py) {
   let ty = 12 + parts[0].height + 6;
   const info = [];
   if (item.gear) info.push(`${describeGearBonus(item.gear)}${heroStatSuffix(item.gear.bonus)}`);
+  if (isTool(item)) info.push(toolDurabilityText(scene.state, item.id)); // výdrž nástroje
   if (item.description) info.push(item.description);
   for (const text of info.filter(Boolean)) {
     const t = cardText(scene, 16, ty, text, { size: 17, color: '#dbe6f3', wrap: TIP_W - 32 });
@@ -182,6 +211,47 @@ export class ShopCart {
     this.opts = opts;
     this.buy = new Map(); // id → { good, count }
     this.sell = new Map(); // id → kusů
+    this.scroll = 0; // první zobrazený řádek košíku (posun kolečkem myši / šipkami)
+    this.shownCount = 0;
+    // Kolečko myši nad seznamem košíku posouvá řádky (oblast nastaví render).
+    this.onWheel = (pointer, _objects, _dx, dy) => {
+      const a = this.listArea;
+      if (!a || pointer.x < a.x || pointer.x > a.x + a.w || pointer.y < a.y || pointer.y > a.y + a.h) return;
+      this.scrollBy(dy > 0 ? 1 : -1);
+    };
+    scene.input.on('wheel', this.onWheel);
+    scene.events.once('shutdown', () => scene.input.off('wheel', this.onWheel));
+  }
+
+  get traderKey() {
+    return this.opts.traderKey ?? this.scene.scene?.key ?? 'trader';
+  }
+
+  // Zlato v kase obchodníka (před obchodem v košíku).
+  cash() {
+    return traderCash(this.state, this.traderKey);
+  }
+
+  // Na kolik obchodník může vykoupit: kasa + co od něj hráč v košíku kupuje (počítá se rozdíl).
+  sellBudget() {
+    return this.cash() + this.buyTotal();
+  }
+
+  // Kasa po obchodu v košíku.
+  cashAfter() {
+    return Math.max(0, this.sellBudget() - this.sellTotal());
+  }
+
+  // Kolik obchodníkovi v kase chybí na výkup v košíku (0 = obchod jde uzavřít).
+  shortfall() {
+    return Math.max(0, this.sellTotal() - this.sellBudget());
+  }
+
+  scrollBy(step) {
+    if (!this.refreshList) return;
+    const before = this.scroll;
+    this.scroll = Math.max(0, Math.min(this.scroll + step, this.maxScroll ?? 0));
+    if (this.scroll !== before) this.refreshList();
   }
 
   get empty() {
@@ -241,9 +311,17 @@ export class ShopCart {
     return true;
   }
 
+  // Vloží qty kusů k prodeji – i nad kasu obchodníka (obchod pak nejde uzavřít, dokud hráč
+  // prodej neubere nebo nepřidá nákup). Vrací { added, capped }: capped = kasa nestačí.
   addSell(id, qty) {
-    if (qty <= 0) return;
+    if (qty <= 0) return { added: 0, capped: false };
     this.sell.set(id, this.sellCount(id) + qty);
+    return { added: qty, capped: this.shortfall() > 0 };
+  }
+
+  // Hláška pro scénu, když na výkup v košíku obchodníkovi nestačí kasa.
+  limitMessage() {
+    return this.lastLimitText = tr('Obchodníkovi v kase chybí {gold} zlata – obchod nejde uzavřít. Uber prodej, nebo od něj něco kup (počítá se rozdíl). Kasa se každý den doplní aspoň na {base} zlata.', { gold: this.shortfall(), base: TRADER_BASE_GOLD });
   }
 
   remove(kind, id) {
@@ -265,15 +343,18 @@ export class ShopCart {
   clear() {
     this.buy.clear();
     this.sell.clear();
+    this.scroll = 0;
+    this.shownCount = 0;
   }
 
   // Potvrdit obchod: když se platí (nákup), nejdřív okno s útratou, pak provést.
   confirm() {
-    if (this.empty) return;
+    if (this.empty || this.shortfall() > 0) return; // kasa obchodníka nestačí – tlačítko je vypnuté
     const cost = this.buyTotal();
     if (cost <= 0) { this.execute(); return; }
     const lines = [...this.buy.values()].map(({ good, count }) => `${getItem(good.id)?.name ?? good.id} ×${count * (good.qty ?? 1)} – ${goldText(good.price * count)}`);
-    confirmSpend(this.scene, { title: 'Potvrdit nákup', lines, cost, gold: this.state.gold, income: this.sellTotal(), onConfirm: () => this.execute() });
+    const warnings = [...new Set([...this.buy.values()].map(({ good }) => good.id))].map((id) => toolUseProblem(this.state, id)).filter(Boolean);
+    confirmSpend(this.scene, { title: 'Potvrdit nákup', lines, warnings, cost, gold: this.state.gold, income: this.sellTotal(), onConfirm: () => this.execute() });
   }
 
   execute() {
@@ -281,6 +362,8 @@ export class ShopCart {
     const start = this.state.gold;
     let soldCount = 0;
     let soldGold = 0;
+    let soldPaid = 0;
+    let boughtGold = 0;
     const soldLines = [];
     for (const [id, qty] of this.sell) {
       let n = 0;
@@ -294,7 +377,11 @@ export class ShopCart {
       if (n) soldLines.push({ id, qty: n });
     }
     // Výkup po Charismatu (zaokrouhleně za celý prodej, stejně jako náhled v košíku).
-    if (soldGold > 0) this.state.gold += Math.max(1, Math.round(soldGold * npcSellMultiplier(this.state)));
+    if (soldGold > 0) {
+      const paid = Math.max(1, Math.round(soldGold * npcSellMultiplier(this.state)));
+      this.state.gold += paid;
+      soldPaid = paid;
+    }
     let bought = 0;
     let full = false;
     const boughtLines = [];
@@ -302,7 +389,7 @@ export class ShopCart {
       let n = 0;
       for (let i = 0; i < count; i++) {
         const result = this.opts.buyOne(good);
-        if (result === 'ok') { bought += 1; n += 1; }
+        if (result === 'ok') { bought += 1; n += 1; boughtGold += good.price; }
         else {
           if (result === 'full') full = true;
           break;
@@ -310,6 +397,8 @@ export class ShopCart {
       }
       if (n) boughtLines.push({ id: good.id, qty: n * (good.qty ?? 1) });
     }
+    // Kasa obchodníka: jen konečný rozdíl obchodu (nákup hráče − výkup).
+    traderCashAdd(this.state, this.traderKey, boughtGold - soldPaid);
     this.clear();
     // Úkoly: prodané kusy (podle předmětu, obchodu a šperky zvlášť).
     countQuestSales(this.state, this.scene.scene?.key, soldLines, (id) => ['ring', 'amulet'].includes(getItem(id)?.slot));
@@ -330,8 +419,18 @@ export class ShopCart {
   // refresh() = překreslení scény po změně.
   render(layer, area, refresh) {
     const { scene } = this;
-    const rowsMax = Math.max(1, Math.floor((area.h - 240) / ROW));
+    let rowsMax = Math.max(1, Math.floor((area.h - 240) / ROW));
     layer.add(cardText(scene, area.x + 20, area.y + 14, 'Košík', { size: 22, bold: true }));
+    // Kasa obchodníka po obchodu v košíku (nákup hráče přidá, výkup ubere).
+    const left = this.cashAfter();
+    const missing = this.shortfall();
+    // Varování o kase zmizí, jakmile kasa na výkup v košíku stačí (hráč ubral prodej / přidal nákup).
+    if (!missing && this.lastLimitText && scene.messageText?.text === this.lastLimitText) scene.messageText.setText('');
+    layer.add(cardText(scene, area.x + 110, area.y + 18, missing
+      ? tr('kase obchodníka chybí {gold} zlata', { gold: missing })
+      : tr('kasa obchodníka: {gold} zlata', { gold: left }), {
+      size: 18, bold: Boolean(missing), color: missing ? '#ff8a7a' : left > 0 ? '#9fb3c8' : '#ffd76a'
+    }));
     const lines = [
       ...[...this.buy.values()].map(({ good, count }) => ({
         kind: 'buy', id: good.id, label: `${getItem(good.id)?.name ?? good.id} ×${count * (good.qty ?? 1)}`, amount: -good.price * count
@@ -339,10 +438,19 @@ export class ShopCart {
       ...[...this.sell].map(([id, qty]) => ({ kind: 'sell', id, label: `${getItem(id)?.name ?? id} ×${qty}`, amount: this.sellValueOf(id, qty) }))
     ];
     const top = area.y + 56;
+    // Když se položky nevejdou, místo posledního řádku jsou šipky posunu.
+    if (lines.length > rowsMax) rowsMax = Math.max(1, rowsMax - 1);
+    // Posun seznamu: nově vložená položka se ukáže (posun na konec), jinak drží pozici.
+    this.maxScroll = Math.max(0, lines.length - rowsMax);
+    if (lines.length > this.shownCount) this.scroll = this.maxScroll;
+    this.shownCount = lines.length;
+    this.scroll = Math.max(0, Math.min(this.scroll, this.maxScroll));
+    this.listArea = { x: area.x, y: top, w: area.w, h: rowsMax * ROW };
+    this.refreshList = refresh;
     if (!lines.length) {
       layer.add(cardText(scene, area.x + 20, top + 10, 'Košík je prázdný.\nVyber, co chceš koupit\nnebo prodat.', { size: 20, color: '#9aa4ae', lineSpacing: 8 }));
     }
-    lines.slice(0, rowsMax).forEach((line, i) => {
+    lines.slice(this.scroll, this.scroll + rowsMax).forEach((line, i) => {
       const y = top + i * ROW;
       const color = line.kind === 'buy' ? GREEN : RED;
       const item = getItem(line.id);
@@ -360,7 +468,11 @@ export class ShopCart {
       layer.add(cardButton(scene, null, area.x + area.w - 82, y + 4, 62, 56, '−', () => { this.remove(line.kind, line.id); refresh(); }, { size: 24 }).objects);
     });
     if (lines.length > rowsMax) {
-      layer.add(cardText(scene, area.x + 20, top + rowsMax * ROW, `… a ${lines.length - rowsMax} dalších`, { size: 18, color: '#9fb3c8' }));
+      // Víc položek, než se vejde: šipky ▲ ▼ (a kolečko myši) a kolik je vidět.
+      const ay = top + rowsMax * ROW + 2;
+      layer.add(cardText(scene, area.x + 20, ay + 16, tr('{from}–{to} z {total} · kolečko myši', { from: this.scroll + 1, to: Math.min(lines.length, this.scroll + rowsMax), total: lines.length }), { size: 18, color: '#9fb3c8' }));
+      layer.add(cardButton(scene, null, area.x + area.w - 152, ay, 64, 54, '▲', () => this.scrollBy(-1), { size: 22, disabled: this.scroll <= 0 }).objects);
+      layer.add(cardButton(scene, null, area.x + area.w - 82, ay, 64, 54, '▼', () => this.scrollBy(1), { size: 22, disabled: this.scroll >= this.maxScroll }).objects);
     }
 
     // Konečná suma: kladná = dostaneš zlato, záporná = zaplatíš.
@@ -373,7 +485,7 @@ export class ShopCart {
     const sum = total > 0 ? `+${total}` : total < 0 ? `−${Math.abs(total)}` : '0';
     layer.add(coinAmount(scene, area.x + area.w - 24, sy, sum, { size: 26, bold: true, color: total > 0 ? GREEN : total < 0 ? RED : '#f3e4bd', originX: 1 }));
     const empty = this.empty;
-    layer.add(cardButton(scene, null, area.x + 16, area.y + area.h - 80, area.w - 228, 58, 'Potvrdit obchod', () => this.confirm(), { size: 21, disabled: empty }).objects);
+    layer.add(cardButton(scene, null, area.x + 16, area.y + area.h - 80, area.w - 228, 58, 'Potvrdit obchod', () => this.confirm(), { size: 21, disabled: empty || missing > 0 }).objects);
     layer.add(cardButton(scene, null, area.x + area.w - 202, area.y + area.h - 80, 186, 58, 'Vyprázdnit', () => { this.clear(); refresh(); }, { size: 20, disabled: empty }).objects);
   }
 }

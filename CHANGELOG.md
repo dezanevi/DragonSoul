@@ -25,6 +25,347 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 
 ## Verze 0.3 – rozpracováno
 
+### Změněno – Zoom světa a klávesa B
+- Kolečkem myši jde svět odzoomovat nejvýš na výchozí pohled (zoom 1, dřív až 0,4), přiblížit dál do 2; krok 0,1 bez zaokrouhlovacích chyb.
+- Odstraněn testovací souboj na klávese B ve světě; B teď otevře Bestiář (ve světě i v interiéru, jak uvádí úkol Bestiář). B v okně před soubojem dál spouští Bojovat.
+
+### Změněno – Verdant Forest až po poražení Orčího válečníka
+- Brána z Greenvale do Verdant Forest je zamčená, dokud hráč neporazí Orčího válečníka v jeskyni (platí i při otevřených regionech pro testování). U brány hláška „Starosta uzavřel oblast, zajdi na radnici a zařiď si povolení.“ Starosta Edric pak (jednou) vysvětlí, že cestu uzavřel kvůli orčímu válečníkovi a povolení dá až po jeho poražení – podle stavu úkolu Orčí hrozba nejdřív pošle pomáhat vesnici, nabídne úkol, nebo připomene, kde je jeskyně.
+- Po vítězství nad bossem se cesta otevře (poznámka ve výsledcích souboje). Z Verdant Forest zpět se dá projít vždy. Testovací hra admin91 má bosse poraženého. CZ i EN.
+
+### Změněno – Talent Očarování, tréninkové body, důvěra, pohyb, úroveň hrdiny
+- Talent Očarování je ve stupni Mistrovské sesílání (místo Úspory pro cestovatele, ta je teď v Užitkové magii vedle Mistra kamenných cest) a jde vzít jen s hlavní specializací Kouzelník – ne po dokončení jiného stromu.
+- Karta Parta, tooltip statistik: bez výpočtů; co statistika dělá a „Trénink: každých 5 přidělených bodů = +1. Přiděleno N (+M)“.
+- Důvěra (Bond): +1 za vyhraný souboj (dřív +2), −2 za prohraný, −1 za omdlení monstra.
+- Pohyb v souboji: 1 pole za každých 10 Rychlosti (Rychlost se počítá nejvýš do 100, nejméně 1 pole) pro monstra hráče i divoká (dřív 2 pole, od Rychlosti 12 3 pole; divoká vždy 2).
+- Tréninkové body: monstrum jich dostane celkem nejvýš 510 (přidělené + volné), po nich už žádné nepřibývají.
+- Hrdina: nejvýš úroveň 100; zkušenosti jako monstra – do úrovně 19 úroveň × 20 EXP, od 20 úroveň × 60 a za skupinu menší bonus. Hrdina nad 100 (testovací hra) se srovná na 100.
+
+### Změněno – Vzácná monstra na loukách
+- Vzácné druhy (rare a vyšší, např. Thornroot Stag, Pollen Oracle, Cyclops, Iron Guardian, Frostmourn) se na loukách už nelosují běžně. Přijdou jen jako vzácné setkání – souboj jen s tímto jedním monstrem (★, o úroveň výš než louka): na vzácné louce 5 % ve dne a 15 % v noci (23:00–05:00), na běžné louce 2,5 % a 5 %. Štěstí přidává jako dřív +0,5 procentního bodu za bod.
+- Louka bez vzácného druhu dává jako vzácné setkání nejvzácnější druh oblasti (Greenvale: Zephyr Hound).
+- Vzácné louky mají běžná setkání: Zapomenutá louka (Treant, Dryad, Barkplate Pangolin), Pastvina obrů (Mountain Troll, Troll, Ogre), Zamrzlá pláň (Ice Golem, Mountain Troll, Cloudmantle Owl). Útes ztracených v Greenvale beze změny mapy (běžná setkání už měl).
+
+### Změněno – Testovací hra admin91: všechny materiály a splněné úkoly
+- Testovací hra (jméno admin91) má všech 352 surovin (kategorie Suroviny) a všechny náhrady „a|b“ z receptů po 99 ks; inventář se o potřebné stránky zvětší.
+- Všech 34 úkolů (hlavní, profesní i řemeslné linie) je splněných, bez odměn.
+- Doplní se i do dříve uložené testovací hry při jejím načtení (jednou, `TestGameSystem.fillTestGame`).
+
+### Přidáno – Využití dříve nepoužívaných předmětů
+- Katalyzátory Alchymie jsou v receptech, které slibují: Bylinný katalyzátor (Amulet soustředění, Kostěný amulet lovce, Bylinný ochranný amulet), Verdantský koncentrát (Smaragdový prsten, Verdantský fokus), Impregnační směs (Cestovní a Výpravní vak, Šupinová vesta, Boty z trollí kůže), Světelný koncentrát (Fokus jasného světla), Hvězdný katalyzátor (Fokus nebeského větru, Čelenka hvězdného mudrce), Měsíční katalyzátor (Prsten noční lilie, Stínový náhrdelník), Fénixova esence (Plášť z dračí kůže, nově úr. 99).
+- Perly jako náhrada: Kvalitní perla za Běžnou (Prsten vyjednavače, Perlový náhrdelník), Hlubinná za Mořskou (Prsten mořského příboje, Rybářský talisman).
+- Nové recepty: Řemeslnictví 17 (amulety, prsteny, talismany, pláště a čelenka z materiálů monster, magických perel a korálu), Kovářství Skalní a Chrličová výztuha, Přetavený bronz a Očištěná černá ocel (ze Zatopeného bronzu a Prokletých úlomků zbroje), Alchymie Solný balzám a Upíří elixír; brus Neopracovaného drahokamu na 5 druhů broušených drahokamů. Popelavé křídlo a Pekelný tesák jako náhrada v Ohnivé směsi a Elixíru válečníka.
+- Nepoužité zůstávají jen klíče, Svítící olej a Teleportační prach (čekají na mechaniku), Ryby a Důlní relikvie. CZ i EN.
+
+### Změněno – Výztuhy Kovářství jako trvalé vylepšení výbavy
+- Výztuha už není spotřební bonus celé party na 5–12 soubojů. V Inventáři ji Použiješ, vybereš nasazený kus nebo kus v inventáři a výztuha na něm zůstane natrvalo (`data/reinforcing.js`, `SmithingSystem.applyReinforcement`).
+- Brousek, kalení (ohnivé, ledové, bleskové), Runové rytí a Legendární zakalení jdou na zbraň; ostatní výztuhy na štít, přilbu, zbroj, holenice a boty. Jeden kus unese jednu výztuhu a jedno očarování; novou výztuhou se stará nahradí, odstranit nejde.
+- Trvalá hodnota je polovina dřívější (nejméně 1), např. Chitinová výztuha Obrana +3 %, Magická odolnost +2 %. Recept dá 1 kus místo 2–3.
+- Vyztužený kus má název „Ocelová zbroj · Chitinová výztuha“ (s očarováním „… · Intelekt I“), popis s řádkem Výztuha a tržní hodnotu základ + výztuha. Spotřební výztuha ze starší uložené hry doběhne. CZ i EN.
+
+### Přidáno – 17 nových bylin (Sběr bylin do úrovně 100)
+- Nové rostliny vyplňují mezery v úrovních jako suroviny Těžby: Lesní kapradí (12), Medový jetel (14), Mechový kořen (19), Skalní protěž (20), Pouštní aloe (30), Perlová řasa (33), Mrazivý lišejník (35), Popelavá růže (45), Ledový lotos (48), Větrný zvonek (50), Hvězdný mech (60), Snový mák (65), Bludičkový květ (70), Krvavý trn (75), Dračí kapradí (88), Fénixův květ (94), Pupen Prastarého stromu (98).
+- 18 nových míst (H20–H37) v regionech podle úrovně, Astrální orchidej má vlastní místo Hvězdná zahrada (Mystic Isles). Na ručních mapách: Verdant Forest (Kapradinový úvoz, Včelí paseka, Mechová rokle – po 2), Stonehelm (Skalní terasy ×2), Frostlands (Zamrzlé balvany ×2, Ledové jezírko ×2). Ostatní regiony až s jejich mapami.
+- Byliny jsou v 77 receptech Alchymie, Vaření a Řemeslnictví jako náhrada podobné byliny („Lesní šalvěj nebo Lesní kapradí“), recepty jdou vyrobit i bez nich. Postup Sběru bylin na úroveň 100 ~2 800 sběrů (dřív ~3 600).
+- Angličtina: názvy, vzhled, místa; opraven i nepřeložený výskyt v popisu všech bylin („Roste: Hory …“ → „Grows: Mountains …“).
+- Ikony: nové byliny mají zatím zástupnou ikonu – seznam v dokumentu Chybějící ikony.
+
+### Změněno – Vyrovnání postupu dovedností
+- Vaření, Alchymie a Kovářství dávají za výrobu jako Řemeslnictví 10 + 3 × úroveň receptu XP (dřív 8 + 1,5 × úroveň; mezivýrobky kovářství polovina). Na úroveň 100 ~2 200–2 400 výrob místo ~4 250.
+- Těžba: zkušenosti ×0,5 – na úroveň 100 ~1 840 těžení (dřív ~920, nejrychlejší dovednost).
+- Sběr bylin: nad úrovní nejvyšší divoké rostliny (55) se útlum za 20+ / 40+ úrovní počítá jen od 55 a zkušenosti rostou s úrovní (+4 % za úroveň). Na úroveň 100 ~3 600 sběrů (dřív ~8 300, od 80 výš přes 4 600).
+
+### Změněno – Pomalejší postup monster od úrovně 20
+- Do úrovně 19 beze změny. Od úrovně 20 potřebuje monstrum 3× víc EXP na další úroveň (úroveň × 60 místo × 20, × rychlost růstu druhu).
+- Monstra od úrovně 20 dostanou za skupinu soupeřů menší bonus: průměr za soupeře × √počet (5 soupeřů ×2,2 místo ×10). Hrdina a monstra pod 20 beze změny. Tabulka odměn po souboji ukazuje EXP každého monstra.
+- Vyrovnané souboje v běžných skupinách (střední růst): úroveň 20 za 22, 50 za ~220, 100 za ~570 (dřív 74 na úroveň 100). Se silnějšími soupeři (obtížnost ×2) zhruba polovina.
+
+### Změněno – Víc zkušeností za recepty na tvé úrovni
+- Všechna řemesla (Vaření, Alchymie, Kovářství, Řemeslnictví): recept na úrovni profese dává zkušenosti ×2, recept o 1–3 úrovně níž ×1,5, o 4–7 níž ×1, o 8 a víc níž nic (jako dřív). Násobí se i první výroba (×2) a bonusy z průzkumu.
+- V seznamu receptů je číslo úrovně barevné: zlaté ×2, zelené ×1,5, světlé ×1, šedé bez zkušeností. Detail receptu to napíše („Recept na tvé úrovni: zkušenosti ×2.“) a ukazuje už vynásobené XP. CZ i EN.
+- Sběr – Těžba a Sběr bylin: naleziště (podle úrovně naleziště) / rostlina (podle úrovně hlavní rostliny) na tvé úrovni dává zkušenosti ×2, o 1–3 úrovně níž ×1,5; níž beze změny (dosavadní útlum o 20+ / 40+ úrovní zůstává). Okno těžby a sběru to vpravo nahoře napíše zlatě / zeleně. Rybolov beze změny (místa mají málo rozdílné úrovně).
+
+### Změněno – Divoká monstra s plnými statistikami
+- Divoká monstra mají v souboji (na mřížce, bez mřížky i v simulaci) plné životy, plnou Sílu a plnou rychlost – dřív 65 % životů, 80 % Síly a 75 % rychlosti. Parta úr. 30–31 pak porážela pětice monster úr. 35+ v simulaci na 100 %.
+- Simulace s partou úr. 30–31: louka 27–29 100 %, 30–32 75 %, 31–33 13 %, 33–35 a výš skoro 0 % (dřív 100 % až do 35–37). Začátek hry: vlk úr. 5 proti jednomu monstru úr. 1–3 100 %, proti dvěma 81 %.
+- Výuka (první souboj se vzdušným elementálem) má soupeře dál mírnějšího. Silnější je i boss v jeskyni.
+
+### Opraveno – Vratka: splnitelné objednávky vlastního obchodu
+- Objednávky jsou jen na zboží dosažitelné v regionu obchodu (nový `systems/RegionSupplySystem.js`): rybolov, těžba, sběr bylin, drop monster z luk regionu, obchody, nebo výrobek ze známého receptu, jehož všechny suroviny jdou získat tam (i přes mezivýrobky).
+- Množství podle zdroje: ryby (běžný úlovek), hlavní rudy a zboží obchodů bez limitu 10–30 ks; byliny, drop z monster, vzácnější úlovky (lastury, perly), vedlejší nálezy těžby a zboží s denním limitem nejvýš 4–10 ks; výrobky 2–5 výrob (podle výtěžnosti receptu).
+- Starší nabídky na nedosažitelné zboží po otevření záložky Objednávky zmizí; přijaté objednávky zůstávají.
+
+### Změněno – Rychlý souboj: schopnosti jen na jeden cíl, kouzla podle mřížky
+- V souboji Bez mřížky schopnosti monster zasáhnou jen cíl – zásah okolí (splash: Jedovatá síť, Trnitá záře, Trnová koruna, Lavina kamení) se nepočítá. Na mřížce beze změny.
+- Plošná kouzla hrdiny se v rychlém souboji počítají podle rozestavení na mřížce v okamžiku přepnutí (gridX / gridY), ne podle řady, do které se jednotky seřadí. Hláška v záznamu boje to uvádí (CZ i EN). Popis volby Bez mřížky v okně před soubojem zní jen „Rychlý souboj, akčnější a rychlejší varianta, zbavuje hru taktického hlediska“.
+
+### Opraveno – Chybějící rámeček oken (např. Těžba)
+- Okna s panelem nové sady UI (Těžba a další) občas neměla rámeček ani pozadí – vidět byl jen horní okraj a pod textem prosvítala mapa. Příčina: chyba Phaseru 3.90 při kreslení 9-slice dílu, když je dávka vrcholů skoro plná (záleželo na tom, kolik se předtím nakreslilo, např. lišta party). Oprava `src/ui/nineSliceFix.js`: díl se vždy vejde do dávky celý.
+
+### Opraveno – Vratky: sklad obchodu, Výčepní
+- Vlastní obchod, záložka Sklad: tlačítka přesunu (Do skladu 1 / - X / Vše, Zpět 1 / - X / Vše, Nabídnout) jsou menší (výška 54, písmo 20) a užší, ať řádky nejsou přeplácané.
+- Hostinec: všechny suroviny u Výčepní mají denní limit (voda 12, dřevo a houby 8, byliny 4–6, ryby a maso 3–4 ks; společný s ostatními obchodníky, obnova o půlnoci). Po vstupu do hostince se obchod Výčepní sám neotevře (automatické otevření zůstává jen u stánků na tržišti).
+
+### Přidáno – Sledování objednávek vlastního obchodu
+- Vpravo nahoře v HUD je pod sledovaným úkolem panel Objednávky obchodu: každá přijatá objednávka – zboží, kolik máš (sklad obchodu + inventář) / kolik je potřeba, zákazník a zbývající dny. Připravená objednávka je zelená („připraveno k odevzdání“), propadající (poslední den) červeně.
+- Panel je vidět, dokud je nějaká objednávka aktivní – i bez sledovaného úkolu; sledovaný úkol zůstává nad ním. CZ i EN.
+
+### Přidáno – Očarování (talent Kouzelníka)
+- Místo talentu Zlatý rozklad má Kouzelník talent Očarování (5 hodností, vyvážení stromu). 1. hodnost odemkne Očarování v Knize kouzel a stupeň I, každá další hodnost další stupeň (až V).
+- Enchanty: Intelekt, Spell Power, Charisma, Štěstí, Rychlost (+1 až +5 hrdinovi) a velitelský Magický útok / Magická odolnost (+2 až +10 %). Stupeň I–V navíc vyžaduje úroveň hrdiny 10 / 20 / 30 / 40 / 50, mana 10 / 15 / 20 / 30 / 40, suroviny: Zemní jádro; 2× Zemní jádro; 2× Zemní jádro + Kyklopí oko; 2× Vodní jádro + Ledové jádro; 3× Vodní jádro + 2× Ledové jádro + 2× Kyklopí oko.
+- Na jeden kus (zbraň, štít, prsten, amulet, přilba, zbroj, holenice, boty) jeden enchant; jde předělat, odstranit ne. Očarovat jde nasazenou výbavu i kusy v inventáři.
+- Tržní cena se nemění, zákazníci vlastního obchodu zaplatí za očarovaný kus o 25 % víc.
+- Talenty mohou mít vlastní maximální hodnost (talentMaxRank). Opraveno: inventář a výbava se ve dvou místech dívaly jen do pevného seznamu předmětů.
+
+### Přidáno – Učení a přeučování schopností monster
+- Milníky 20, 40 a 80 dosažené u hráče: výběr 1 ze 4 (tlačítko v kartě Parta) místo pevné schopnosti. Chycená monstra a starší uložené hry vybírají od své současné úrovně, co už mají, zůstává. Úroveň 10 dál podle tabulky.
+- Strážný na radnici: Přeučit schopnost monstra (milník 10/20/40/80 za 50/100/200/400 zlata) a Vrátit zapomenutou schopnost (za polovinu).
+- Knihy schopností (7 elementů): boss je dá vždy, vzácné noční monstrum s 20 %, ostatní od úrovně 10 s 0,5 %. V kartě Parta tlačítko Naučit z knihy – monstrum stejného elementu se naučí schopnost elementu, na kterou má úroveň. Když má plno (6), zvolí, kterou zapomene: z tabulky / výběru ji strážný vrátí, z knihy se ztratí. Bond schopnost se nepřeučuje.
+
+### Změněno – Intelekt: mana a Spell Power; talenty Spell Power v procentech
+- Každý bod Intelektu nad základních 5 (z úrovní i z výbavy) dá +2 maximální many a +1 Spell Power. Postup úrovně už nepřidává Spell Power zvlášť – přijde přes Intelekt (každá 5. úroveň +1 Intelekt = +2 many, +1 Spell Power).
+- Nasazení / sundání výbavy s Intelektem hned upraví maximální manu.
+- Staré uložené hry se převedou bez zdvojení: dřívější Spell Power z úrovní se nahradí Intelektem, mana se dorovná na +2 za bod.
+- Talenty Kouzelníka Soustředěné seslání a Mocné seslání: místo +1 Spell Power za hodnost +2 % Spell Power za hodnost (nejvýš +10 % každý), zaokrouhleno. Dračí arkanista dál +2 Spell Power.
+- Tooltip Intelektu na kartě Hrdina ukazuje manu a Spell Power, které dává; rozpis Spell Power ukazuje Intelekt, výbavu a talenty.
+
+### Přidáno – Intelekt a Spell Power ve výbavě
+- 24 kusů magické výbavy (amulety, prsteny, fokusy, plášť a čelenka mága) přidává hrdinovi Intelekt a/nebo Spell Power: 1 bod do úrovně 24, +1 za každých 25 úrovní (nejvýš 4). Například Prsten soustředění Spell Power +1, Prsten jasné mysli Intelekt +1, Stínový grimoár obojí +3.
+- Spell Power z výbavy zvyšuje poškození kouzel hrdiny. Intelekt se zatím jen sčítá a zobrazuje, sám nic nedělá.
+- Karta Hrdina ukazuje Intelekt a Spell Power včetně výbavy a v tooltipu rozpis zdrojů. Popisy předmětů (česky i anglicky) uvádějí nové bonusy.
+
+### Opraveno – Databáze předmětů: filtr „Ostatní“ přesahoval rám
+- Filtrovací tlačítka v Databázi předmětů (karta Dovednosti, i po prokliku ze suroviny receptu) jsou užší a blíž u sebe, takže se poslední tlačítko „Ostatní“ celé vejde do rámu karty.
+
+### Změněno – EXP za souboj podle úrovně monster
+- Odměna EXP roste s úrovní poražených monster: 18 EXP za monstrum 1. úrovně a +25 % za každou další úroveň (5. úroveň 36, 16. úroveň 86, 40. úroveň 194 EXP).
+- Ve skupině se EXP jednotlivých monster sečtou a dál platí bonus +30 % za každé další monstrum. Násobič obtížnosti, simulace (50 %) a omdlení (50 %) se počítají jako dřív.
+
+### Změněno – Souboj: monstrum na tahu a odhad poškození
+- Hráčovo monstrum na tahu má zlatou záři pod modelem a zlatě zvýrazněné pole.
+- U schopností se místo „síly“ ukazuje odhad: útok „≈N poškození“ proti vybranému cíli (bez cíle
+  průměr proti živým nepřátelům, na dálku −70 %), léčení „léčí N HP“, posílení „+N na D tahy“.
+  Platí pro nápovědu, nabídku útoku i nabídku pro spojence (CZ i EN). Odhad počítá stejně jako
+  skutečný zásah (síla schopnosti + ½ Útoku / Magické síly − ½ obrany cíle, element, úroveň,
+  talenty, počet zásahů; bez kritického zásahu).
+- Karta Parta: u schopností místo „síla N“ také odhad – „≈N poškození“ před obranou cíle
+  (síla schopnosti + ½ Útoku, u magie ½ Magické síly), léčení a posílení stejně jako v souboji.
+
+### Opraveno – Prohra v jiném regionu: přenos k léčitelce / do hostince
+- Po prohraném souboji mimo Greenvale (např. Verdant Forest) se sice otevřel interiér léčitelky
+  nebo hostince, ale hrdina zůstal v regionu souboje – po odchodu z interiéru stál zase na místě
+  souboje. Teď se přenese do regionu posledního hostince / léčitelky a po odchodu stojí u jejich
+  dveří. Platí pro všechny regiony (budova se hledá na mapách všech regionů).
+
+### Změněno – Souboj: EXP pro omdlelá monstra
+- Monstrum, které v partě omdlelo, dostane po vítězství polovinu EXP (dřív nic); v simulaci tedy
+  50 % z 50 %. Tréninkový bod a důvěru dál nedostane. Ve výsledcích souboje je u něj získané EXP
+  a „omdlelo“. Ochočení dvou monster v jednom souboji ověřeno – obě se přidají (party / úschovna).
+
+### Změněno – Dropy monster v receptech, lastury
+- 180 receptů (Kovářství 86, Řemeslnictví 29, Alchymie 26, Vaření 39) potřebuje navíc 1 drop
+  z oblasti podle úrovně receptu: vzácný drop monstra (35 %) ×1, běžný (70 %) ×2. Výběr podle druhu
+  výrobku (zbroje: drápy, tesáky, kosti, rohy, šupiny, jádra; dílna: kůže, vlákna; lektvary: esence,
+  žlázy; jídla jen jedlé dropy). Beze změny: měděná řada, mezivýrobky, recepty do úrovně 4, recepty
+  pro úkoly a recepty, které drop nebo maso už mají. Seznam v src/data/recipeDrops.js (schválená
+  tabulka „Dropy v receptech“ v zadání práce).
+- Lastury: Říční lastura 8 zlata (dřív 2), Mořská 14 (dřív 4). Nové využití: Perleťová ozdoba
+  (Šperkařský stůl, úr. 8), Mořský amulet (úr. 40), Lasturový vývar (Vaření, úr. 6, vyléčí partu),
+  drcená lastura v Elixíru odolnosti a Kamenném elixíru. CZ i EN.
+
+### Přidáno – Hostinec: obchod Výčepní
+- U Výčepní v Hostinci Greenvale je nová volba „Obchod – jídlo a suroviny“ (ve dne i v noci).
+  Prodává suroviny na všechny recepty Vaření do úrovně 10 (sůl, mouka, zelenina, voda, dřevo, houby,
+  léčivé a modré byliny, šalvěj, tymián, plotice, okoun, kapr, lín, vlčí, kančí a jelení maso)
+  a základní jídla (Opečené vlčí maso, Pečená plotice, Jednoduchý rybí vývar, Bylinková polévka).
+- Ceny jsou nad výkupem (nejde výhodně přeprodat); mouka, sůl a zelenina mají společný denní
+  limit s Trhovkyní. Výčepní má vlastní kasu. CZ i EN.
+
+### Změněno – Košík nad kasu obchodníka, sklad po N kusech
+- Do košíku jde dát prodej i nad kasu obchodníka. Obchod pak ale nejde uzavřít: tlačítko Potvrdit
+  obchod je vypnuté, v košíku je červeně „kase obchodníka chybí N zlata“ a hláška radí ubrat prodej
+  nebo přidat nákup. Jakmile kasa stačí, hláška zmizí a obchod jde potvrdit.
+- Vlastní obchod, záložka Sklad: „Do skladu - X“ a „Zpět - X“ – okno s počtem kusů (jako Prodat X).
+
+### Změněno – Vratky: podpisová schopnost od startu, jméno na tahu, Verdant Forest
+- Startovní schopnost všech monster (divokých i vlastních) je podpisová: 16 druhů má svou dosavadní
+  (dřív až od úrovně 5), ostatních 89 schopnost druhu (★ v Bestiáři). Obecné Kousnutí / Klovnutí…
+  se už neučí, další schopnosti podle tabulky (úrovně 10/20/40/80).
+- Výběr 1 ze 4, přeučení u strážného a řádek „ochoč.“ v Bestiáři jsou zatím vypnuté (kód a data
+  zůstávají pro návrh učení a přeučování). Uložené hry se převedou na tabulku, Bond schopnost zůstává.
+- Souboj: jméno hráčova monstra na tahu je zlaté a větší.
+- Verdant Forest: zatmavení zesíleno na dvojnásobek (32 %).
+
+### Přidáno – Schopnosti druhů a výběr schopností při trénování monster
+- Každý ze 105 druhů má vlastní výchozí schopnost (např. Dire Wolf – Vlčí čelisti). Vlastní monstra
+  ji mají místo obecné výchozí schopnosti (Kousnutí, Klovnutí…).
+- Na úrovních 10, 20, 40 a 80 si vlastní monstrum vybere 1 ze 4 schopností druhu: vylepšená
+  schopnost druhu (II–V), útok elementu, technika typu tvora (šelma, pták, strážce, přízrak…)
+  a podpora (léčení nebo posílení). Volby jsou silnější než divoké schopnosti těchže úrovní.
+- Karta Parta: zlaté tlačítko „Vybrat novou schopnost (úr. N)“ pod schopnostmi → okno se 4 kartami
+  (druh, typ, element, dosah, odhad účinku, popis). Víc než 5 schopností se v panelu zhustí.
+- Po souboji hláška, že si monstrum může vybrat novou schopnost.
+- Divoká monstra mají schopnosti podle dosavadních pravidel. Chycené monstrum přijde s divokými
+  schopnostmi; výběr (i schopnost druhu) se mu otevře, až u hráče postoupí o úroveň.
+- Strážný na radnici v Greenvale: „Přeučit schopnost monstra“ – změna volby za 50 / 100 / 200 /
+  400 zlata (úroveň 10 / 20 / 40 / 80), s potvrzením platby.
+- Bestiář: řádek „ochoč.“ se schopností druhu a výběrem na úrovních 10/20/40/80.
+- Uložené hry: monstra hráče dostanou schopnost druhu a výběr na úrovních, které už mají.
+- Data: src/data/speciesSkills.json (697 schopností), generátor tools/gen-species-skills.cjs. CZ i EN.
+
+### Opraveno – Zaseknutí hry u úkolu Vlastní obchod
+- Hra se zasekla (chyba „tr is not defined“), když se ve světě vypisoval text úkolu Vlastní obchod
+  (sledování úkolu, návrat do světa). V datech řemeslných úkolů chyběl import překladu.
+
+### Přidáno – Výroba: zisk XP v okně výroby
+- Okna Vaření, Alchymie, Kovářství a Řemeslnictví ukazují v detailu receptu zkušenosti za výrobu
+  („+20 XP za první výrobu, pak +10 XP za každou další“).
+- Tlačítko vlastního množství ukazuje XP za zvolený počet a roste s ním („Uvařit ×5 · +60 XP“).
+  Počítá stejně jako výroba (první výroba ×2, talenty, recept o 8+ úrovní níž bez XP). CZ i EN.
+
+### Změněno – Navádění na „Co dál?“ až po odevzdání Prvního lovu
+- Světlé navádění na kartu Úkoly → Co dál? se ukáže až po odevzdání úkolu První lov (dřív už po
+  splnění, kdy měl hráč nejdřív úkol odevzdat). Nový text CZ i EN.
+
+### Změněno – Obchodníci: vlastní kasa místo denního limitu výkupu
+- Každý obchodník (Trhovkyně, obchodníci, Bylinkářka, Rybář, Hornický mistr) má vlastní kasu
+  (začíná na 40 zlatech). Nákupy hráče do ní přidávají (koupí za 60 → kasa +60), výkup z ní ubírá.
+- Při směně se počítá jen konečný rozdíl: v košíku jde prodat až za kasu + to, co hráč v košíku
+  kupuje. Když nákup z košíku odebere, přebytečný prodej se ubere.
+- Kasa zůstává mezi dny; na začátku herního dne se doplní aspoň na 40 zlatých. Starší uložení
+  (dnes vyplaceno) se převede. Košík ukazuje „kasa obchodníka: N zlata“ po obchodu.
+
+### Přidáno – Výdrž nástrojů: hláška o rozbití a přehled výdrže
+- Když se nástroj rozbije, objeví se nahoře výrazná červená hláška „Nástroj se rozbil!“ s názvem
+  nástroje (bez podkladu, po chvíli zmizí). Platí pro všechny profese včetně Řemeslné dílny
+  (Koželužské nože, Šperkařská lupa) – dřív tam rozbití nebylo vidět vůbec. Řádek ve výsledku akce zůstává.
+- Výdrž nástroje v náhledovém panelu inventáře a v nápovědě předmětu ve všech obchodech: vybavený
+  kus „Výdrž N / max“, jinak „Výdrž max použití (nový kus)“.
+- Karta Hrdina → Dovednosti: nápověda Těžby, Sběru bylin, Rybolovu a Řemesel ukazuje výdrž vybavených nástrojů.
+- Nákup nástroje, který hráč kvůli úrovni ještě nepoužije (krumpáče a hornické nástroje – Těžba,
+  srpy – Sběr bylin), ukáže v potvrzení nákupu červené varování „… vyžaduje Těžbu 5 (máš 1)“.
+
+### Změněno – Úkoly: vlastněný materiál se započítá hned
+- Při přijetí úkolu se do cíle hned započítá, co už hráč má: rudy (Těžba), byliny (i ze statku),
+  ryby (i neobvyklé a lepší) a výrobky u cílů s výrobou. Když má dost, cíl je rovnou splněný
+  a úkol přejde k dalšímu kroku nebo k odevzdání.
+
+### Přidáno – Diplomacie 2. etapa: zaměstnanci a objednávky
+- Vlastní obchod – záložka Zaměstnanci: Prodavač (Diplomacie 20, návštěvnost +25 %), Zkušený
+  prodavač (35, šance na prodej +15 %), Skladník (45, doplňuje prázdné / vyprodané sloty ze skladu),
+  Obchodní zástupce (60, víc objednávek a i vzácné), Správce obchodu (75, denně upraví ceny 80–130 %
+  tržní ceny podle prodeje), Mistr obchodník (90, šlechtici a sběratelé 3× častěji). Mzdy 3–30 zlata
+  za den se platí s provozem na konci herního dne.
+- Záložka Objednávky: speciální zakázky zákazníků (Hostinský, Kovář, Alchymista, Sběratel…) jen na
+  předměty, které hráč už získal; stupeň podle vzácnosti (běžná od Diplomacie 10, vzácná 50 se
+  Zástupcem, legendární 80), odměna ~1,5× tržní hodnoty + XP Diplomacie (25 / 75 / 200), lhůta
+  2–10 herních dnů. Nová nabídka každý herní den (nejvýš 3, se Zástupcem 5), přijaté nejvýš 3;
+  odevzdává se ze skladu obchodu i z inventáře; propadlá objednávka −3 reputace, splněná +2.
+- Hra si pamatuje předměty, které hráč kdy získal (state.itemsSeen) – podle nich se vybírají objednávky.
+
+### Změněno / opraveno – štěstí, načítání, statek Greenvale
+- Štěstí hrdiny přidává k šanci na útěk i ochočení: plné Štěstí (20) +20 procentních bodů, méně
+  poměrně; výsledek nejvýš 95 % (lektvar útěku dál dává jistý útěk). Karta hrdiny to uvádí u Štěstí.
+- Načítací obrazovka: komiks se načte přednostně (už není dlouho černá obrazovka po startu).
+- Statek Greenvale: jižní plot vede o pole níž (y 84), budova Statku už nepřesahuje přes plot.
+
+### Přidáno – záloha uložených her a kreseb z editoru (vývoj)
+- Při vývoji (npm run dev) hra po každém uložení (hra, sloty, náhled) a editor map po každé úpravě
+  pošlou kopii do složky `saves/` (poslední stav + `saves/historie/`: nejvýš 1 verze za 10 min,
+  30 nejnovějších na klíč). Při startu hry i editoru se ze zálohy vrátí všechno, co v prohlížeči
+  chybí (vymazané úložiště, jiný prohlížeč nebo port) – existující data se nepřepisují.
+- Složka `saves/` se neposílá na GitHub (.gitignore). Sestavená hra (GitHub Pages) zálohu nemá.
+- Kresby koster Frostlands, Stonehelm Range a Verdant Forest jsou zpátky v editoru (z tools/*-sketch.txt).
+
+### Změněno – ochočení, Stonehelm, mapa světa, vlastní obchod
+- Ochočení podle síly nepřátel: základní šance (vzácnost, HP, stav, krystal) se dělí poměrem síly
+  (poškození nepřátel / party, ×0,3–×2) jako u EXP a útěku; výsledek vždy 5–95 % (tutoriál dál 100 %).
+- Stonehelm: útesy ve vnitrozemí jsou skály (útes zůstal u vody a u jeskyně). Jihozápad je zatopený,
+  na molu je brána – do Sandwraith Wastes se pluje lodí („E: plout lodí do oblasti …“) za 20 zlata
+  (potvrzení útraty, bez zlata hláška).
+- Magické kameny: nová dlaždice Magický kámen (M) v editoru map. Ve hře menhir s runou – E nebo
+  klik zblízka ho aktivuje (modrá záře), aktivovaný kámen otevře seznam ostatních aktivovaných
+  kamenů a teleport k nim je zdarma. Karta hrdiny ukazuje počet aktivovaných kamenů.
+- Mapa světa: Mystic Isles o sloupec doprava (pod Skyreach Citadel, vedle Dragon's Nest). Brány
+  vygenerovaných koster sedí k mapě: rovní sousedé se potkají uprostřed společného okraje, šikmí
+  v rohu, brána k ručně kreslenému sousedovi leží co nejblíž jeho bráně.
+- Vlastní obchod – Účetní kniha: historie obchodů a poslední herní dny se vejdou do rámečku (počet
+  řádků podle místa, dlouhé řádky se zmenší).
+
+### Změněno – souboje: útěk, počet nepřátel, kulisy, překážky
+- Šance na útěk se počítá ze síly nepřátel (stejný poměr jako násobič EXP – poškození nepřátel / party
+  za kolo): slabí nepřátelé 95 %, vyrovnaný boj kolem 58 %, silní 5 %. Platí v okně před soubojem
+  i v boji (počítá se z aktuálního stavu); lektvar útěku dál dává jistý útěk.
+- Mimo Greenvale je v setkání 2–5 nepřátel (Greenvale beze změny, 1–3).
+- Každá oblast má vlastní malovanou kulisu souboje (les, hory, sníh, nebeská plošina, stínová pustina,
+  sopka, duny, pobřeží, kouzelný ostrov); Greenvale si nechává louku u jeskyně.
+- Bojiště má 3–6 náhodně rozmístěných překážek (balvany, občas tůňka) mimo startovní pole, vždy
+  průchozí – i v Greenvale. Tutoriál a boss Orčí válečník mají pevné rozestavení.
+
+### Přidáno – mapy Frostlands a Stonehelm Range
+- Frostlands a Stonehelm Range mají ručně nakreslené mapy z editoru (tools/region-from-sketch.mjs,
+  kostry v tools/frostlands-sketch.txt a tools/stonehelm-sketch.txt): zkulturněné cesty, mosty,
+  jeskyně ve skalní stěně, brány k sousedům v mřížce (Stonehelm x 0, y 40–42 ↔ Verdant Forest,
+  x 56–58 nahoře ↔ Frostlands x 57 dole). Bez přidaných stromů.
+- Stonehelm: dvě ohrady ze skal u cest jsou zahloubené lomy – Stříbrný lom (Stříbrná žíla, Krystalová
+  štěrbina) a Horský lom (Horská žíla, Jádrová krystalová dutina), sjezd se schody z cesty. Ostatní
+  kamenitá suť je rovná (map.quarries – zahloubí se jen vyznačená pole).
+- Editor map: u regionů s mapou ve hře je „Region“ (mapa ve hře) a „Region – kostra“ (tvoje kresba).
+- Plán výskytu monster pro všechny regiony (src/data/regionEncounters.json): Greenvale 1–16, Verdant
+  Forest 17–25, Stonehelm 25–35, Sandwraith 30–40, Frostlands 35–45, Azure Coast 40–50, Skyreach 45–58,
+  Mystic Isles 55–70, Shadow Realm 60–80, Dragon's Nest 75–90; běžná monstra podle vzdálenosti od
+  vstupní brány, nejodlehlejší louka vzácná.
+- Louky setkání ve Stonehelmu (5 pastvin, úr. 25–35, vzácná Pastvina obrů s Cyclopsem a Iron Guardianem)
+  a ve Frostlands (5 plání, úr. 35–45, vzácná Zamrzlá pláň s Frostmournem).
+
+### Změněno – velikost regionů, mapa světa a editor map
+- Všechny regiony mají 114 × 122 polí (jako Greenvale a Verdant Forest). Regiony leží v mřížce mapy světa
+  (RegionSystem.grid): Greenvale, Frostlands / Verdant Forest, Stonehelm, Skyreach, Shadow Realm /
+  Sandwraith, Mystic Isles (pod Stonehelm), Dragon's Nest / Azure Coast. Karta Mapa je kreslí v této mřížce.
+- Brány automaticky generovaných regionů vedou ke svému sousedovi v mřížce; brána k ručně kreslenému
+  sousedovi leží přesně naproti jeho bráně (Stonehelm x 0, y 40 ↔ Verdant Forest x 113, y 40).
+- Editor map: výběr ze všech regionů (rozbalovací seznam), ostatní regiony začínají z vygenerované kostry,
+  kolem plátna 10 polí z každého sousedního regionu (nahoře, dole, vlevo, vpravo), paleta se všemi
+  dlaždicemi (i sníh, popel, láva, temná půda, krystalická půda).
+
+### Přidáno / opraveno – Bestiář, hostinec, Verdant Forest
+- Bestiář – Výskyt: přepínání mezi regiony, kde druh žije; první je region, kde hráč právě je (pokud
+  tam druh žije), jinak region s největším výskytem.
+- Hostinec: sud ve sklepě (Sklep – úschovna monster) znovu umí přesouvat monstra mezi partou a úschovnou.
+- Verdant Forest je o kousek tmavší (jemný tmavě zelený závoj přes celou oblast, pod nocí a HUD).
+
+### Opraveno – setkání ve Verdant Forest
+- Náhodná setkání na loukách fungují v každém regionu s loukami setkání (dřív jen v Greenvale, takže
+  na loukách Verdant Forest se nic neobjevilo).
+
+### Změněno – karta Mapa
+- Regiony na mapě Aurie na sebe navazují podle bran: soused se přiloží k okraji, kde je brána, a posune
+  tak, aby jeho brána zpět ležela přesně naproti (Verdant Forest přímo pod Greenvale, brána x 98).
+  Celá mapa se zvětší, aby vyplnila rámeček; názvy regionů jsou uvnitř regionů nahoře.
+
+### Změněno – průchod mezi regiony
+- Po průchodu bránou stojí hráč přímo na poli brány (fialové pole), ne dvě pole od ní – při návratu
+  z Verdant Forest do Greenvale se už neobjeví ve stromech.
+
+### Přidáno – mapa Verdant Forest
+- Verdant Forest má vlastní ručně navrženou mapu 114 × 122 polí (stejně jako Greenvale) místo
+  automaticky vygenerované kostry: řeka s mostem, louky setkání, dlážděná cesta od brány z Greenvale,
+  dva lomy, molo, dvě jeskyně ve skalní stěně, hustý les se smrkovými háji a mýtinami, útesy
+  podél moře. Horní okraj navazuje na spodní okraj Greenvale (brána x 98), východní brána
+  na konci dlážděné cesty vede do Stonehelm Range, jižní brána do Sandwraith Wastes.
+- Verdant Forest – obsah: 9 luk setkání úr. 17–25 (úroveň roste se vzdáleností od brány z Greenvale,
+  monstra lesa: Forest Sprite, Giant Spider, Sporeback Toad, Briarbound Wisp, rysové, Dryad,
+  Barkplate Pangolin, Treant, Forest Troll; nejodlehlejší Zapomenutá louka je vzácná s Thornroot
+  Stagem a Pollen Oraclem), Severní lom (Uhelná sloj, Krystalová puklina) a Jižní lom (Ametystová
+  dutina, Stříbrná žíla), 9 bylinkářských míst (Lesní cesta, Hluboký les, Hustý bylinný porost,
+  Štíty, Slunná louka), 8 rybářských míst (Lesní řeka, Horské jezero, Ledové jezero).
+- Jeskynní úkryt (severovýchod Verdant Forest): při prvním průzkumu text a okno kořisti s Loveckou
+  brašnou a Grilovanými sardinkami; nález zůstane, dokud hráč něco nevezme.
+- Editor map (`map-editor.html`) umí regiony Greenvale, Verdant Forest – kostra (nad plátnem
+  náhled spodního okraje Greenvale) a Verdant Forest (mapa ve hře, ladění detailů).
+- Skript `tools/verdant-forest.mjs`: z kostry doplní útesy a les, zkulturní cesty (spojí
+  přerušované tahy, zarovná okraje, most přes řeku) a prokope průchody lesem.
+
 ### Opraveno – řemeslné úkoly (navádění, obchod, odevzdání)
 - Rybolov II – Úlovek dne: místo denní poptávky (často mořská ryba, v Greenvale nechytitelná) chyť a prodej
   Rybářovi Plotici.
@@ -47,6 +388,103 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
   krokem (Chyť Plotici).
 - Vyskakovací okno dovednosti: „Odemkl se 1 recept / Odemkly se 2 recepty / Odemklo se 5 receptů“ místo
   „Odemkl jsi N předmětů“.
+- Angličtina – 1. část: volba jazyka malými vlajkami (česká, anglická) v levém dolním rohu hlavního
+  menu, volba se pamatuje v prohlížeči. Slovník čeština → angličtina (src/i18n/en.js) – texty rozhraní
+  se překládají samy při vykreslení, co ve slovníku není, zůstává česky. Přeloženo: hlavní menu, okna
+  uložení / nahrání, Pauza, vytvoření postavy, záložky a nadpisy karet, podklady karet Hrdina, Talenty,
+  Parta, Inventář (nadpisy panelů, statistiky, tlačítka). Další části (úkoly, rozhovory, předměty,
+  recepty, monstra) budou postupně.
+- Angličtina – 2. část, úkoly a rozhovory: slovník src/i18n/en-quests.js (asi 620 vět): všechny úkoly
+  (názvy, popisy, kroky, odměny, rozhovory zadavatelů), rozhovory a popisky v interiérech, nabídka úkolu,
+  karta Úkoly a sledovaný úkol. Věty s proměnnými (Nový úkol: …, Úkol dokončen: … Odměna: …, Teď: …,
+  postup Část 1/2, hostinec, koupě Zeleného domu) se skládají přes tr() s parametry. Částky zlata
+  „N zlata“ → „N gold“. Názvy předmětů v textech úkolů jsou anglicky; samotné předměty přijdou
+  v další části.
+- Angličtina – 3. část, předměty, recepty a obchody: názvy všech 863 předmětů (src/i18n/en-items.js),
+  jejich popisy, obrazovky vaření, alchymie, kovárny a dílny, všechny obchody včetně vlastního obchodu
+  (sklad, prodejní pult, účetní kniha), košík, inventář, kořist a karta Dovednosti (recepty, databáze,
+  Diplomacie). Nový překlad složených vět (src/i18n/shapes.js): věta se převede na tvar – názvy
+  předmětů → ⟨N⟩, čísla → # – a přeloží se tvar („Uvařeno: Pečená plotice ×3“ → „Cooked: Baked Roach
+  ×3“); kombinace statistik výbavy překládá slovníček frází. Česky zatím zůstávají naleziště
+  a specializace sběru bylin, těžby a rybolovu (další část).
+- Angličtina – 4. část, sběr, těžba, rybolov, souboje a monstra: obrazovky sběru bylin, těžby a rybolovu
+  (naleziště, lokality, biomy, specializace, hlášky), schopnosti a kouzla monster (názvy a popisy),
+  popisy 105 monster, bestiář, souboj (tlačítka, nápovědy, záznam boje, volba před soubojem, kořist,
+  výsledky, porážka), HUD světa (oblast, den a čas, účinky, body talentů), mapa světa, místa na mapě
+  a nápis nové úrovně dovednosti. Slovník je v src/i18n/en-world.js. Překlad teď běží u každého textu ve hře
+  (src/main.js), takže stačí přidat větu do slovníku. Texty skládané v kódu převádějí šablony
+  tr('… {x} …'). V angličtině se desetinná čárka píše jako tečka (2.5 s, 30.3 %). Česky zatím
+  zůstávají talenty, karta party a hrdiny a kniha kouzel (další část).
+- Angličtina – 5. část, talenty, parta, hrdina a kniha kouzel: talentové stromy (názvy, popisy, tooltipy,
+  volba specializace), karta party (statistiky monster s tooltipy, schopnosti, historie, přesouvání
+  a propouštění), karta hrdiny (statistiky a jejich vysvětlení, výbava, dovednosti, magie), kniha kouzel
+  a tvorba postavy. Slovník je v src/i18n/en-hero.js. Víceřádkové texty se překládají po řádcích, aby
+  se věty jako „na 1., 3. a 5. hodnosti“ nerozdělily. Opraveny zbytky češtiny v popisech výbavy
+  („Prsten:“, „Hrdina:“) a starší záznamy v historii monster.
+- Nocování v hostinci: po zaplacení pokoje na noc obrazovka potemní, objeví se „Spíš v místní taverně…“
+  (EN „You sleep at the local tavern…“) a pak přijde rozednění – tma přejde do teplého ranního světla
+  a vyjde slunce. Čas se posune na ráno ve chvíli, kdy je obrazovka černá; potom výčepní řekne, co jsi
+  dostal (odpočinek, snídaně). Během animace nejde klikat ani mačkat klávesy.
+- Úvodní úkol u Mága: hráč nejdřív pojmenuje svého Dire Wolfa (stejné okno a pravidla jména jako při
+  ochočení – nejvýš 16 znaků, tlačítko „Jméno druhu“). Mág pak jméno pochválí.
+- Načítací obrazovka po načtení čeká na kliknutí („Klikni pro pokračování“, v angličtině „Click to
+  continue“), teprve pak se ukáže menu – už nepřepíná sama.
+- Rybář dává starý prut, háček a 5 chlebových návnad až při přijetí úkolu Rybolov I – Na molu (dřív hned
+  při prvním rozhovoru). První rozhovor rovnou nabídne úkol.
+- Herní čas běží i v oknech výroby (vaření, alchymie, kovárna, dílna) – dřív se zastavil.
+- Rybolov: zkušenosti podle místa – do 5 úrovní nad minimem místa plné, pak −4 % za každou úroveň navíc
+  (nejméně 10 %); dřívější srážka podle ryby zrušena. Návnady jsou výrazně silnější (Chlebová čekání
+  −15 %, Žížaly −25 % a běžné ryby ×1,5, ostatní cílené úlovky ×2,5–3) a každá přidá +20 % zkušeností.
+- Obchodníci (Trhovkyně, Obchodník s látkami, Rybář, Bylinkářka, Hornický mistr) vykoupí od hráče za den
+  zboží nejvýš za 40 zlata, každý zvlášť; obnoví se o půlnoci (0:00 herního času). Košík ukazuje „výkup
+  dnes ještě N / 40 zlata“, prodej nad limit se do košíku nevloží a objeví se hláška.
+- Košík obchodu: když se položky nevejdou, posouvá se kolečkem myši nebo šipkami ▲ ▼ („9–14 z 14“); nově
+  vložená položka se ukáže.
+- Inventář: filtry kategorií jde zapnout víc najednou (ukážou se předměty kterékoli z nich), pod filtry
+  tlačítko „✕ Zrušit filtry“ (vidět jen se zapnutým filtrem).
+- Naleziště ve světě: na vytěžené / sebrané naleziště nebo místo nad úroveň hráče se okno sběru neotevře,
+  nad hrdinou se ukáže šedá hláška („Toto je vytěžené, počkej na obnovu (…)“ / „Pro toto naleziště nemáš
+  dostatečný level (5 / 10)“). Platí pro těžbu, byliny i úroveň rybářských míst.
+- Party – Přesnost: na 98 (maximum) se tlačítko „+“ zablokuje a body do Přesnosti už nejdou přidat.
+- Po přijetí úkolu hráč zůstane v interiéru (dřív ho hra vyvedla ven); hláška ukáže další krok.
+- Kamera ve světě u okraje mapy plynule zpomalí a zastaví (dřív dojela plnou rychlostí a zarazila se).
+- Noc (22:00–5:00): divoká monstra na loukách mají +30 % životů, síly, zbroje, magické síly a magické obrany;
+  okno před soubojem to oznámí. Ochočené monstrum má pak běžné statistiky.
+- Všechna řemesla (vaření, alchymie, kovářství, výroba): recept o 8 a víc úrovní pod úrovní profese už
+  nedává zkušenosti (dřív jen poloviční od 20 úrovní). Detail receptu to ukáže červeně
+  („Bez zkušeností: recept je o 8 a víc úrovní pod tvou úrovní.“).
+- Tržiště – Trhovkyně: suroviny na Cestovní jídlo (Mouka, Sůl, Zelenina) prodá za den nejvýš 12 kusů od
+  každé (4 balení po 3); obnoví se o půlnoci. U zboží je „dnes ještě N ks“, po vyčerpání nejde dát
+  do košíku.
+- Inventář – náhled předmětu: dlouhý spodní řádek (např. u nástrojů) přetékal přes rámeček. Nápověda
+  se teď zalomí uvnitř, cena je v řádku pod vzácností a dlouhý popis se případně mírně zmenší.
+  Nápověda nástroje zkrácená („Výdrž 80 / 80 · klik = vyměnit, tažení do inventáře = sundat“).
+- Cena předmětu i ve výrobě a v kartě Řemesla: detail receptu (vaření, alchymie, kovárna, dílna)
+  a recept v kartě Řemesla ukazují „Cena: N / ks · výkup M“ výrobku; Databáze ukazuje cenu a výkup
+  podle hodnoty předmětu (stejně jako inventář; dřív jen u předmětů s pevnou cenou).
+- Rybolov v Greenvale: rybářská místa rozesetá po oblasti – 2 na molu (úkoly Rybáře), 2 na řece od mola
+  na jihozápad, 2 na řece ve vesnici (nová lokalita Řeka u vesnice), 2 u jezírka ve vesnici (Jezírko
+  v Greenvale, od Rybolovu 3) a 3 Lesní řeka (Rybolov 10) u jižního jezírka a rybníčku na jihozápadě.
+  Každé místo se po 5 úlovcích vyloví (šedý kruh, okno rybaření se neotevře, šedá hláška) a obnoví se
+  za 12 min hraní (12 herních hodin, jako běžná naleziště). Okno rybaření ukazuje „Místo: ještě N / 5
+  úlovků“.
+- EXP za souboj podle obtížnosti: násobek = průměrné poškození nepřátel za kolo / poškození party za kolo
+  (stejná čísla jako v okně před soubojem, ze stavu na začátku souboje), nejméně ×0,3, nejvýš ×2.
+  Okno před soubojem ukazuje „Obtížnost: EXP ×N“, výsledky souboje rozpis. Platí i pro simulaci
+  (k tomu dál 50 % za simulaci).
+- Nástěnka u radnice v Greenvale: když jde hráč kolem (do 4 polí), nad nástěnkou se jako u rozcestníků ukáže
+  oznámení „Varování: mezi 22:00 a 5:00 se monstra zdají silnější.“ (bez podkladu, obrys písma).
+- Tržiště – potraviny: místo obecných „Ryb“ se prodává Plotice (6 zlata, dráž než výkup u Rybáře).
+- Nástroje: profese používají jen nástroje vybavené ve slotech Nástroje (dřív bral hráč nejlepší
+  z inventáře); hláška poradí, když je nástroj jen v inventáři. Nástroj jde do slotu přetáhnout z mřížky
+  (a zpět do inventáře), dvojklikem nebo volbou Vybavit v nabídce. Starší uložené hry si sloty doplní
+  jednou automaticky.
+- Výdrž nástrojů: každé použití ubere 1 bod (staré nástroje od NPC 40, ostatní 80–400 podle stupně), ve
+  slotu je proužek výdrže a v popisu „výdrž N / M“. Pod 20 % hra upozorní, na 0 se nástroj rozbije
+  a zmizí. Hornický mistr v kovárně nabízí „Opravit nástroje“ (1 zlato za 5 bodů opotřebení) – vrátí
+  plnou výdrž všem vybaveným nástrojům.
+- Tutoriál (souboj s Air Elementalem): panel s radou Mága uhne zlatému rámečku kolem zvýrazněného cíle –
+  posune se nad rámeček, a když tam není místo, pod něj (dřív rámeček kolem elementála zasahoval do textu).
 - Vlastní obchod – pokladna: tržby zůstávají v obchodě (ne rovnou u hrdiny). V záhlaví obchodu tlačítko
   „Vybrat N zlata“ převede pokladnu do zlata hrdiny. Denní provoz a dluh se platí nejdřív z pokladny,
   zbytek ze zlata. Hláška o prodeji ukazuje stav pokladny.

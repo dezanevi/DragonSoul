@@ -4,6 +4,7 @@ import { HERBALIST_STOCK } from '../data/herbalism.js';
 import { GOODS as FISHER_GOODS } from '../scenes/FishingShopScene.js';
 import { GOODS as MINER_GOODS } from '../scenes/MiningShopScene.js';
 import { itemSources } from './ProfessionDatabase.js';
+import { baseItemId } from '../data/enchanting.js';
 
 // Hodnota předmětu (zl za kus) pro výkup a vlastní obchod. Pořadí:
 //   1. nejnižší cena za kus u obchodníků (u surovin i vlastní cena předmětu – price),
@@ -39,6 +40,15 @@ export const merchantUnitPrice = (itemId) => shopUnitPrice.get(itemId) ?? 0;
 // { value, bought }: bought = část hodnoty z koupitelných surovin (za kus, nezaokrouhleno).
 const cache = new Map();
 function valueParts(itemId, seen = new Set()) {
+  // Vyztužený kus: hodnota základu + hodnota výztuhy (data/reinforcing.js).
+  const variant = getItem(itemId);
+  if (variant?.reinforcement && variant.baseId && !variant.enchant) {
+    const a = valueParts(variant.baseId, seen);
+    const b = valueParts(variant.reinforcement.itemId, seen);
+    return { value: a.value + b.value, bought: a.bought + b.bought };
+  }
+  // Očarovaný kus: tržní hodnota jako základní předmět (Očarování, data/enchanting.js).
+  if (baseItemId(itemId) !== itemId) return valueParts(baseItemId(itemId), seen);
   if (cache.has(itemId)) return cache.get(itemId);
   const item = getItem(itemId);
   if (!item || item.category === 'keys') return { value: 0, bought: 0 };

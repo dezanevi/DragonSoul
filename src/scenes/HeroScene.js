@@ -27,6 +27,7 @@ import { cardText } from '../ui/heroCard/cardText.js';
 import { closeStateKey } from '../ui/heroCard/tabSprites.js';
 import { describeQuests } from '../systems/QuestSystem.js';
 import { HERO_CARD_FEMALE } from '../ui/heroCard/heroButtonSprites.js';
+import { tr } from '../i18n/lang.js';
 
 // Šířka obrázku tlačítka Zavřít v souřadnicích podkladu (namalované tlačítko je ~270 px).
 const CLOSE_IMAGE_WIDTH = 310;
@@ -176,8 +177,8 @@ export default class HeroScene extends Phaser.Scene {
       new MagicSchoolsPanel(this, this.heroLayer, (school, info) => {
         this.setStatus(
           info.unlocked
-            ? `Škola ${SCHOOL_NAMES[school.id] ?? school.label}: úroveň ${info.level} · zkušenosti ${info.exp} / ${info.needed}`
-            : `Škola ${SCHOOL_NAMES[school.id] ?? school.label}: zamčeno – odemkne se v průběhu hry.`
+            ? tr("Škola {v}: úroveň {level} · zkušenosti {exp} / {needed}", { v: tr(SCHOOL_NAMES[school.id] ?? school.label), level: tr(info.level), exp: tr(info.exp), needed: tr(info.needed) })
+            : tr("Škola {v}: zamčeno – odemkne se v průběhu hry.", { v: tr(SCHOOL_NAMES[school.id] ?? school.label) })
         );
         // Klik na školu magie otevře Knihu kouzel na stránce této školy.
         this.openSpellbook(school.id);
@@ -188,7 +189,7 @@ export default class HeroScene extends Phaser.Scene {
     this.equipment = new EquipmentPanel(this, this.heroLayer, this.tooltip, (slot, item) => {
       this.game.events.emit(HERO_CARD_EVENTS.equipmentSelected, { slot, item, state: this.state });
       this.setStatus(
-        slot ? `Vybrán slot: ${slot.label}${item ? ` – ${item.name ?? item.id}` : ' (prázdný)'} · pravý klik = obléct` : ''
+        slot ? tr("Vybrán slot: {label}{v} · pravý klik = obléct", { label: tr(slot.label), v: tr(item ? ` – ${item.name ?? item.id}` : ' (prázdný)') }) : ''
       );
     }, (slot) => this.openEquipPicker(slot));
     this.input.mouse?.disableContextMenu();

@@ -9,6 +9,8 @@
 // ale zatím nic nedělá – karta to ukazuje).
 
 export const TALENT_MAX_RANK = 5;
+// Talent může mít vlastní maximální hodnost (talent.maxRank), jinak 5.
+export const talentMaxRank = (talent) => talent?.maxRank ?? TALENT_MAX_RANK;
 export const TREE_POINT_LIMIT = 30;
 export const TIER_REQUIREMENTS = [0, 5, 10, 15, 20];
 export const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V'];
@@ -122,7 +124,7 @@ export const TALENT_TREES = [
         name: 'Základy magie',
         talents: [
           { id: 'expanded_mana', name: 'Rozšířená mana', text: '+2 k maximální maně za hodnost (navýší i aktuální manu).', effect: { maxMana: 2 } },
-          { id: 'focused_casting', name: 'Soustředěné seslání', text: '+1 Spell Power za hodnost.', effect: { spellPower: 1 } }
+          { id: 'focused_casting', name: 'Soustředěné seslání', text: '+2 % Spell Power za hodnost (nejvýš +10 %).', effect: { spellPowerPct: 0.02 } }
         ]
       },
       {
@@ -143,14 +145,14 @@ export const TALENT_TREES = [
         name: 'Užitková magie',
         talents: [
           { id: 'stone_paths', name: 'Mistr kamenných cest', text: '1. hodnost: teleport k nejbližšímu aktivovanému magickému kameni; další hodnosti −5 % ceny teleportu (nejvýš −20 %).', effect: { teleportCostReduction: 0.05 }, needsSystem: 'magické kameny a teleport' },
-          { id: 'golden_dissolution', name: 'Zlatý rozklad', text: '1. hodnost: rozklad bezpečně vybraných předmětů na zlato; další hodnosti +5 % zlata (nejvýš +20 %).', effect: { dissolveGoldBonus: 0.05 }, needsSystem: 'rozklad předmětů' }
+          { id: 'traveler_thrift', name: 'Úspora pro cestovatele', text: 'Cena užitkových kouzel (např. teleportu) −2 % za hodnost (nejvýš −10 %, nikdy pod 1 MP).', effect: { utilityCostReduction: 0.02 }, needsSystem: 'užitková kouzla' }
         ]
       },
       {
         name: 'Mistrovské sesílání',
         talents: [
-          { id: 'mighty_casting', name: 'Mocné seslání', text: '+1 Spell Power za hodnost.', effect: { spellPower: 1 } },
-          { id: 'traveler_thrift', name: 'Úspora pro cestovatele', text: 'Cena užitkových kouzel (např. teleportu) −2 % za hodnost (nejvýš −10 %, nikdy pod 1 MP).', effect: { utilityCostReduction: 0.02 }, needsSystem: 'užitková kouzla' }
+          { id: 'mighty_casting', name: 'Mocné seslání', text: '+2 % Spell Power za hodnost (nejvýš +10 %).', effect: { spellPowerPct: 0.02 } },
+          { id: 'enchanting', name: 'Očarování', text: 'Očarování v Knize kouzel: zbraně a výbavu jde očarovat (Intelekt, Spell Power, velitelský Magický útok a Magická odolnost, Charisma, Štěstí, Rychlost). Každá hodnost odemkne další stupeň I–V (+1 až +5 / +2 až +10 %, navíc úroveň hrdiny 10–50). Jeden enchant na kus, jde předělat, ne odstranit. Stojí manu a jádra elementů. Jen pro hlavní specializaci Kouzelník.', mainOnly: true }
         ]
       }
     ],

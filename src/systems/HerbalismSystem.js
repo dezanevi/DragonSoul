@@ -16,6 +16,7 @@
 // Kořist se do inventáře nedává tady – potvrdí ji hráč v okně kořisti.
 // ======================================================================
 
+import { tr } from '../i18n/lang.js';
 import { formatGameDuration } from './TimeSystem.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
@@ -25,8 +26,8 @@ import {
   HERB_RARITY, HERB_RULES, HERB_BY_ID, HERB_SITES, HERB_SITE_BY_ID, SICKLES, HERB_TIER_LABEL, HERB_SPECIALIZATIONS,
   FLOWER_HERBS, POLLEN_RARITIES, HERBALIST_STOCK, xpToNextHerbLevel
 } from '../data/herbalism.js';
-import { getItemCount } from './InventorySystem.js';
-import { exploreBonus, professionXpMultiplier } from './AlchemySystem.js';
+import { getItemCount, equippedToolId, wearTool, wearMessage } from './InventorySystem.js';
+import { exploreBonus, professionXpMultiplier, gatherXpTier } from './AlchemySystem.js';
 import { TOOL_MOD, toolModOf } from '../data/items.js';
 
 const DAY = 86400000;
@@ -58,9 +59,10 @@ export const herbSpecialization = (state) => normalizeHerbalism(state).specializ
 // Nejlepší srp, který hráč smí použít (úroveň Sběru bylin ≥ úroveň srpu).
 export function bestSickle(state) {
   const level = herbLevel(state);
-  return [...SICKLES].reverse().find((s) => getItemCount(state, s.id) > 0 && level >= s.level) ?? null;
+  return SICKLES.find((s) => s.id === equippedToolId(state, 'sickle') && level >= s.level) ?? null;
 }
-const ownedSickle = (state) => [...SICKLES].reverse().find((s) => getItemCount(state, s.id) > 0) ?? null;
+const ownedSickle = (state) => SICKLES.find((s) => s.id === equippedToolId(state, 'sickle')) ?? null;
+const sickleInBag = (state) => [...SICKLES].reverse().find((s) => getItemCount(state, s.id) > 0) ?? null;
 
 // Hlavní rostlina naleziště (u osetého záhonu podle semen).
 export function siteMain(state, site, now = Date.now()) {
@@ -83,19 +85,22 @@ export const formatHerbWait = (ms) => formatGameDuration(ms);
 // Může hráč naleziště sbírat? { ok, reason }
 export function checkHerbSite(state, site, { now = Date.now() } = {}) {
   const level = herbLevel(state);
-  if (level < site.minLevel) return { ok: false, reason: `Potřebuješ Sběr bylin na úrovni ${site.minLevel} (máš ${level}).` };
+  if (level < site.minLevel) return { ok: false, reason: tr("Potřebuješ Sběr bylin na úrovni {minLevel} (máš {level}).", { minLevel: tr(site.minLevel), level: tr(level) }) };
   const sickle = bestSickle(state);
   if (!sickle) {
     const owned = ownedSickle(state);
-    return { ok: false, reason: owned ? `${owned.name} vyžaduje Sběr bylin ${owned.level}.` : 'Potřebuješ srp – dostaneš ho od Bylinkářky v Greenvale.' };
+    const bag = !owned && sickleInBag(state);
+    return { ok: false, reason: owned ? tr("{name} vyžaduje Sběr bylin {level}.", { name: tr(owned.name), level: tr(owned.level) })
+      : bag ? tr('Srp ({name}) máš v inventáři – vybav ho do slotu Nástroje (karta Inventář).', { name: tr(bag.name) })
+      : 'Potřebuješ srp – dostaneš ho od Bylinkářky v Greenvale.' };
   }
   if (sickle.tier < site.tier) {
     const need = SICKLES.find((s) => s.tier === site.tier && !s.starter);
-    return { ok: false, reason: `Potřebuješ ${need.name} (stupeň ${HERB_TIER_LABEL[need.tier]}) nebo lepší.` };
+    return { ok: false, reason: tr("Potřebuješ {name} (stupeň {v}) nebo lepší.", { name: tr(need.name), v: tr(HERB_TIER_LABEL[need.tier]) }) };
   }
   if (site.special === 'hidden' && !activeHiddenHerbs(state, now)) return { ok: false, reason: 'Skryté naleziště se ukáže jen po Botanickém zápisu.' };
   const status = herbSiteStatus(state, site, now);
-  if (!status.ready) return { ok: false, reason: `Naleziště je sebrané – obnoví se za ${formatHerbWait(status.until - now)}.` };
+  if (!status.ready) return { ok: false, reason: tr("Naleziště je sebrané – obnoví se za {formatHerbWait}.", { formatHerbWait: tr(formatHerbWait(status.until - now)) }) };
   return { ok: true, reason: '' };
 }
 
@@ -174,15 +179,22 @@ export function herbRareChances(state, site, herbId = site.main) {
   return list;
 }
 
+// Nejvyšší úroveň hlavní rostliny divokých nalezišť. Nad ní se útlum za 20+ / 40+ úrovní počítá
+// jen od této úrovně a zkušenosti rostou s úrovní hráče (+4 % za úroveň) – dokud nepřibudou
+// rostliny vyšších úrovní, má hráč z čeho růst až do 100.
+const TOP_HERB_LEVEL = Math.max(...HERB_SITES.filter((s) => !s.cultivated).map((s) => HERB_BY_ID[s.main]?.level ?? 1));
 export function herbXp(state, site, herbId = site.main) {
   const herb = herbOf(herbId);
   const level = herbLevel(state);
+  const above = Math.max(0, level - TOP_HERB_LEVEL);
   let xp = HERB_RARITY[herb.rarity].xp * (1 + herb.level / HERB_RULES.levelXpScale);
   if (site.special) xp *= HERB_RULES.specialXp;
   if (site.cultivated) xp *= HERB_RULES.cultivatedXp;
-  const over = level - herb.level;
+  const over = Math.min(level, TOP_HERB_LEVEL) - herb.level;
   if (over >= 40) xp *= 0.2;
   else if (over >= 20) xp *= 0.5;
+  if (above) xp *= 1 + above / 25;
+  xp *= gatherXpTier(level, herb.level).factor; // na tvé úrovni ×2, o 1–3 níž ×1,5
   if (herbSpecialization(state) === 'healer' && ['rare', 'epic', 'magic', 'legendary'].includes(herb.rarity) && !['sun_thistle'].includes(herbId)) xp *= 0.9;
   if (herbSpecialization(state) === 'elemental' && herb.rarity === 'common') xp *= 0.9;
   return Math.max(1, Math.round(xp * professionXpMultiplier(state)));
@@ -280,8 +292,10 @@ export function harvestHerbSite(state, site, { random = Math.random, now = Date.
   }
 
   const levelsGained = addHerbXp(state, xp);
+  const wear = wearMessage([wearTool(state, 'sickle')]); // výdrž srpu
   return {
     ok: true,
+    wear,
     items: [...loot.entries()].map(([id, qty]) => ({ id, qty })),
     xp, levelsGained, level: state.professions.herbalism.level, rare, firstHerbs, revealedHidden
   };
@@ -324,7 +338,7 @@ export function useBotanicalNote(state, now = Date.now()) {
   normalizeHerbalism(state);
   if (activeHiddenHerbs(state, now)) return { ok: false, message: 'Skryté lesní naleziště už máš odhalené – nejdřív ho sesbírej.' };
   const hidden = revealHiddenHerbs(state, state.region || 'Greenvale', now);
-  return { ok: true, message: `Botanický zápis odhalil Skryté lesní naleziště v regionu ${hidden.region} na 30 min.` };
+  return { ok: true, message: tr("Botanický zápis odhalil Skryté lesní naleziště v regionu {region} na 30 min.", { region: tr(hidden.region) }) };
 }
 
 // Vzácná semena na záhon statku: záhon na 2 h ponese neobvyklou rostlinu.
@@ -363,15 +377,15 @@ export function chooseHerbSpecialization(state, id) {
   normalizeHerbalism(state);
   const spec = HERB_SPECIALIZATIONS.find((s) => s.id === id);
   if (!spec) return { ok: false, message: 'Neznámá specializace.' };
-  if (herbLevel(state) < HERB_RULES.specializationLevel) return { ok: false, message: `Specializace se odemkne na Sběru bylin ${HERB_RULES.specializationLevel}.` };
-  if (state.herbalism.specialization === id) return { ok: false, message: `${spec.name} už je tvoje specializace.` };
+  if (herbLevel(state) < HERB_RULES.specializationLevel) return { ok: false, message: tr("Specializace se odemkne na Sběru bylin {specializationLevel}.", { specializationLevel: tr(HERB_RULES.specializationLevel) }) };
+  if (state.herbalism.specialization === id) return { ok: false, message: tr("{name} už je tvoje specializace.", { name: tr(spec.name) }) };
   const cost = state.herbalism.specialization ? HERB_RULES.specializationChangeCost : 0;
   const gold = Math.floor(Number(state.gold) || 0);
-  if (gold < cost) return { ok: false, message: `Změna specializace stojí ${cost} zlata.` };
+  if (gold < cost) return { ok: false, message: tr("Změna specializace stojí {cost} zlata.", { cost: tr(cost) }) };
   state.gold = gold - cost;
   state.herbalism.specialization = id;
   state.herbalism.specChanges += cost ? 1 : 0;
-  return { ok: true, message: `Specializace Sběru bylin: ${spec.name}${cost ? ` (−${cost} zlata)` : ''}.` };
+  return { ok: true, message: tr("Specializace Sběru bylin: {name}{v}.", { name: tr(spec.name), v: tr(cost ? tr(" (−{cost} zlata)", { cost: tr(cost) }) : '') }) };
 }
 
 // Zisk XP → vyskakovací okno dovednosti (SkillXpEvents).

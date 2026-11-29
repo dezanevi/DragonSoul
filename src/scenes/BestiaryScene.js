@@ -4,6 +4,7 @@ import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem, SPECIES_DROPS } from '../data/items.js';
 import { RARITY } from '../data/fishing.js';
 import { normalizeElement } from '../systems/ElementSystem.js';
+import { tr } from '../i18n/lang.js';
 
 // České názvy elementů (Bestiář).
 const ELEMENT_NAMES = { air: 'vzduch', water: 'voda', fire: 'oheň', earth: 'země', verdant: 'příroda', light: 'světlo', dark: 'temnota' };
@@ -176,7 +177,7 @@ export default class BestiaryScene extends Phaser.Scene {
     this.content.removeAll(true);
     this.previewSprite = null;
     const discovered = speciesRows.filter((s) => this.isDiscovered(s)).length;
-    this.progressText.setText(`Objeveno ${discovered} / ${speciesRows.length}`);
+    this.progressText.setText(tr("Objeveno {discovered} / {length}", { discovered: tr(discovered), length: tr(speciesRows.length) }));
     this.renderFilters();
     this.renderList();
     this.renderDetail();
@@ -253,7 +254,7 @@ export default class BestiaryScene extends Phaser.Scene {
       const cy = LIST.y + PAGE * ROW + 30;
       this.arrow(LIST.x + 34, cy, 'left', this.view.page > 0, () => this.turn(-1));
       this.arrow(LIST.x + LIST.w - 34, cy, 'right', this.view.page < pages - 1, () => this.turn(1));
-      this.put(cardText(this, LIST.x + LIST.w / 2, cy, `${this.view.page + 1} / ${pages}  (${list.length} druhů)`, { size: 18, color: '#9fb3c8', originX: 0.5, originY: 0.5 }));
+      this.put(cardText(this, LIST.x + LIST.w / 2, cy, tr("{v} / {pages}  ({length} druhů)", { v: tr(this.view.page + 1), pages: tr(pages), length: tr(list.length) }), { size: 18, color: '#9fb3c8', originX: 0.5, originY: 0.5 }));
     }
   }
 
@@ -324,7 +325,7 @@ export default class BestiaryScene extends Phaser.Scene {
     const rarity = rarityOf(species);
     this.put(cardText(this, x, y, species.name, { size: 30, bold: true, color: rarity.color }));
     y += 46;
-    this.put(cardText(this, x, y, `${cap(ELEMENT_NAMES[el] ?? el)} · ${rarity.label} · ${species.region}`, { size: 19, color: '#9fc4e6' }));
+    this.put(cardText(this, x, y, `${tr(cap(ELEMENT_NAMES[el] ?? el))} · ${tr(rarity.label)} · ${tr(species.region)}`, { size: 19, color: '#9fc4e6' }));
     y += 34;
     const desc = this.put(cardText(this, x, y, species.description ?? '', { size: 19, color: '#dbe6f3', wrap: w }));
     y += desc.height + 18;
@@ -367,21 +368,24 @@ export default class BestiaryScene extends Phaser.Scene {
     const skills = speciesSkills(species);
     if (!skills.length) this.put(cardText(this, x + 16, y, 'Žádné známé schopnosti.', { size: 18, color: '#9fb3c8' }));
     // Víc schopností (podpisová + Bond = 7) → hustší řádky, ať se vejdou do panelu.
-    const step = skills.length > 6 ? 35 : 44;
+    const step = skills.length > 7 ? 31 : skills.length > 6 ? 35 : 44;
     const dense = step < 44;
     skills.forEach(({ level, skill }, i) => {
       const ry = y + i * step;
       const isBond = level === 'bond';
+      const isTamed = level === 'tamed';
       const isSignature = Boolean(skill.signature); // podpisová schopnost druhu: zlatý odznak
       const badge = this.add.graphics();
-      roundBox(badge, x, ry, 64, step - 6, isBond ? 0x2a1638 : isSignature ? 0x3a2a12 : LOOK.fill, 0.9, isBond ? 0xd08cff : isSignature ? 0xffd76a : LOOK.line, 0.9, 1.5, 8);
+      roundBox(badge, x, ry, 64, step - 6, isTamed ? 0x12301c : isBond ? 0x2a1638 : isSignature ? 0x3a2a12 : LOOK.fill, 0.9, isTamed ? 0x8fe39a : isBond ? 0xd08cff : isSignature ? 0xffd76a : LOOK.line, 0.9, 1.5, 8);
       this.put(badge);
-      this.put(cardText(this, x + 32, ry + (step - 6) / 2, isBond ? 'Bond' : level === 1 ? 'start' : `úr. ${level}`, { size: 15, bold: true, color: isBond ? '#e2b8ff' : '#ffd76a', originX: 0.5, originY: 0.5 }));
-      const name = this.put(cardText(this, x + 76, ry - (dense ? 3 : 1), isSignature ? `★ ${skill.name}` : skill.name, { size: dense ? 17 : 19, bold: true, color: isSignature ? '#ffd76a' : '#f3e4bd' }));
+      this.put(cardText(this, x + 32, ry + (step - 6) / 2, isTamed ? 'ochoč.' : isBond ? 'Bond' : level === 1 ? 'start' : tr("úr. {level}", { level: tr(level) }), { size: 15, bold: true, color: isTamed ? '#9fe3a0' : isBond ? '#e2b8ff' : '#ffd76a', originX: 0.5, originY: 0.5 }));
+      const name = this.put(cardText(this, x + 76, ry - (dense ? 3 : 1), isSignature ? `★ ${skill.name}` : skill.name, { size: step < 35 ? 16 : dense ? 17 : 19, bold: true, color: isTamed ? '#9fe3a0' : isSignature ? '#ffd76a' : '#f3e4bd' }));
       if (name.width > colW - 80) name.setScale((colW - 80) / name.width);
-      const power = skill.power ? ` · síla ${skill.power}` : '';
-      const reach = skill.range ? ` · dosah ${skill.range}` : ' · na sebe';
-      this.put(cardText(this, x + 76, ry + (dense ? 15 : 22), `${isSignature ? 'podpisová · ' : ''}${SKILL_CATEGORY[skill.category] ?? skill.category}${power}${reach}`, { size: dense ? 14 : 15, color: '#9fc4e6' }));
+      const power = skill.power ? tr(" · síla {power}", { power: tr(skill.power) }) : '';
+      const reach = skill.range ? tr(" · dosah {range}", { range: tr(skill.range) }) : ' · na sebe';
+      const sub = isTamed ? tr('na úr. 10/20/40/80 výběr 1 ze 4') : `${isSignature ? tr('podpisová · ') : ''}${tr(SKILL_CATEGORY[skill.category] ?? skill.category)}${power}${reach}`;
+      const subText = this.put(cardText(this, x + 76, ry + (step < 35 ? 13 : dense ? 15 : 22), sub, { size: step < 35 ? 13 : dense ? 14 : 15, color: isTamed ? '#8fd3a0' : '#9fc4e6' }));
+      if (subText.width > colW - 80) subText.setScale((colW - 80) / subText.width);
     });
     const hasBond = skills.some((s) => s.level === 'bond');
 
@@ -402,20 +406,27 @@ export default class BestiaryScene extends Phaser.Scene {
     });
 
     // Jak se Bond schopnost získá (MonsterBondSystem) – pod kořistí, kde je místo.
+    let by = dy + Math.max(1, drops.length) * 40 + 14;
     if (hasBond) {
-      let by = dy + Math.max(1, drops.length) * 40 + 14;
       by += this.heading(rx, by, colW, 'Bond (důvěra)') + 8;
-      this.put(cardText(this, rx, by,
+      const bondText = this.put(cardText(this, rx, by,
         'Důvěra 0–100, roste o 2 za každé společné vítězství. Na 100 (Soulbound) se monstrum naučí Bond schopnost. Každých 20 důvěry +1 útok, každých 40 +1 obrana, od 80 +1 rychlost.',
         { size: 16, color: '#d9bff0', wrap: colW }));
+      by += bondText.height + 14;
     }
   }
 
   // Náhled výskytu: mapa regionu (dlaždice jako na kartě Mapa), louky se zlatým rámečkem
   // a na každé pomalu blikající obrázek monstra. Zavře Esc, tlačítko nebo klik mimo okno.
-  openHabitat(species) {
+  // Víc regionů: přepínací tlačítka nad mapou. Pořadí: region, kde hráč právě je (pokud se tam
+  // druh vyskytuje), pak regiony podle největšího výskytu (plocha luk s druhem).
+  openHabitat(species, regionId = null) {
     this.closeHabitat();
-    const found = speciesHabitat(species);
+    const current = this.state?.region || 'Greenvale';
+    const meadowArea = (h) => h.zones.reduce((s, z) => s + (z.x1 - z.x0 + 1) * (z.y1 - z.y0 + 1), 0);
+    const found = speciesHabitat(species).sort((a, b) =>
+      (b.region === current) - (a.region === current) || meadowArea(b) - meadowArea(a) || b.zones.length - a.zones.length);
+    const selected = found.find((h) => h.region === regionId) ?? found[0];
     const W = 1000;
     const H = 820;
     const x = GAME_WIDTH / 2 - W / 2;
@@ -427,10 +438,21 @@ export default class BestiaryScene extends Phaser.Scene {
     const panel = this.add.graphics();
     roundBox(panel, x, y, W, H, 0x08111d, 0.98, LOOK.gold, 1, 3, 16);
     const block = this.add.zone(x, y, W, H).setOrigin(0).setInteractive();
-    layer.add([shade, panel, block, cardText(this, x + 36, y + 24, `Výskyt – ${species.name}`, { size: 30, bold: true, color: '#ffe7ae' })]);
+    layer.add([shade, panel, block, cardText(this, x + 36, y + 24, tr("Výskyt – {name}", { name: tr(species.name) }), { size: 30, bold: true, color: '#ffe7ae' })]);
 
-    const view = found[0] ?? { region: species.region, map: regionMap(species.region) ?? regionMap('Greenvale'), zones: [] };
-    const area = { x: x + 36, y: y + 84, w: W - 72, h: H - 250 };
+    const view = selected ?? { region: species.region, map: regionMap(species.region) ?? regionMap('Greenvale'), zones: [] };
+    // Přepínač regionů (jen když se druh vyskytuje ve víc regionech).
+    const tabsH = found.length > 1 ? 70 : 0;
+    if (tabsH) {
+      const bw = Math.min(230, (W - 72 - (found.length - 1) * 10) / found.length);
+      found.forEach((h, i) => {
+        const on = h.region === view.region;
+        const tab = cardButton(this, null, x + 36 + i * (bw + 10), y + 78, bw, 56, h.region,
+          () => { if (!on) this.openHabitat(species, h.region); }, { size: 20, active: on });
+        layer.add(tab.objects);
+      });
+    }
+    const area = { x: x + 36, y: y + 84 + tabsH, w: W - 72, h: H - 250 - tabsH };
     const map = view.map;
     if (map) {
       const scale = Math.min(area.w / map.width, area.h / map.height);
@@ -466,10 +488,10 @@ export default class BestiaryScene extends Phaser.Scene {
 
     // Seznam luk pod mapou (region, název, úroveň monster).
     let ly = area.y + area.h + 16;
-    const lines = found.flatMap((h) => h.zones.map((z) => `${h.region} – ${z.name} (úr. ${z.level?.[0] ?? '?'}–${z.level?.[1] ?? '?'})${z.rare ? ' · vzácná' : ''}`));
+    const lines = (selected ? [selected] : []).flatMap((h) => h.zones.map((z) => tr("{region} – {name} (úr. {v}–{v2}){v3}", { region: tr(h.region), name: tr(z.name), v: tr(z.level?.[0] ?? '?'), v2: tr(z.level?.[1] ?? '?'), v3: tr(z.rare ? ' · vzácná' : '') })));
     const info = lines.length
-      ? lines.slice(0, 4).join('\n') + (lines.length > 4 ? `\n… a ${lines.length - 4} dalších` : '')
-      : `Konkrétní louka zatím není určená – druh patří do oblasti ${species.region}.`;
+      ? lines.slice(0, 4).join('\n') + (lines.length > 4 ? tr("\n… a {v} dalších", { v: tr(lines.length - 4) }) : '')
+      : tr("Konkrétní louka zatím není určená – druh patří do oblasti {region}.", { region: tr(species.region) });
     layer.add(cardText(this, x + 40, ly, info, { size: 19, color: '#dbe6f3', lineSpacing: 4, wrap: W - 380 }));
     const close = cardButton(this, null, x + W - 300, y + H - 92, 260, 60, 'Zavřít (Esc)', () => this.closeHabitat(), { size: 22 });
     layer.add(close.objects);

@@ -1,4 +1,5 @@
 import { getStatusEffectChanceMultiplier } from './ElementSystem.js';
+import { tr } from '../i18n/lang.js';
 
 const STATUS_NAMES = {
   poison: 'otrava',
@@ -132,7 +133,7 @@ export function processStatusEffects(unit) {
 
       const name = STATUS_NAMES[effect.id] ?? effect.id;
       messages.push(
-        `${unit.name} utrpěl ${damage} poškození (${name}).`
+        tr("{name} utrpěl {damage} poškození ({name2}).", { name: tr(unit.name), damage: tr(damage), name2: tr(name) })
       );
     }
 
@@ -143,13 +144,13 @@ export function processStatusEffects(unit) {
     ) {
       skipped = true;
       messages.push(
-        `${unit.name} kvůli efektu ${STATUS_NAMES[effect.id]} nemůže jednat.`
+        tr("{name} kvůli efektu {v} nemůže jednat.", { name: tr(unit.name), v: tr(STATUS_NAMES[effect.id]) })
       );
     }
 
     if (effect.id === 'paralysis' && Math.random() < 0.25) {
       skipped = true;
-      messages.push(`${unit.name} je paralyzován a vynechá tah.`);
+      messages.push(tr("{name} je paralyzován a vynechá tah.", { name: tr(unit.name) }));
     }
 
     effect.remaining -= 1;

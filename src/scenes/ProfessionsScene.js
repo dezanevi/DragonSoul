@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { goldText } from '../ui/goldText.js';
+import { itemValue, sellPrice } from '../systems/ItemValueSystem.js';
 import { withSpend } from '../ui/spendConfirm.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem } from '../data/items.js';
@@ -21,6 +22,7 @@ import {
 } from '../ui/fantasyCard.js';
 import { createCardTabBar, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
 import { LOOK, roundBox, drawTile, rarityColor, hexColor } from '../ui/craftLook.js';
+import { tr } from '../i18n/lang.js';
 
 // Karta Řemesla (záložka Řemesla, klik na dovednost v kartě hrdiny, „Kde se používá“ v inventáři).
 // Vlevo osm profesí a Databáze. U profese záložky Přehled (úroveň, třída, specializace, kde se
@@ -487,7 +489,7 @@ export default class ProfessionsScene extends Phaser.Scene {
     const tier = diplomacyTier(data.level);
     const w = C.w - 60;
     this.text(x, y, 'Diplomacie', { size: 32, bold: true, color: '#ffe7ae' });
-    this.text(x + w, y + 8, `Třída ${tier.tier} – ${tier.name}`, { size: 22, bold: true, color: '#ffd76a', originX: 1 });
+    this.text(x + w, y + 8, tr('Třída {n} – {name}', { n: tier.tier, name: tr(tier.name) }), { size: 22, bold: true, color: '#ffd76a', originX: 1 });
     this.text(x, y + 50, `Úroveň ${data.level}`, { size: 22, bold: true, color: '#f3e4bd' });
     const bar = uiProgressBar(this, x + 150, y + 58, 560, 18, 0xffc94a);
     bar.set(data.level >= 100 ? 1 : data.exp / Math.max(1, data.next));
@@ -515,10 +517,10 @@ export default class ProfessionsScene extends Phaser.Scene {
     this.text(x, y + 540, 'Vlastní provozovny', { size: 24, bold: true, color: '#ffe7ae' });
     if (!shops.length) {
       const offer = Object.values(PROPERTIES)[0];
-      this.text(x, y + 580, offer ? `Žádná. ${offer.name} (${PROPERTY_TYPES[offer.type].name}) koupíš u starosty Edrica od Diplomacie ${PROPERTY_TYPES[offer.type].level}.` : 'Žádná.', { size: 19, color: '#dbe6f3' });
+      this.text(x, y + 580, offer ? tr('Žádná. {name} ({type}) koupíš u starosty Edrica od Diplomacie {level}.', { name: tr(offer.name), type: tr(PROPERTY_TYPES[offer.type].name), level: PROPERTY_TYPES[offer.type].level }) : 'Žádná.', { size: 19, color: '#dbe6f3' });
     }
     shops.forEach((shop, i) => {
-      this.text(x, y + 580 + i * 32, `${shop.name} (${PROPERTY_TYPES[shop.type].name}) – ${shop.open ? 'otevřeno' : 'zavřeno'} · tržby celkem ${goldText(shop.stats.revenue)} · reputace ${Math.round(shop.reputation)}`, { size: 19, color: '#dbe6f3' });
+      this.text(x, y + 580 + i * 32, tr('{name} ({type}) – {state} · tržby celkem {revenue} · reputace {rep}', { name: tr(shop.name), type: tr(PROPERTY_TYPES[shop.type].name), state: tr(shop.open ? 'otevřeno' : 'zavřeno'), revenue: goldText(shop.stats.revenue), rep: Math.round(shop.reputation) }), { size: 19, color: '#dbe6f3' });
     });
   }
 
@@ -548,7 +550,7 @@ export default class ProfessionsScene extends Phaser.Scene {
       this.content.add(img);
     }
     this.text(x + 116, y + 2, `${prof.label}`, { size: 32, bold: true, color: '#ffe7ae' });
-    this.text(x + w, y + 8, `Třída ${cls.id} – ${cls.name}`, { size: 22, bold: true, color: '#ffd76a', originX: 1 });
+    this.text(x + w, y + 8, tr('Třída {n} – {name}', { n: cls.id, name: tr(cls.name) }), { size: 22, bold: true, color: '#ffd76a', originX: 1 });
     this.text(x + 116, y + 48, `Úroveň ${data.level}`, { size: 22, bold: true, color: '#f3e4bd' });
     const bar = uiProgressBar(this, x + 260, y + 56, 560, 18, 0xffc94a);
     bar.set(data.level >= 100 ? 1 : data.exp / Math.max(1, data.next));
@@ -774,6 +776,10 @@ export default class ProfessionsScene extends Phaser.Scene {
       return t;
     };
     add(`${recipe.category === 'M' ? 'Mezivýrobek' : recipe.id} · ${book.title} ${recipe.level} · ${book.stations[recipe.station]?.name ?? ''} · ${recipe.qty} ks`, { size: 18, color: '#9fc4e6' });
+    // Cena výrobku za kus a výkup u obchodníka (stejně jako v inventáři).
+    const value = output ? itemValue(output.id) : 0;
+    add(value ? tr('Cena: {price} / ks · výkup {sell}', { price: goldText(value), sell: goldText(sellPrice(output.id)) }) : tr('Nedá se prodat'),
+      { size: 18, bold: true, color: value ? '#ffd76a' : '#8f9aa6' });
     add(book.describe(recipe.effect) || '—', { size: 19 });
     y += 6;
     y += this.heading(x, y, w, 'Suroviny (klik = databáze)') + 12;
@@ -842,8 +848,8 @@ export default class ProfessionsScene extends Phaser.Scene {
     const prof = this.view.prof;
     this.text(x, y, site.name, { size: 28, bold: true, color: '#ffe7ae', wrap: w });
     y += 48;
-    const extra = prof === 'fishing' ? ` · ${site.water}` : site.biome ? ` · ${site.biome}` : '';
-    this.text(x, y, `${site.region}${extra} · od úrovně ${site.minLevel}`, { size: 19, color: '#9fc4e6' });
+    const extra = prof === 'fishing' ? ` · ${tr(site.water)}` : site.biome ? ` · ${tr(site.biome)}` : '';
+    this.text(x, y, tr('{region}{extra} · od úrovně {level}', { region: site.region, extra, level: site.minLevel }), { size: 19, color: '#9fc4e6' });
     y += 34;
     if (prof === 'mining') {
       const times = this.state.mining.log[site.id] ?? 0;
@@ -903,7 +909,7 @@ export default class ProfessionsScene extends Phaser.Scene {
     this.text(R.x + 24, R.y + 28, v.query ? `${v.query}|` : 'Hledat: piš na klávesnici…', { size: 20, color: v.query ? '#fff4d6' : '#8f9aa6', originY: 0.5 });
     if (v.query) this.button(R.x + 530, R.y, 120, 56, 'Smazat', () => { v.query = ''; v.dbPage = 0; this.render(); }, { size: 19 });
     DATABASE_FILTERS.forEach((f, i) => {
-      const b = this.button(R.x + 660 + i * 140, R.y, 134, 56, f.label, () => { v.dbFilter = f.id; v.dbPage = 0; this.render(); }, { size: 20 });
+      const b = this.button(R.x + 660 + i * 132, R.y, 124, 56, f.label, () => { v.dbFilter = f.id; v.dbPage = 0; this.render(); }, { size: 20 });
       b.setActive(v.dbFilter === f.id);
     });
 
@@ -935,7 +941,9 @@ export default class ProfessionsScene extends Phaser.Scene {
   renderItemDetail(item, x, y, w) {
     this.iconFrame(item.id, x + 40, y + 40, 60);
     this.text(x + 100, y + 4, item.name, { size: 28, bold: true, color: rarityColor(item), wrap: w - 106 });
-    this.text(x + 100, y + 46, `${(RARITY[item.rarity] ?? RARITY.common).label}${item.price ? ` · cena ${item.price} zlata` : ''} · máš ${this.countOf(item.id)}`, { size: 18, color: '#9fc4e6' });
+    // Cena podle hodnoty předmětu (stejná jako v inventáři) a výkup u obchodníka.
+    const value = itemValue(item.id);
+    this.text(x + 100, y + 46, `${tr((RARITY[item.rarity] ?? RARITY.common).label)}${value ? tr(' · cena {price} · výkup {sell}', { price: goldText(value), sell: goldText(sellPrice(item.id)) }) : tr(' · nedá se prodat')}${tr(' · máš {n}', { n: this.countOf(item.id) })}`, { size: 18, color: '#9fc4e6' });
     y += 100;
     const desc = this.text(x, y, item.description ?? '', { size: 18, color: '#dbe6f3', wrap: w });
     y += desc.height + 16;

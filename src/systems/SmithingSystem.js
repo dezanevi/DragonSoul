@@ -16,8 +16,9 @@ import { countQuestEvent } from './QuestCounters.js';
 import { getTalentBonuses, materialSaving, talentRecipeUnlocked } from './TalentSystem.js';
 import { xpToNextFishingLevel as xpToNextLevel } from '../data/fishing.js';
 import { getItem } from '../data/items.js';
+import { reinforceSlots, splitItemId, withReinforcement } from '../data/reinforcing.js';
 import { getItemCount, removeItem, addItem } from './InventorySystem.js';
-import { professionXpMultiplier } from './AlchemySystem.js';
+import { professionXpMultiplier, craftXpFactor } from './AlchemySystem.js';
 
 const MAX_LEVEL = 100;
 export const GEAR_STAT_CAP = 50;
@@ -78,8 +79,8 @@ export function forge(state, recipe, stationRank, times = 1) {
   for (let i = 0; i < times; i++) {
     const first = !(state.smithing.made[recipe.id] > 0);
     let gain = smithingXp(recipe) * (first ? 2 : 1);
-    if (smithingLevel(state) - recipe.level >= 20) gain *= 0.5;
-    xp += Math.max(1, Math.round(gain * professionXpMultiplier(state)));
+    gain *= craftXpFactor(smithingLevel(state), recipe.level); // na úrovni ×2, o 1–3 níž ×1,5, o 8+ níž nic
+    xp += gain > 0 ? Math.max(1, Math.round(gain * professionXpMultiplier(state))) : 0;
     state.smithing.made[recipe.id] = (state.smithing.made[recipe.id] ?? 0) + 1;
   }
   const levelsGained = addSmithingXp(state, xp);
@@ -105,6 +106,57 @@ function addSmithingXpRaw(state, amount) {
 }
 
 // ---------------------------------------------------------- výztuhy
+// Výztuha = trvalé vylepšení jednoho kusu výbavy (data/reinforcing.js): z inventáře se vybere
+// nasazený kus nebo kus v inventáři a ten se nahradí vyztuženou variantou. Starší spotřební
+// výztuha (state.reinforcement) ve starých uložených hrách doběhne.
+
+// Kam jde výztuha nasadit: [{ where: 'equip', slot, id, item } | { where: 'inv', index, id, item, qty }].
+export function reinforceTargets(state, recipeId) {
+  const e = SMITHING_BY_ID[recipeId]?.effect;
+  if (!e?.reinforce) return [];
+  const slots = reinforceSlots(e);
+  const ok = (item) => Boolean(item?.gear && slots.includes(item.slot)) && splitItemId(item.id).reinforce !== recipeId;
+  const list = [];
+  for (const [slot, equipped] of Object.entries(state?.equipment ?? {})) {
+    const item = getItem(equipped?.id);
+    if (ok(item)) list.push({ where: 'equip', slot, id: item.id, item });
+  }
+  (state?.inventory?.slots ?? []).forEach((s, index) => {
+    const item = getItem(s?.id);
+    if (ok(item)) list.push({ where: 'inv', index, id: item.id, item, qty: s.qty });
+  });
+  return list;
+}
+
+// Nasadí výztuhu na kus výbavy (nahradí případnou dřívější výztuhu, očarování zůstane).
+// Spotřebuje jeden kus výztuhy z inventáře. Vrací { ok, item, replaced, message }.
+export function applyReinforcement(state, target, recipeId) {
+  const recipe = SMITHING_BY_ID[recipeId];
+  if (!recipe?.effect?.reinforce) return { ok: false, message: 'Tohle není výztuha.' };
+  const reinforceItem = smithingOutputId(recipe);
+  if (getItemCount(state, reinforceItem) < 1) return { ok: false, message: 'Výztuhu už nemáš.' };
+  const newId = withReinforcement(target.id, recipe.id);
+  const item = getItem(newId);
+  if (!item) return { ok: false, message: 'Na tento kus výztuha nejde.' };
+  const old = splitItemId(target.id).reinforce;
+  const replaced = old ? SMITHING_BY_ID[old]?.name ?? null : null;
+  if (target.where === 'equip') {
+    const equipped = state.equipment?.[target.slot];
+    if (!equipped || equipped.id !== target.id) return { ok: false, message: 'Předmět už není nasazený.' };
+    state.equipment[target.slot] = { id: item.id, name: item.name, rarity: item.rarity, description: item.description };
+  } else {
+    const slot = state.inventory?.slots?.[target.index];
+    if (!slot || slot.id !== target.id) return { ok: false, message: 'Předmět už v inventáři není.' };
+    if (slot.qty > 1) {
+      if (addItem(state, newId, 1, { toTools: false }) > 0) return { ok: false, message: 'Inventář je plný.' };
+      slot.qty -= 1;
+    } else {
+      state.inventory.slots[target.index] = { ...slot, id: newId, qty: 1 };
+    }
+  }
+  removeItem(state, reinforceItem, 1);
+  return { ok: true, item, replaced, message: `${item.name}${replaced ? ` (nahrazuje: ${replaced})` : ''}.` };
+}
 
 export const activeReinforcement = (state) => (state.reinforcement?.battlesLeft > 0 ? state.reinforcement : null);
 

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem, ITEM_CATEGORIES } from '../data/items.js';
+import { tr } from '../i18n/lang.js';
 // Filtr výkupu = kategorie inventáře (Jídlo má vlastní kategorii – data/items.js), bez Klíčů.
 const sellCategory = (id) => getItem(id)?.category;
 const SELL_FILTERS = ITEM_CATEGORIES.filter((c) => c.id !== 'keys');
@@ -56,14 +57,15 @@ export default class MerchantShopScene extends Phaser.Scene {
       sellValue: (id, qty) => sellPrice(id) * qty,
       sellOne: (id) => (removeItem(this.state, id, 1) ? sellPrice(id) : null),
       buyOne: (good) => this.buyOne(good),
-      onDone: (text) => { this.messageText.setText(text); this.refresh(); }
+      onDone: (text) => { this.messageText.setText(text); this.refresh(); },
+      traderKey: `merchant:${data.merchant}`
     });
 
     uiWindow(this, X, Y, W, H, { shade: 0.6 });
     uiSection(this, BUY.x, Y + 84, BUY.w, H - 188);
     uiSection(this, SELL.x, Y + 84, SELL.w, H - 188);
     uiSection(this, CART.x, Y + 84, CART.w, H - 188);
-    uiTitle(this, X + 36, Y + 24, `${this.merchant.name} – obchod`, { icon: 'coins', size: 34 });
+    uiTitle(this, X + 36, Y + 24, tr('{name} – obchod', { name: tr(this.merchant.name) }), { icon: 'coins', size: 34 });
     cardText(this, BUY.x + 20, Y + 98, 'Koupit', { size: 22, bold: true });
     cardText(this, SELL.x + 20, Y + 98, 'Prodat (½ hodnoty)', { size: 22, bold: true });
     this.messageText = cardText(this, X + 36, Y + H - 72, '', { size: 20, color: '#ffd76a', wrap: 1100 });
@@ -126,8 +128,11 @@ export default class MerchantShopScene extends Phaser.Scene {
       const room = Math.min(300, BUY.w - 214 - 88 - tagW);
       if (name.width > room) name.setScale(room / name.width);
       this.layer.add(name);
-      this.layer.add(coinAmount(this, BUY.x + 88, y + 34, this.cart.buyPrice(good.price), { size: 18, color: '#9fb3c8' }, { rest: `· máš ${getItemCount(this.state, good.id)}` }));
-      this.layer.add(cardButton(this, null, BUY.x + BUY.w - 196, y + 4, 176, 56, 'Do košíku', () => { this.cart.addBuy(good); this.messageText.setText(''); this.refresh(); }, { size: 20, disabled: !this.cart.canAddBuy(good) }).objects);
+      // Denní limit (suroviny na Cestovní jídlo): kolik kusů se dnes ještě dá koupit (i s košíkem).
+      const left = good.dailyLimit ? this.dailyLeft(good) - this.cart.buyCount(good.id) * good.qty : null;
+      const rest = tr(`· máš ${getItemCount(this.state, good.id)}`) + (left !== null ? tr(' · dnes ještě {n} ks', { n: Math.max(0, left) }) : '');
+      this.layer.add(coinAmount(this, BUY.x + 88, y + 34, this.cart.buyPrice(good.price), { size: 18, color: left !== null && left < good.qty ? '#ff9a8a' : '#9fb3c8' }, { rest }));
+      this.layer.add(cardButton(this, null, BUY.x + BUY.w - 196, y + 4, 176, 56, 'Do košíku', () => { this.cart.addBuy(good); this.messageText.setText(''); this.refresh(); }, { size: 20, disabled: !this.cart.canAddBuy(good) || (left !== null && left < good.qty) }).objects);
     });
     this.pager(BUY.x + 20, Y + H - 170, this.page, pages, (step) => { this.page += step; this.refresh(); });
   }
@@ -167,7 +172,7 @@ export default class MerchantShopScene extends Phaser.Scene {
     const needed = questNeededItems(this.state);
     if (!rows.length) {
       const label = SELL_FILTERS.find((c) => c.id === this.sellFilter)?.label;
-      this.layer.add(cardText(this, SELL.x + 20, Y + 160, label ? `V kategorii ${label} nemáš nic na prodej.` : 'Nemáš nic na prodej.', { size: 20, color: '#9aa4ae' }));
+      this.layer.add(cardText(this, SELL.x + 20, Y + 160, label ? tr('V kategorii {label} nemáš nic na prodej.', { label: tr(label) }) : 'Nemáš nic na prodej.', { size: 20, color: '#9aa4ae' }));
       return;
     }
     const pages = Math.max(1, Math.ceil(rows.length / PAGE));
@@ -184,7 +189,7 @@ export default class MerchantShopScene extends Phaser.Scene {
       const name = cardText(this, SELL.x + 76, y + 4, `${item?.name ?? row.id} ×${row.qty}`, { size: 20, bold: true, color });
       // Dlouhý název: zmenšit nejvýš na 85 %, zbytek zkrátit „…“ (jinak by byl nečitelně malý).
       if (name.width > 150) name.setScale(Math.max(0.85, 150 / name.width));
-      const base = item?.name ?? row.id;
+      const base = tr(item?.name ?? row.id);
       for (let cut = base.length - 1; name.displayWidth > 150 && cut > 3; cut--) name.setText(`${base.slice(0, cut).trimEnd()}… ×${row.qty}`);
       this.layer.add(name);
       // Předmět pro úkol: upozornění (prodat jde, ale úkol pak chybí).
@@ -200,7 +205,7 @@ export default class MerchantShopScene extends Phaser.Scene {
     const label = SELL_FILTERS.find((c) => c.id === this.sellFilter)?.label ?? 'Vše';
     const bw = 250;
     const bx = SELL.x + SELL.w - 20 - bw;
-    const button = cardButton(this, null, bx, Y + 86, bw, 54, `Filtr: ${label} ▾`, () => this.toggleFilterMenu(bx, Y + 146, bw), { size: 20 });
+    const button = cardButton(this, null, bx, Y + 86, bw, 54, tr('Filtr: {label} ▾', { label: tr(label) }), () => this.toggleFilterMenu(bx, Y + 146, bw), { size: 20 });
     if (this.sellFilter) button.objects[1]?.setColor?.('#ffd76a');
     this.layer.add(button.objects);
     // Úkol chce něco prodat a zvolený filtr to neukazuje samostatně: modrý „?“ na filtru.
@@ -246,20 +251,38 @@ export default class MerchantShopScene extends Phaser.Scene {
   }
 
   addSell(row, qty) {
-    this.cart.addSell(row.id, qty);
-    this.messageText.setText('');
+    const { capped } = this.cart.addSell(row.id, qty);
+    this.messageText.setText(capped ? this.cart.limitMessage() : '');
     this.refresh();
   }
 
   // Košík: koupí 1 balení (celé, nebo nic).
+  // Denní nákup zboží s limitem: state.marketDaily = { day, bought: { id: kusů } } (nový den o půlnoci).
+  dailyBought(id) {
+    const day = this.state.time?.day ?? 1;
+    const rec = this.state.marketDaily;
+    return rec && rec.day === day ? rec.bought?.[id] ?? 0 : 0;
+  }
+
+  dailyLeft(good) {
+    return Math.max(0, (good.dailyLimit ?? Infinity) - this.dailyBought(good.id));
+  }
+
   buyOne(good) {
     if (this.state.gold < good.price) return 'gold';
+    const limited = this.merchant.goods.find((g) => g.id === good.id)?.dailyLimit;
+    if (limited && this.dailyLeft({ id: good.id, dailyLimit: limited }) < good.qty) return 'limit';
     const left = addItem(this.state, good.id, good.qty);
     if (left > 0) {
       if (left < good.qty) removeItem(this.state, good.id, good.qty - left);
       return 'full';
     }
     this.state.gold -= good.price;
+    if (limited) {
+      const day = this.state.time?.day ?? 1;
+      if (this.state.marketDaily?.day !== day) this.state.marketDaily = { day, bought: {} };
+      this.state.marketDaily.bought[good.id] = this.dailyBought(good.id) + good.qty;
+    }
     return 'ok';
   }
 

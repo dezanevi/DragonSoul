@@ -1,6 +1,7 @@
 import { cardText, cardButton } from '../fantasyCard.js';
 import { darkPanel, tileRow, headingLine, itemIcon } from '../craftLook.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../../config.js';
+import { tr } from '../../i18n/lang.js';
 
 // Malé okno nad kartou hrdiny (výběr výbavy pro slot, kouzla školy).
 // rows: [{ itemId?, title, sub?, color?, dim?, onClick? }]. Klik mimo okno ho zavře (Esc řeší karta).
@@ -59,7 +60,7 @@ export function openHeroPicker(scene, { x, y, title, rows, emptyText = '', foote
       layer.add(sub);
     }
   });
-  if (rows.length > 8) layer.add(cardText(scene, px + 20, py + 60 + 8 * (ROW_H + 6), `… a ${rows.length - 8} dalších`, { size: 17, color: '#9fb3c8' }));
+  if (rows.length > 8) layer.add(cardText(scene, px + 20, py + 60 + 8 * (ROW_H + 6), tr("… a {v} dalších", { v: tr(rows.length - 8) }), { size: 17, color: '#9fb3c8' }));
   if (footer) {
     const fy = py + h - 74;
     layer.add(cardButton(scene, null, px + 14, fy, W - 28, 58, footer.label, () => { close(); footer.onClick(); }, { size: 20, danger: footer.danger }).objects);

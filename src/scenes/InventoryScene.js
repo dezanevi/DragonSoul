@@ -23,12 +23,14 @@ import {
 import { EQUIPMENT_SLOT_IDS, RARITIES, normalizeEquipment } from '../systems/EquipmentSystem.js';
 import { openEquipPicker } from '../ui/heroCard/equipPicker.js';
 import { cardText, cardButton, openCardModal, drawCardFrame, nineImage, CARD_FIT, CARD_PANEL, COIN_KEY, uiTitle } from '../ui/fantasyCard.js';
-import { TOOL_SLOTS, isTool, equipTool, unequipTool, normalizeTools } from '../systems/InventorySystem.js';
+import { TOOL_SLOTS, isTool, equipTool, unequipTool, normalizeTools, toolSlotFor, toolDurability, TOOL_WARN_RATIO, toolDurabilityText } from '../systems/InventorySystem.js';
 import { openHeroPicker } from '../ui/heroCard/heroPicker.js';
 import { darkPanel, roundBox } from '../ui/craftLook.js';
 import { COOKING_BY_ID, hasLastingEffect } from '../data/cooking.js';
 import { activeMeal } from '../systems/CookingSystem.js';
-import { activeReinforcement } from '../systems/SmithingSystem.js';
+import { reinforceTargets, applyReinforcement } from '../systems/SmithingSystem.js';
+import { SLOT_LABELS } from '../data/smithing.js';
+import { openListModal } from '../ui/skillChoice.js';
 import { createCardTabBar, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
 import { closeStateKey } from '../ui/heroCard/tabSprites.js';
 import {
@@ -44,6 +46,7 @@ import {
   arrowKey,
   itemIconKey
 } from '../ui/inventorySprites.js';
+import { tr } from '../i18n/lang.js';
 
 // Karta Inventář (klávesa I nebo záložka Inventář). Podklad inventory.png, stavy z hoover-icon.png
 // (tmavá = výchozí, modrá = pod myší). Levé tlačítko vybere předmět (detail vlevo dole), tažením
@@ -68,6 +71,7 @@ const CLOSE_IMAGE_WIDTH = 310;
 const GOLD_COVER = { x: 690, y: 786, w: 762, h: 68 };
 const GOLD_BAR = { x: 697, y: 790, w: 290, h: 60 };
 const SORT_AREA = { x: 1005, y: 787, w: 250, h: 66 };
+const CLEAR_FILTERS = { x: 1268, y: 787, w: 200, h: 66 }; // pod posledními dvěma filtry
 
 // Rozložení podkladu (souřadnice obrázku 1536 × 1024).
 const GRID = { cols: [674, 775, 875, 974, 1073, 1173, 1274, 1374], rows: [143, 246, 349, 452, 556], w: 93, h: 96 };
@@ -143,7 +147,7 @@ export default class InventoryScene extends Phaser.Scene {
     this.menu = null;
     this.moving = null;
     this.selected = null;
-    this.filter = null;
+    this.filters = new Set(); // zapnuté filtry kategorií (víc najednou = předměty kterékoli z nich)
     this.page = 0;
 
     if (!this.state) {
@@ -240,17 +244,12 @@ export default class InventoryScene extends Phaser.Scene {
       const image = this.customCategoryButton(r, CATEGORY_LABELS[category.id] ?? category.label, CATEGORY_ICON_KEYS[category.id]);
       const zone = this.add.zone(r.x, r.y, r.w, r.h).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => image?.setVisible(true));
-      zone.on('pointerout', () => image?.setVisible(this.filter === category.id));
+      zone.on('pointerout', () => image?.setVisible(this.filters.has(category.id)));
       zone.on('pointerdown', () => {
-        this.closeMenu();
-        this.filter = this.filter === category.id ? null : category.id;
-        this.page = 0;
-        // Vybraný předmět, který nový filtr skryje: zrušit výběr (náhled ukáže „Vyber předmět“).
-        const picked = this.selected !== null ? getItem(this.state.inventory.slots[this.selected]?.id) : null;
-        if (picked && this.filter && picked.category !== this.filter) this.selected = null;
-        this.moving = null;
-        this.render();
-        this.flash(this.filter ? `Filtr: ${category.label}` : 'Filtr vypnut – všechny předměty.', '#8fd3ff');
+        // Klik filtr přidá / odebere (víc filtrů najednou); křížek vedle zruší všechny.
+        if (this.filters.has(category.id)) this.filters.delete(category.id);
+        else this.filters.add(category.id);
+        this.applyFilters();
       });
       this.card.add(zone);
       return image;
@@ -291,6 +290,22 @@ export default class InventoryScene extends Phaser.Scene {
     this.card.add(this.info);
   }
 
+  // Po změně filtrů: první stránka, výběr skrytého předmětu zrušit, hláška se zapnutými filtry.
+  applyFilters() {
+    this.closeMenu();
+    this.page = 0;
+    const picked = this.selected !== null ? getItem(this.state.inventory.slots[this.selected]?.id) : null;
+    if (picked && !this.passesFilter(picked)) this.selected = null;
+    this.moving = null;
+    this.render();
+    const labels = ITEM_CATEGORIES.filter((c) => this.filters.has(c.id)).map((c) => tr(c.label));
+    this.flash(labels.length ? tr('Filtr: {label}', { label: labels.join(', ') }) : 'Filtr vypnut – všechny předměty.', '#8fd3ff');
+  }
+
+  passesFilter(item) {
+    return !this.filters.size || this.filters.has(item?.category);
+  }
+
   // Vlastní tlačítko kategorie přes namalované (ikona předmětu + popisek). Vrací objekt
   // s setVisible(zvýraznění), stejně jako obrázek „hover“ u ostatních tlačítek.
   customCategoryButton(r, label, iconSource) {
@@ -321,14 +336,14 @@ export default class InventoryScene extends Phaser.Scene {
   visibleIndices() {
     const slots = this.state.inventory.slots;
     const all = slots.map((_, i) => i);
-    const list = this.filter ? all.filter((i) => getItem(slots[i]?.id)?.category === this.filter) : all;
+    const list = this.filters.size ? all.filter((i) => slots[i] && this.passesFilter(getItem(slots[i].id))) : all;
     return list.slice(this.page * INVENTORY_PAGE_SIZE, (this.page + 1) * INVENTORY_PAGE_SIZE);
   }
 
   pageCount() {
     // Bez filtru podle počtu políček (testovací hra má větší inventář).
-    if (!this.filter) return Math.max(INVENTORY_PAGES, Math.ceil(this.state.inventory.slots.length / INVENTORY_PAGE_SIZE));
-    const count = this.state.inventory.slots.filter((s) => getItem(s?.id)?.category === this.filter).length;
+    if (!this.filters.size) return Math.max(INVENTORY_PAGES, Math.ceil(this.state.inventory.slots.length / INVENTORY_PAGE_SIZE));
+    const count = this.state.inventory.slots.filter((s) => s && this.passesFilter(getItem(s.id))).length;
     return Math.max(1, Math.ceil(count / INVENTORY_PAGE_SIZE));
   }
 
@@ -397,6 +412,7 @@ export default class InventoryScene extends Phaser.Scene {
   // (nebo Sundat), najetí myší = popis vlevo dole.
   renderTools() {
     this.toolsLayer.removeAll(true);
+    this.toolRects = []; // pro přetažení nástroje z mřížky do slotu (hitTest)
     const cols = 2;
     const cellW = (TOOLS.w - 36) / cols;
     // Okraj uvnitř zlatého rámečku: nahoře nadpis, dole místo, aby popisek nesedl na rám.
@@ -428,16 +444,31 @@ export default class InventoryScene extends Phaser.Scene {
       const label = cardText(this, cx, top + size + 3, `${slot.label}${mod}`, { size: 14, color: mod ? '#8fe08a' : item ? '#dbe6f3' : '#7f8a96', originX: 0.5 });
       if (label.width > cellW - 6) label.setScale((cellW - 6) / label.width);
       this.toolsLayer.add(label);
+      // Výdrž: proužek dole ve slotu (zelená → žlutá → červená pod 20 %).
+      const dur = item ? toolDurability(this.state, item.id) : null;
+      if (dur?.max) {
+        const ratio = dur.left / dur.max;
+        const bar = this.add.graphics();
+        bar.fillStyle(0x000000, 0.7).fillRect(x + 7, top + size - 11, size - 14, 6);
+        bar.fillStyle(ratio <= TOOL_WARN_RATIO ? 0xff5a4a : ratio <= 0.5 ? 0xffc23a : 0x5fd46a, 1).fillRect(x + 7, top + size - 11, Math.max(2, (size - 14) * ratio), 6);
+        this.toolsLayer.add(bar);
+      }
+      this.toolRects.push({ slotId: slot.id, x, y: top, w: size, h: size });
       const zone = this.add.zone(x, top, size, size).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => {
         draw(true);
         if (this.menu || this.modal) return;
         this.clearInfo();
-        if (item) this.describe(item, 1, `Nástroj – ${slot.label} · klik = vyměnit / sundat`);
-        else this.info.add(cardText(this, INFO.x + 30, INFO.y + 28, `${slot.label}: prázdný slot`, { size: 24, bold: true, color: '#ffe7ae' }));
+        if (item) this.describe(item, 1, tr('Výdrž {left} / {max} · klik = vyměnit, tažení do inventáře = sundat', { left: dur.left, max: dur.max }));
+        else this.info.add(cardText(this, INFO.x + 30, INFO.y + 28, tr('{label}: prázdný slot', { label: tr(slot.label) }), { size: 24, bold: true, color: '#ffe7ae' }));
       });
       zone.on('pointerout', () => { draw(false); if (!this.menu && !this.modal) this.renderInfo(); });
-      zone.on('pointerdown', () => { if (!this.modal) this.openToolPicker(slot, x + size + 8, top); });
+      // Klik = výběr nástroje; tažení = sundat do inventáře (press / drag jako u výbavy).
+      zone.on('pointerdown', (pointer) => {
+        if (this.modal) return;
+        this.closeMenu();
+        this.press = { type: 'tool', slotId: slot.id, x: pointer.x, y: pointer.y, at: { x: x + size + 8, y: top } };
+      });
       this.toolsLayer.add(zone);
     });
   }
@@ -457,7 +488,7 @@ export default class InventoryScene extends Phaser.Scene {
     const current = getItem(this.state.tools?.[slot.id]);
     openHeroPicker(this, {
       x: Math.min(x, GAME_WIDTH - 560), y,
-      title: `${slot.label} – nástroj`,
+      title: tr('{label} – nástroj', { label: tr(slot.label) }),
       rows,
       emptyText: 'V inventáři nemáš jiný nástroj tohoto druhu.',
       footer: current ? { label: `Sundat: ${current.name}`, danger: true, onClick: () => this.afterTool(unequipTool(this.state, slot.id)) } : null
@@ -486,7 +517,8 @@ export default class InventoryScene extends Phaser.Scene {
       this.renderSlot(rect, index, slot);
     }
 
-    this.categoryImages.forEach((image, i) => image?.setVisible(this.filter === ITEM_CATEGORIES[i].id));
+    this.categoryImages.forEach((image, i) => image?.setVisible(this.filters.has(ITEM_CATEGORIES[i].id)));
+    this.clearFilterButton?.setVisible(this.filters.size > 0);
     this.pageText.setText(`${this.page + 1}/${this.pageCount()}`);
     this.goldText.setText(String(Math.max(0, Number(this.state.gold) || 0)));
     this.renderInfo();
@@ -601,6 +633,10 @@ export default class InventoryScene extends Phaser.Scene {
     const p = toCard(pointer.x, pointer.y);
     const inside = (r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
     for (const slot of EQUIPMENT_SLOT_IDS) if (inside(EQUIP_SLOTS[slot])) return { type: 'equip', slot };
+    // Sloty nástrojů leží mimo kartu (souřadnice obrazovky).
+    for (const r of this.toolRects ?? []) {
+      if (pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h) return { type: 'tool', slotId: r.slotId };
+    }
     const visible = this.visibleIndices();
     for (let k = 0; k < INVENTORY_PAGE_SIZE; k++) {
       const r = { x: GRID.cols[k % GRID.cols.length], y: GRID.rows[Math.floor(k / GRID.cols.length)], w: GRID.w, h: GRID.h };
@@ -611,6 +647,7 @@ export default class InventoryScene extends Phaser.Scene {
 
   pressedItem(press) {
     if (press.type === 'grid') return getItem(this.state.inventory.slots[press.index]?.id);
+    if (press.type === 'tool') return getItem(this.state.tools?.[press.slotId]);
     return getItem(this.state.equipment?.[press.slot]?.id);
   }
 
@@ -641,6 +678,7 @@ export default class InventoryScene extends Phaser.Scene {
     if (!press || this.modal) { this.endDrag(); return; }
     if (!this.drag) {
       if (press.type === 'grid') this.clickGrid(press.index);
+      else if (press.type === 'tool') this.openToolPicker(TOOL_SLOTS.find((s) => s.id === press.slotId), press.at.x, press.at.y);
       else this.clickEquip(press.slot);
       return;
     }
@@ -675,6 +713,19 @@ export default class InventoryScene extends Phaser.Scene {
     }
     if (press.type === 'equip' && target.type === 'grid') {
       this.unequip(press.slot, target.index);
+      return;
+    }
+    // Nástroj z mřížky do slotu nástrojů (jen do slotu svého druhu) a zpět.
+    if (press.type === 'grid' && target.type === 'tool') {
+      const item = getItem(this.state.inventory.slots[press.index]?.id);
+      const slot = toolSlotFor(item);
+      if (!slot) { this.flash('Tohle není nástroj.'); this.render(); return; }
+      if (slot.id !== target.slotId) { this.flash(tr('Tento nástroj patří do slotu {label}.', { label: tr(slot.label) })); this.render(); return; }
+      this.afterTool(equipTool(this.state, press.index));
+      return;
+    }
+    if (press.type === 'tool' && target.type === 'grid') {
+      this.afterTool(unequipTool(this.state, press.slotId));
       return;
     }
     this.render();
@@ -712,14 +763,26 @@ export default class InventoryScene extends Phaser.Scene {
     const category = ITEM_CATEGORIES.find((c) => c.id === item.category)?.label ?? '';
     this.info.add(cardText(this, INFO.x + 150, INFO.y + 26, item.name, { size: 26, bold: true, color: rarity.css }));
     this.info.add(cardText(this, INFO.x + 150, INFO.y + 62, `${rarity.label} · ${category}${qty ? ` · ${qty} ks` : ''}`, { size: 16, color: '#c9b98f' }));
-    this.info.add(cardText(this, INFO.x + 150, INFO.y + 92, item.description ?? '', { size: 16, color: '#e8eef5', wrap: INFO.w - 180 }));
-    // Cena předmětu (hodnota za kus) a výkup u obchodníka (polovina) – vpravo nad spodním řádkem.
+    // Cena předmětu (hodnota za kus) a výkup u obchodníka (polovina) – řádek pod vzácností.
     const value = itemValue(item.id);
     const priceLine = value
       ? `Cena: ${goldText(value)}${qty > 1 ? ' / ks' : ''} · výkup ${goldText(sellPrice(item.id))}`
       : 'Nedá se prodat';
-    this.info.add(cardText(this, INFO.x + INFO.w - 30, INFO.y + INFO.h - 58, priceLine, { size: 16, bold: true, color: value ? '#ffd76a' : '#8f9aa6', originX: 1, originY: 1 }));
-    if (footer) this.info.add(cardText(this, INFO.x + 30, INFO.y + INFO.h - 30, footer, { size: 18, color: '#8fd3ff', originY: 1 }));
+    this.info.add(cardText(this, INFO.x + 150, INFO.y + 84, priceLine, { size: 16, bold: true, color: value ? '#ffd76a' : '#8f9aa6' }));
+    // Nástroj: výdrž jako první řádek popisu.
+    const durability = isTool(item) ? toolDurabilityText(this.state, item.id) : '';
+    const desc = cardText(this, INFO.x + 150, INFO.y + 110, [durability, item.description ?? ''].filter(Boolean).join('\n'), { size: 16, color: '#e8eef5', wrap: INFO.w - 180 });
+    this.info.add(desc);
+    // Spodní řádek (nápověda) se zalomí uvnitř rámečku; popis se v případě potřeby zmenší, aby nic
+    // nepřetékalo přes rám (dřív dlouhá nápověda u nástrojů vylezla ven).
+    let bottom = INFO.y + INFO.h - 22;
+    if (footer) {
+      const foot = cardText(this, INFO.x + 30, bottom, footer, { size: 17, color: '#8fd3ff', originY: 1, wrap: INFO.w - 60 });
+      this.info.add(foot);
+      bottom -= foot.height + 6;
+    }
+    const room = bottom - desc.y;
+    if (desc.height > room && room > 20) desc.setScale(Math.max(0.75, room / desc.height));
   }
 
   showEquipInfo(slot) {
@@ -728,7 +791,7 @@ export default class InventoryScene extends Phaser.Scene {
     const labels = { weapon: 'Zbraň', shield: 'Štít', ring: 'Prsten', amulet: 'Amulet', helmet: 'Helma', armor: 'Zbroj', legs: 'Nohy', boots: 'Boty' };
     const equipped = this.state.equipment?.[slot];
     if (equipped) {
-      this.describe({ ...getItem(equipped.id), ...equipped }, 0, `Vybaveno: ${labels[slot]} · dvojklik nebo tažení do inventáře = sundat`);
+      this.describe({ ...getItem(equipped.id), ...equipped }, 0, tr('Vybaveno: {slot} · dvojklik nebo tažení do inventáře = sundat', { slot: tr(labels[slot]) }));
     } else {
       this.info.add(cardText(this, INFO.x + 30, INFO.y + 28, labels[slot], { size: 26, bold: true, color: '#ffe7ae' }));
       this.info.add(cardText(this, INFO.x + 30, INFO.y + 72, 'Prázdný slot. Přetáhni sem předmět, dej na něm dvojklik, nebo použij pravé tlačítko → Vybavit.', { size: 17, color: '#c9d3dd', wrap: INFO.w - 60 }));
@@ -745,8 +808,8 @@ export default class InventoryScene extends Phaser.Scene {
     const item = getItem(slot.id);
     const enabled = {
       use: canUse(item),
-      equip: canEquip(item),
-      move: !this.filter,
+      equip: canEquip(item) || isTool(item), // nástroj: Vybavit = do jeho slotu v Nástrojích
+      move: !this.filters.size,
       split: slot.qty > 1,
       drop: true,
       uses: true
@@ -821,21 +884,15 @@ export default class InventoryScene extends Phaser.Scene {
         ]);
         return;
       }
-      // Výztuha (Kovářství): aktivní je jedna – nová nahradí starou, zeptat se.
-      const reinforcement = item.use?.type === 'reinforce' ? activeReinforcement(this.state) : null;
-      if (reinforcement && !this.confirmedReinforce) {
-        this.modal = openCardModal(this, 'Nahradit výztuhu?', [`Pořád působí: ${reinforcement.name} (${reinforcement.battlesLeft} soubojů).`, `${item.name} ji nahradí.`], [
-          { label: 'Použít', onClick: () => { this.closeModal(); this.confirmedReinforce = true; this.runAction('use', index); this.confirmedReinforce = false; } },
-          { label: 'Zpět', onClick: () => this.closeModal() }
-        ]);
-        return;
-      }
+      // Výztuha (Kovářství): trvale na vybraný kus výbavy (nasazený nebo v inventáři).
+      if (item.use?.type === 'reinforce') { this.openReinforcePicker(item); return; }
       const result = useSlot(this.state, index);
       if (result.ok) this.changed();
       if (!this.state.inventory.slots[index]) this.selected = null;
       this.render();
       this.flash(result.message, result.ok ? '#8fd3ff' : '#ffb3a0');
     } else if (action === 'equip') {
+      if (isTool(item)) { this.afterTool(equipTool(this.state, index)); return; }
       const result = equipSlot(this.state, index, this.game.events);
       if (result.ok) this.changed();
       this.render();
@@ -914,6 +971,35 @@ export default class InventoryScene extends Phaser.Scene {
     this.modal = null;
   }
 
+  // Výběr kusu výbavy pro výztuhu: nasazené kusy první. Kus s jinou výztuhou ji vymění.
+  openReinforcePicker(item) {
+    const recipeId = item.use.recipe;
+    const rows = reinforceTargets(this.state, recipeId).map((target) => {
+      const old = target.item.reinforcement ? tr(' – nahradí: {name}', { name: tr(getItem(target.item.reinforcement.itemId)?.name ?? '') }) : '';
+      const where = target.where === 'equip' ? tr('nasazeno') : tr('inventář');
+      return {
+        label: `${tr(SLOT_LABELS[target.item.slot] ?? '')}: ${tr(target.item.name)} (${where})${old}`,
+        run: (close) => {
+          close();
+          const result = applyReinforcement(this.state, target, recipeId);
+          if (result.ok) this.changed();
+          // Poslední kus výztuhy spotřebován: výběr na prázdném políčku zrušit.
+          if (this.selected != null && this.state.inventory.slots[this.selected]?.id !== item.id) this.selected = null;
+          this.render();
+          this.flash(result.ok ? tr('Vyztuženo: {msg}', { msg: tr(result.message) }) : tr(result.message), result.ok ? '#ffd76a' : '#ffb3a0');
+        }
+      };
+    });
+    const list = openListModal(this, {
+      title: tr('{name} – na který kus?', { name: tr(item.name) }),
+      subtitle: tr('Výztuha platí natrvalo. Jeden kus unese jednu výztuhu (a k tomu jedno očarování); jinou výztuhu nahradí.'),
+      empty: tr('Nemáš kus výbavy, na který tato výztuha jde.'),
+      rows,
+      onClose: () => { this.modal = null; }
+    });
+    this.modal = { destroy: () => list.close() };
+  }
+
   // -------------------------------------------------------------- ostatní
 
   changed() {
@@ -946,6 +1032,13 @@ export default class InventoryScene extends Phaser.Scene {
 
     // Seřadit (hned za lištou zlata): v pořadí filtrů, sloučí neúplné hromádky.
     this.sortButton = cardButton(this, this.card, SORT_AREA.x, SORT_AREA.y, SORT_AREA.w, SORT_AREA.h, 'Seřadit', () => this.sortItems(), { size: 28 });
+    // Křížek pod filtry: zruší všechny zapnuté filtry (vidět jen se zapnutým filtrem).
+    const clear = cardButton(this, this.card, CLEAR_FILTERS.x, CLEAR_FILTERS.y, CLEAR_FILTERS.w, CLEAR_FILTERS.h, '✕ Zrušit filtry', () => {
+      this.filters.clear();
+      this.applyFilters();
+    }, { size: 26 });
+    this.clearFilterButton = { setVisible: (on) => clear.objects.forEach((o) => o.setVisible(on)) };
+    this.clearFilterButton.setVisible(this.filters.size > 0);
   }
 
   sortItems() {

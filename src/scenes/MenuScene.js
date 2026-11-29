@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { cardText, cardButton, uiWindow, uiTitle, nineImage, openCardModal, uiToast } from '../ui/fantasyCard.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
+import { tr, getLang } from '../i18n/lang.js';
+import { createLanguageFlags } from '../ui/languageFlags.js';
 
 // Hlavní obrazovka: obrázek s logem a tlačítka nové sady UI (bez panelu; stejná tlačítka jako pauza a karty).
 // Sloupec tlačítek je v pravém dolním rohu (okraj 60 px vpravo i dole).
@@ -40,6 +42,8 @@ create(data) {
   items.forEach(([icon, label, fn, enabled], i) => {
     this.menuButton(BUTTON_X, BUTTON_Y + i * BUTTON_STEP, BUTTON_W, icon, label, fn, enabled);
   });
+  // Volba jazyka: malé vlajky v levém dolním rohu.
+  createLanguageFlags(this, { x: 40, bottom: GAME_HEIGHT - 40 });
 
   // Enter = Pokračovat (je-li rozehraná hra), jinak Nová hra.
   this.input.keyboard.on('keydown-ENTER', () => {
@@ -106,10 +110,10 @@ openSlots(mode) {
         this.textures.addBase64(key, slot.preview);
       }
     }
-    const title = slot.empty ? `Slot ${slot.index} – prázdný` : `Slot ${slot.index} – ${slot.playerName}`;
+    const title = slot.empty ? tr('Slot {n} – prázdný', { n: slot.index }) : tr('Slot {n} – {name}', { n: slot.index, name: slot.playerName });
     const info = slot.empty ? (mode === 'save' ? 'Ulož sem rozehranou hru.' : 'Zatím nic uloženého.')
-      : `Úroveň ${slot.level} · ${slot.region} · Zlato ${slot.gold}
-Uloženo ${new Date(slot.savedAt).toLocaleString('cs-CZ')}`;
+      : `${tr('Úroveň {level} · {region} · Zlato {gold}', { level: slot.level, region: slot.region, gold: slot.gold })}
+${tr('Uloženo {date}', { date: new Date(slot.savedAt).toLocaleString(getLang() === 'en' ? 'en-GB' : 'cs-CZ') })}`;
     cardText(this, px + 216, y + 18, title, { size: 26, bold: true, color: slot.empty ? '#9fb3c8' : '#ffe7ae' });
     cardText(this, px + 216, y + 58, info, { size: 19, color: '#dbe6f3', lineSpacing: 6 });
     const action = mode === 'save'
@@ -141,13 +145,13 @@ saveToSlot(slot) {
   const write = () => {
     const ok = SaveSystem.saveToSlot(slot.index, this.menuState);
     this.openSlots('save');
-    this.showMessage(ok ? `Hra je uložená ve slotu ${slot.index}.` : 'Hru se nepodařilo uložit (málo místa v prohlížeči?).');
+    this.showMessage(ok ? tr('Hra je uložená ve slotu {n}.', { n: slot.index }) : tr('Hru se nepodařilo uložit (málo místa v prohlížeči?).'));
   };
   if (slot.empty) {
     write();
     return;
   }
-  this.slotModal = openCardModal(this, `Přepsat slot ${slot.index}?`, [`Ve slotu je ${slot.playerName}, úroveň ${slot.level}. Uložená hra se nahradí.`], [
+  this.slotModal = openCardModal(this, tr('Přepsat slot {n}?', { n: slot.index }), [tr('Ve slotu je {name}, úroveň {level}. Uložená hra se nahradí.', { name: slot.playerName, level: slot.level })], [
     { label: 'Přepsat', danger: true, onClick: () => { this.slotModal?.destroy(); this.slotModal = null; write(); } },
     { label: 'Zrušit', onClick: () => { this.slotModal?.destroy(); this.slotModal = null; } }
   ]);
@@ -167,6 +171,6 @@ loadFromSlot(slot) {
 }
 
   showMessage(message) {
-    uiToast(this, message, { y: GAME_HEIGHT - 40, depth: 100 }); // nad oknem slotů
+    uiToast(this, tr(message), { y: GAME_HEIGHT - 40, depth: 100 }); // nad oknem slotů
   }
 }

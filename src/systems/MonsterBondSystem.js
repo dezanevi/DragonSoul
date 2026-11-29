@@ -1,4 +1,5 @@
 import { learnBondSkill } from './MonsterSkillSystem.js';
+import { tr } from '../i18n/lang.js';
 
 const BOND_LEVELS = [
   { minimum: 0, name: 'Cizinec' },
@@ -45,7 +46,7 @@ export function changeMonsterBond(monster, amount, reason = '') {
 
   if (monster.bond !== oldValue && reason) {
     monster.history.push(
-      `${reason}: důvěra ${oldValue} → ${monster.bond}.`
+      tr("{reason}: důvěra {oldValue} → {bond}.", { reason: tr(reason), oldValue: tr(oldValue), bond: tr(monster.bond) })
     );
 
     if (monster.history.length > 50) {
@@ -70,9 +71,10 @@ export function changeMonsterBond(monster, amount, reason = '') {
 }
 
 export function rewardBondForVictory(monster) {
+  // Důvěra: +1 za vyhraný souboj, −2 za prohraný, −1 za omdlení (BattleScene).
   return changeMonsterBond(
     monster,
-    2,
+    1,
     'Společné vítězství po boku svého lovce'
 );
 }

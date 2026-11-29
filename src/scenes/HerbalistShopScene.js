@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { tr } from '../i18n/lang.js';
 import { withSpend } from '../ui/spendConfirm.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
@@ -55,7 +56,7 @@ export default class HerbalistShopScene extends Phaser.Scene {
     uiSection(this, X + 1180, Y + 84, 660, H - 188);
     uiSection(this, X + 650, Y + 84, W - 1350, H - 188);
 
-    uiTitle(this, X + 36, Y + 24, `${this.merchantName} – obchod`, { icon: 'herbs', size: 34 });
+    uiTitle(this, X + 36, Y + 24, tr('{name} – obchod', { name: tr(this.merchantName) }), { icon: 'herbs', size: 34 });
     this.goldText = cardText(this, X + W - 36, Y + 32, '', { size: 24, bold: true, color: '#ffd76a', originX: 1 });
     cardText(this, X + 36, Y + 100, 'Koupit (zásoba na dnešek)', { size: 22, bold: true });
     cardText(this, X + 36, Y + 432, 'Specializace Sběru bylin', { size: 22, bold: true });
@@ -165,8 +166,8 @@ export default class HerbalistShopScene extends Phaser.Scene {
   }
 
   addSell(itemId, qty) {
-    this.cart.addSell(itemId, qty);
-    this.messageText.setText('');
+    const { capped } = this.cart.addSell(itemId, qty);
+    this.messageText.setText(capped ? this.cart.limitMessage() : '');
     this.refresh();
   }
 

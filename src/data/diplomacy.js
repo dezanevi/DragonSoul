@@ -18,19 +18,19 @@ export const DIPLOMACY_TIERS = [
 ];
 export const diplomacyTier = (level) => DIPLOMACY_TIERS.find((t) => level >= t.from && level <= t.to) ?? DIPLOMACY_TIERS[0];
 
-// Odemykání funkcí (1. etapa: hotové je 1 a 10, ostatní přijdou v dalších etapách).
+// Odemykání funkcí (1. etapa: 1 a 10; 2. etapa: zaměstnanci 20–90 a objednávky).
 export const DIPLOMACY_UNLOCKS = [
   { level: 1, text: 'Společenské interakce a obchod s NPC', ready: true },
   { level: 10, text: 'Zakoupení vlastního stánku nebo obchodu', ready: true },
-  { level: 20, text: 'Zaměstnávání prodavačů' },
+  { level: 20, text: 'Zaměstnávání prodavačů', ready: true },
   { level: 30, text: 'Rozšíření obchodu a specializace' },
-  { level: 35, text: 'Zkušený prodavač' },
-  { level: 45, text: 'Automatické doplňování zboží' },
+  { level: 35, text: 'Zkušený prodavač', ready: true },
+  { level: 45, text: 'Automatické doplňování zboží', ready: true },
   { level: 50, text: 'Obchodní dům' },
-  { level: 60, text: 'Obchodní zástupce' },
-  { level: 75, text: 'Automatická správa cen' },
+  { level: 60, text: 'Obchodní zástupce', ready: true },
+  { level: 75, text: 'Automatická správa cen', ready: true },
   { level: 80, text: 'Obchodní sídlo' },
-  { level: 90, text: 'Přístup k prestižním zákazníkům' },
+  { level: 90, text: 'Přístup k prestižním zákazníkům', ready: true },
   { level: 100, text: 'Maximální obchodní možnosti' }
 ];
 
@@ -253,3 +253,35 @@ export const MAX_BUY_CHANCE = 0.95;
 
 // Obchodovatelné předměty (pro kontrolu dat a statistiky).
 export const TRADEABLE_ITEM_IDS = Object.values(ITEMS).filter((i) => economicCategory(i)).map((i) => i.id);
+
+// ------------------------------------------------------------------ 2. etapa: zaměstnanci
+// Zaměstnanci provozovny (dokument Diplomacie, kap. 13). Každý jen jednou na obchod, mzda se
+// platí na konci herního dne spolu s provozem (nejdřív z pokladny). Nevyrábějí zboží.
+export const EMPLOYEES = {
+  seller: { name: 'Prodavač', level: 20, wage: 3, text: 'Obslouží víc zákazníků: návštěvnost obchodu +25 %.' },
+  expert: { name: 'Zkušený prodavač', level: 35, wage: 6, text: 'Lépe přesvědčí zákazníka: šance na prodej +15 %.' },
+  stocker: { name: 'Skladník', level: 45, wage: 5, text: 'Doplňuje nabídku: prázdný nebo vyprodaný slot zaplní zbožím ze skladu za tržní cenu.' },
+  agent: { name: 'Obchodní zástupce', level: 60, wage: 10, text: 'Shání speciální objednávky: víc nabídek denně a i vzácné zakázky.' },
+  manager: { name: 'Správce obchodu', level: 75, wage: 15, text: 'Každý den upraví ceny podle prodeje (80–130 % tržní ceny).' },
+  master: { name: 'Mistr obchodník', level: 90, wage: 30, text: 'Přivádí prestižní zákazníky: šlechtici a sběratelé chodí třikrát častěji.' }
+};
+export const EMPLOYEE_EFFECTS = { sellerCustomers: 1.25, expertChance: 1.15, managerUp: 1.05, managerDown: 0.95, managerMin: 0.8, managerMax: 1.3, masterPrestige: 3 };
+
+// ------------------------------------------------------------------ 2. etapa: objednávky
+// Speciální zákaznické objednávky (kap. 15): jen předměty, které hráč už někdy získal
+// (state.itemsSeen), podle vzácnosti stupeň, množství, odměna, XP a lhůta.
+export const ORDER_TIERS = {
+  common: { label: 'Běžná', minDiplomacy: 10, qty: [10, 30], days: 2, xp: 25, premium: 1.5 },
+  uncommon: { label: 'Běžná', minDiplomacy: 20, qty: [5, 15], days: 3, xp: 25, premium: 1.5 },
+  rare: { label: 'Vzácná', minDiplomacy: 50, qty: [1, 5], days: 5, xp: 75, premium: 1.6, agent: true },
+  epic: { label: 'Vzácná', minDiplomacy: 50, qty: [1, 3], days: 7, xp: 75, premium: 1.6, agent: true },
+  legendary: { label: 'Legendární', minDiplomacy: 80, qty: [1, 1], days: 10, xp: 200, premium: 1.8, agent: true }
+};
+export const ORDER_LIMITS = { offers: 3, offersAgent: 5, perDay: 1, perDayAgent: 2, accepted: 3, offerDays: 3, history: 8 };
+// Kdo objednává podle ekonomické kategorie zboží.
+export const ORDER_CUSTOMERS = {
+  meals: 'Hostinský', food: 'Hostinský', fish: 'Hostinský', herbs: 'Alchymista', potions: 'Alchymista',
+  wood: 'Tesař', cloth: 'Krejčí', tools: 'Kovář', ores: 'Kovář', metals: 'Kovář', craftMaterials: 'Kovář',
+  gear: 'Velitel stráže', jewelry: 'Klenotník', magicMaterials: 'Mág', magicGear: 'Mág', soulCrystals: 'Mág',
+  rareMaterials: 'Sběratel', legendary: 'Sběratel'
+};

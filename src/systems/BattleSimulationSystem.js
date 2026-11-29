@@ -126,8 +126,20 @@ export function runSimulation(units, { modify, random = Math.random, crit = null
   return { win: alive('player') && !alive('enemy'), rounds, sims };
 }
 
+// EXP podle obtížnosti souboje: poměr průměrného poškození nepřátel a party za kolo (jako
+// v panelu před bojem). Stejně silní ×1, slabší nepřátelé méně (nejméně ×0,3), silnější víc
+// (nejvýš ×2). Počítá se ze stavu na začátku souboje.
+export const XP_DIFFICULTY_MIN = 0.3;
+export const XP_DIFFICULTY_MAX = 2;
+export function xpDifficultyMultiplier(partyDamage, enemyDamage) {
+  const party = Number(partyDamage) || 0;
+  const enemy = Number(enemyDamage) || 0;
+  if (party <= 0) return XP_DIFFICULTY_MAX;
+  return Math.min(XP_DIFFICULTY_MAX, Math.max(XP_DIFFICULTY_MIN, Math.round((enemy / party) * 100) / 100));
+}
+
 // Průměrné očekávané poškození strany za jedno kolo (pro přehled v panelu).
-function averageDamage(units, side, modify) {
+export function averageDamage(units, side, modify) {
   const attackers = units.filter((unit) => unit.side === side && unit.hp > 0);
   const targets = units.filter((unit) => unit.side !== side && unit.hp > 0);
   if (!attackers.length || !targets.length) return 0;

@@ -4,6 +4,8 @@ import { withSpend } from '../ui/spendConfirm.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem, ITEM_CATEGORIES } from '../data/items.js';
+import { tr } from '../i18n/lang.js';
+import { askQuantity } from '../ui/nameInput.js';
 
 // Filtr inventáře ve skladu (stejné kategorie jako výkup u obchodníků, bez klíčů).
 const INV_FILTERS = ITEM_CATEGORIES.filter((c) => c.id !== 'keys');
@@ -16,15 +18,16 @@ import { cardText, cardButton, uiWindow, uiTitle, uiSection, coinAmount } from '
 import { askName, renameIcon } from '../ui/nameInput.js';
 import {
   ECONOMIC_CATEGORIES, economicCategory, itemPopularity, popularityLabel, priceRating, reputationBand,
-  REGION_ECONOMY, diplomacyItemXp, GAME_DAY_MS
+  REGION_ECONOMY, diplomacyItemXp, GAME_DAY_MS, EMPLOYEES, ORDER_TIERS, ORDER_LIMITS
 } from '../data/diplomacy.js';
 import {
   getShop, normalizeDiplomacy, diplomacyLevel, moveToStorage, moveToInventory, setSlot, setSlotPrice, setShopOpen, collectTill,
-  storageQty, marketSaturation, estimateDailySales, customersPerDay, onShopSale, CUSTOMER_TYPES, PROPERTY_TYPES, PROPERTIES
+  storageQty, marketSaturation, estimateDailySales, customersPerDay, onShopSale, CUSTOMER_TYPES, PROPERTY_TYPES, PROPERTIES,
+  hasEmployee, dailyWages, hireEmployee, fireEmployee, updateOrders, acceptOrder, deliverOrder, orderHave, currentGameDay
 } from '../systems/DiplomacySystem.js';
 
-// Vlastní obchod (Diplomacie, 1. etapa): záložky Prodej (sloty, ceny, poptávka), Sklad (přesun
-// z / do inventáře) a Statistiky. Objednávky a Zaměstnanci přijdou v další etapě.
+// Vlastní obchod (Diplomacie): záložky Prodej (sloty, ceny, poptávka), Sklad (přesun z / do
+// inventáře), Statistiky a (2. etapa) Objednávky a Zaměstnanci.
 // Zboží se prodává samo během hraní (DiplomacySystem.tickBusiness), karta se jen obnovuje.
 
 const W = 1860;
@@ -36,8 +39,8 @@ const TABS = [
   { id: 'sale', label: 'Prodej' },
   { id: 'storage', label: 'Sklad' },
   { id: 'stats', label: 'Statistiky' },
-  { id: 'orders', label: 'Objednávky', locked: 'Přijde v další etapě Diplomacie.' },
-  { id: 'staff', label: 'Zaměstnanci', locked: 'Od Diplomacie 20 – přijde v další etapě.' }
+  { id: 'orders', label: 'Objednávky' },
+  { id: 'staff', label: 'Zaměstnanci' }
 ];
 
 export default class OwnShopScene extends Phaser.Scene {
@@ -62,7 +65,7 @@ export default class OwnShopScene extends Phaser.Scene {
     }
 
     uiWindow(this, X, Y, W, H, { shade: 0.6 });
-    this.titleText = uiTitle(this, X + 36, Y + 22, `Tvůj obchod – ${this.shop.name}`, { icon: 'coins', size: 34 });
+    this.titleText = uiTitle(this, X + 36, Y + 22, tr('Tvůj obchod – {name}', { name: tr(this.shop.name) }), { icon: 'coins', size: 34 });
     this.layer = this.add.container(0, 0);
     this.message = cardText(this, X + 36, Y + H - 66, '', { size: 21, color: '#ffd76a', wrap: 1300 });
     cardButton(this, null, X + W - 36 - 220, Y + H - 82, 220, BTN_H, 'Zavřít (ESC)', () => this.close(), { danger: true, size: 22 });
@@ -138,7 +141,7 @@ export default class OwnShopScene extends Phaser.Scene {
     const [, repName] = reputationBand(shop.reputation);
 
     // Název obchodu (✎ = přejmenovat).
-    this.titleText.setText(`Tvůj obchod – ${shop.name}`);
+    this.titleText.setText(tr('Tvůj obchod – {name}', { name: tr(shop.name) }));
     if (this.titleText.width > 760) this.titleText.setScale(760 / this.titleText.width); else this.titleText.setScale(1);
     for (const o of renameIcon(this, this.titleText.x + this.titleText.displayWidth + 6, Y + 18, () => this.renameShop())) this.layer.add(o);
 
@@ -147,7 +150,7 @@ export default class OwnShopScene extends Phaser.Scene {
     const day = Math.floor(this.state.business.clock / GAME_DAY_MS) + 1;
     const dayPart = Math.floor(((this.state.business.clock % GAME_DAY_MS) / GAME_DAY_MS) * 100);
     this.text(X + 900, Y + 32,
-      `${type.name} · Reputace ${Math.round(shop.reputation)} (${repName}) · Diplomacie ${diplomacyLevel(this.state)} · Herní den ${day} (${dayPart} %)`,
+      tr('{type} · Reputace {rep} ({band}) · Diplomacie {dip} · Herní den {day} ({part} %)', { type: tr(type.name), rep: Math.round(shop.reputation), band: tr(repName), dip: diplomacyLevel(this.state), day, part: dayPart }),
       { size: 20, color: '#dbe6f3', maxWidth: 700 });
 
     // Záložky + otevřeno / zavřeno.
@@ -180,6 +183,8 @@ export default class OwnShopScene extends Phaser.Scene {
 
     if (this.tab === 'sale') this.renderSale();
     else if (this.tab === 'storage') this.renderStorage();
+    else if (this.tab === 'orders') this.renderOrders();
+    else if (this.tab === 'staff') this.renderStaff();
     else {
       // Úkol Účetní kniha: stačí knihu otevřít (počítá se každé zobrazení).
       countQuestEvent(this.state, 'ledger:open');
@@ -215,7 +220,7 @@ export default class OwnShopScene extends Phaser.Scene {
       const stock = storageQty(shop, slot.itemId);
       this.icon(slot.itemId, cx + 34, cy + 36, 48);
       this.text(cx + 66, cy + 12, item.name, { size: 19, bold: true, color: this.itemColor(slot.itemId), maxWidth: cw - 76 });
-      this.text(cx + 66, cy + 40, stock ? `skladem ${stock} ks` : 'není skladem', { size: 18, color: stock ? '#dbe6f3' : '#ff8a7a' });
+      this.text(cx + 66, cy + 40, stock ? tr('skladem {n} ks', { n: stock }) : 'není skladem', { size: 18, color: stock ? '#dbe6f3' : '#ff8a7a' });
       this.put(coinAmount(this, cx + 14, cy + 78, slot.price, { size: 20, bold: true, color: '#ffd76a' }, { rest: '/ ks' }));
       const [, rating, color] = priceRating(slot.price / Math.max(1, itemValue(slot.itemId)));
       this.text(cx + 14, cy + 110, rating, { size: 18, color });
@@ -239,7 +244,7 @@ export default class OwnShopScene extends Phaser.Scene {
 
     this.icon(slot.itemId, x + 30, y + 30, 56);
     this.text(x + 70, y + 6, item.name, { size: 24, bold: true, color: this.itemColor(slot.itemId), maxWidth: 560 });
-    this.text(x + 70, y + 38, `${ECONOMIC_CATEGORIES[cat].name} · skladem ${storageQty(shop, slot.itemId)} ks`, { size: 19, color: '#b8a890' });
+    this.text(x + 70, y + 38, `${tr(ECONOMIC_CATEGORIES[cat].name)} · ${tr('skladem {n} ks', { n: storageQty(shop, slot.itemId) })}`, { size: 19, color: '#b8a890' });
 
     this.text(x, y + 86, 'Prodejní cena', { size: 22, bold: true });
     this.put(coinAmount(this, x + 200, y + 86, slot.price, { size: 24, bold: true, color: '#ffd76a' }, { rest: '/ ks' }));
@@ -252,8 +257,8 @@ export default class OwnShopScene extends Phaser.Scene {
     this.put(coinAmount(this, x, y + 198, value, { size: 20, color: '#dbe6f3' }, { prefix: 'Doporučená tržní hodnota:', rest: '/ ks' }));
 
     const lines = [
-      `Popularita: ${pop} (${popularityLabel(pop)})`,
-      `Regionální poptávka (${region.name}): ×${(region.mods[cat] ?? 1).toFixed(2).replace('.', ',')}`,
+      tr('Popularita: {pop} ({label})', { pop, label: tr(popularityLabel(pop)) }),
+      tr('Regionální poptávka ({region}): ×{mult}', { region: tr(region.name), mult: (region.mods[cat] ?? 1).toFixed(2).replace('.', ',') }),
       `Nasycení trhu: ${Math.round(sat * 100)} %`,
       `Odhad prodeje: ~${perDay >= 10 ? Math.round(perDay) : perDay.toFixed(1).replace('.', ',')} ks za herní den`,
       `XP Diplomacie za prodej: ${diplomacyItemXp(slot.itemId)} (za položku, opakování slábne)`
@@ -357,12 +362,12 @@ export default class OwnShopScene extends Phaser.Scene {
     const filterLabel = INV_FILTERS.find((c) => c.id === this.invFilter)?.label ?? 'Vše';
     const fw = 250;
     const fx = X + 20 + half - 20 - fw;
-    const filterButton = this.button(fx, top + 4, fw, `Filtr: ${filterLabel} ▾`, () => this.toggleFilterMenu(fx, top + 70, fw, allInvRows), { size: 20, h: 54 });
+    const filterButton = this.button(fx, top + 4, fw, tr('Filtr: {label} ▾', { label: tr(filterLabel) }), () => this.toggleFilterMenu(fx, top + 70, fw, allInvRows), { size: 20, h: 54 });
     if (this.invFilter) filterButton.objects[1]?.setColor?.('#ffd76a');
     const per = 9;
     const list = (rows, key, x, actions) => {
       if (!rows.length) {
-        const empty = key !== 'inv' ? 'Sklad je prázdný.' : this.invFilter ? `V kategorii ${filterLabel} nemáš nic na prodej.` : 'V inventáři nemáš nic na prodej.';
+        const empty = key !== 'inv' ? 'Sklad je prázdný.' : this.invFilter ? tr('V kategorii {label} nemáš nic na prodej.', { label: tr(filterLabel) }) : 'V inventáři nemáš nic na prodej.';
         this.text(x, top + 70, empty, { size: 20, color: '#9aa4ae' });
         return;
       }
@@ -379,9 +384,13 @@ export default class OwnShopScene extends Phaser.Scene {
     };
 
     const leftX = X + 40;
+    // Menší tlačítka přesunu (vratka: méně přeplácané) – výška 54, písmo 20.
+    const sm = (extra = {}) => ({ h: 54, size: 20, ...extra });
     list(invRows, 'inv', leftX, (id, qty, ry) => {
-      this.button(leftX + 400, ry + 2, 170, 'Do skladu 1', () => this.move(() => moveToStorage(this.state, this.shopId, id, 1), id, 'do skladu'));
-      this.button(leftX + 580, ry + 2, 170, `Vše (${qty})`, () => this.move(() => moveToStorage(this.state, this.shopId, id, qty), id, 'do skladu'));
+      this.button(leftX + 400, ry + 4, 134, 'Do skladu 1', () => this.move(() => moveToStorage(this.state, this.shopId, id, 1), id, 'do skladu'), sm());
+      // Vlastní počet kusů (okno s číslem, jako „Prodat X“ u obchodníků).
+      this.button(leftX + 542, ry + 4, 150, 'Do skladu - X', () => this.askMove(id, qty, 'Do skladu', (n) => moveToStorage(this.state, this.shopId, id, n), 'do skladu'), sm());
+      this.button(leftX + 700, ry + 4, 116, `Vše (${qty})`, () => this.move(() => moveToStorage(this.state, this.shopId, id, qty), id, 'do skladu'), sm());
     });
 
     const rightX = X + 60 + half;
@@ -389,16 +398,28 @@ export default class OwnShopScene extends Phaser.Scene {
     const storeRows = Object.entries(shop.storage).filter(([, q]) => q > 0)
       .sort((a, b) => getItem(a[0]).name.localeCompare(getItem(b[0]).name, 'cs'));
     list(storeRows, 'store', rightX, (id, qty, ry) => {
-      this.button(rightX + 380, ry + 2, 120, 'Zpět 1', () => this.move(() => moveToInventory(this.state, this.shopId, id, 1), id, 'do inventáře'));
-      this.button(rightX + 508, ry + 2, 110, 'Vše', () => this.move(() => moveToInventory(this.state, this.shopId, id, qty), id, 'do inventáře'));
+      this.button(rightX + 380, ry + 4, 92, 'Zpět 1', () => this.move(() => moveToInventory(this.state, this.shopId, id, 1), id, 'do inventáře'), sm());
+      this.button(rightX + 480, ry + 4, 104, 'Zpět - X', () => this.askMove(id, qty, 'Ze skladu', (n) => moveToInventory(this.state, this.shopId, id, n), 'do inventáře'), sm());
+      this.button(rightX + 592, ry + 4, 70, 'Vše', () => this.move(() => moveToInventory(this.state, this.shopId, id, qty), id, 'do inventáře'), sm());
       const free = shop.slots.findIndex((s) => !s);
-      this.button(rightX + 626, ry + 2, 180, offered.has(id) ? 'V nabídce' : 'Nabídnout', () => {
+      this.button(rightX + 670, ry + 4, 144, offered.has(id) ? 'V nabídce' : 'Nabídnout', () => {
         setSlot(this.state, this.shopId, free, id);
         this.selected = free;
         SaveSystem.save(this.state);
         this.say(`${getItem(id).name} je v nabídce za tržní cenu.`);
         this.refresh();
-      }, { disabled: offered.has(id) || free < 0 });
+      }, sm({ disabled: offered.has(id) || free < 0 }));
+    });
+  }
+
+  // Přesun zvoleného počtu kusů (okno s číslem): „Do skladu N“ / „Zpět N“.
+  askMove(itemId, max, verb, action, where) {
+    askQuantity(this, {
+      title: tr('{verb}: {name}', { verb: tr(verb), name: tr(getItem(itemId)?.name ?? itemId) }),
+      max,
+      initial: Math.min(max, 1),
+      confirmLabel: 'Přesunout (Enter)',
+      onDone: (n) => { if (n > 0) this.move(() => action(n), itemId, where); }
     });
   }
 
@@ -423,7 +444,7 @@ export default class OwnShopScene extends Phaser.Scene {
       ['Dnes – tržby', `${goldText(t.revenue)}`], ['Dnes – zákazníci / obchody', `${t.customers} / ${t.trades}`],
       ['Celkové tržby', `${goldText(s.revenue)}`], ['Provozní náklady celkem', `${goldText(s.costs)} (${goldText(PROPERTY_TYPES[shop.type].dailyCost)} / den)`],
       ['Čistý provozní příjem', `${goldText(net)}`], ['Zákazníci / obchody celkem', `${s.customers} / ${s.trades}`],
-      ['Reputace', `${Math.round(shop.reputation)} – ${reputationBand(shop.reputation)[1]} (návštěvnost ×${reputationBand(shop.reputation)[2].toFixed(2).replace('.', ',')})`],
+      ['Reputace', tr('{rep} – {band} (návštěvnost ×{mult})', { rep: Math.round(shop.reputation), band: tr(reputationBand(shop.reputation)[1]), mult: reputationBand(shop.reputation)[2].toFixed(2).replace('.', ',') })],
       ['Očekávaní zákazníci', `~${Math.round(customersPerDay(this.state, shop))} za herní den`]
     ];
     this.text(X + 40, top + 14, 'Přehled', { size: 22, bold: true });
@@ -435,10 +456,12 @@ export default class OwnShopScene extends Phaser.Scene {
 
     // Poslední dny.
     this.text(X + 40, top + 450, 'Poslední herní dny', { size: 22, bold: true });
-    const days = [...s.days].slice(-5).reverse();
+    // Kolik řádků se vejde do rámečku (sekce je vysoká H − 250 px).
+    const sectionBottom = H - 250 - 14;
+    const days = [...s.days].slice(-Math.max(1, Math.floor((sectionBottom - 490 - 24) / 34) + 1)).reverse();
     if (!days.length) this.text(X + 40, top + 490, 'Zatím žádný dokončený herní den.', { size: 19, color: '#9aa4ae' });
     days.forEach((d, i) => {
-      this.text(X + 40, top + 490 + i * 34, `Den ${d.day + 1}: tržby ${goldText(d.revenue)} · náklady ${goldText(d.costs)} · zákazníci ${d.customers} · obchody ${d.trades}`, { size: 19 });
+      this.text(X + 40, top + 490 + i * 34, `Den ${d.day + 1}: tržby ${goldText(d.revenue)} · náklady ${goldText(d.costs)} · zákazníci ${d.customers} · obchody ${d.trades}`, { size: 19, maxWidth: 840 });
     });
 
     // Nejprodávanější / nejméně prodávané, historie.
@@ -456,8 +479,96 @@ export default class OwnShopScene extends Phaser.Scene {
 
     this.text(rx, top + 400, 'Historie obchodů', { size: 22, bold: true });
     if (!s.history.length) this.text(rx, top + 438, 'Zatím žádné obchody.', { size: 19, color: '#9aa4ae' });
-    s.history.slice(0, 8).forEach((h, i) => {
-      this.text(rx, top + 438 + i * 32, `Den ${h.day + 1}: ${CUSTOMER_TYPES[h.customer]?.name ?? h.customer} koupil ${getItem(h.itemId)?.name} ×${h.qty} za ${goldText(h.qty * h.price)}`, { size: 18, maxWidth: 820 });
+    s.history.slice(0, Math.max(1, Math.floor((sectionBottom - 438 - 24) / 32) + 1)).forEach((h, i) => {
+      this.text(rx, top + 438 + i * 32, tr('Den {day}: {who} koupil {item} ×{qty} za {price}', { day: h.day + 1, who: h.customer === 'order' ? tr('Objednávka – {who}', { who: tr(h.orderCustomer ?? '') }) : tr(CUSTOMER_TYPES[h.customer]?.name ?? h.customer), item: tr(getItem(h.itemId)?.name), qty: h.qty, price: goldText(h.qty * h.price) }), { size: 18, maxWidth: 820 });
+    });
+  }
+
+  // ------------------------------------------------------------------ Objednávky
+  renderOrders() {
+    const shop = this.shop;
+    const orders = updateOrders(this.state, shop);
+    const day = currentGameDay(this.state);
+    const top = Y + 164;
+    const half = (W - 60) / 2;
+    this.put(uiSection(this, X + 20, top, half, H - 250));
+    this.put(uiSection(this, X + 40 + half, top, half, H - 250));
+    const agent = hasEmployee(shop, 'agent');
+    this.text(X + 40, top + 14, tr('Nabídky zákazníků ({n} / {max})', { n: orders.offers.length, max: agent ? ORDER_LIMITS.offersAgent : ORDER_LIMITS.offers }), { size: 22, bold: true });
+    this.text(X + 40, top + 46, agent ? 'Obchodní zástupce shání víc nabídek denně, i vzácné zakázky.' : 'Nová nabídka přibude každý herní den. Vzácné zakázky shání Obchodní zástupce (Diplomacie 60).', { size: 17, color: '#9aa4ae', maxWidth: half - 40 });
+    if (!orders.offers.length) this.text(X + 40, top + 90, 'Zatím žádná nabídka – zkus to zítra (herní den).', { size: 19, color: '#9aa4ae' });
+    const rowH = 104;
+    orders.offers.slice(0, 5).forEach((o, i) => this.orderRow(o, X + 40, top + 84 + i * rowH, half - 40, day, 'offer'));
+
+    const rx = X + 60 + half;
+    this.text(rx, top + 14, tr('Přijaté objednávky ({n} / {max})', { n: orders.accepted.length, max: ORDER_LIMITS.accepted }), { size: 22, bold: true });
+    this.text(rx, top + 46, 'Zboží se odevzdá ze skladu obchodu a z inventáře. Po lhůtě objednávka propadne (reputace −3).', { size: 17, color: '#9aa4ae', maxWidth: half - 40 });
+    if (!orders.accepted.length) this.text(rx, top + 90, 'Žádná přijatá objednávka.', { size: 19, color: '#9aa4ae' });
+    orders.accepted.forEach((o, i) => this.orderRow(o, rx, top + 84 + i * rowH, half - 40, day, 'accepted'));
+    // Dokončené / propadlé.
+    const hy = top + 84 + ORDER_LIMITS.accepted * rowH + 10;
+    this.text(rx, hy, 'Dokončené', { size: 20, bold: true });
+    orders.done.slice(0, 4).forEach((o, i) => {
+      const ok = o.status === 'done';
+      this.text(rx, hy + 32 + i * 28, tr('{mark} Den {day}: {who} – {item} ×{qty}{tail}', { mark: ok ? '✓' : '✗', day: o.doneDay + 1, who: tr(o.customer), item: tr(getItem(o.itemId)?.name ?? o.itemId), qty: o.qty, tail: ok ? tr(' · {gold}', { gold: goldText(o.reward) }) : tr(' · propadla') }),
+        { size: 17, color: ok ? '#9fe8a0' : '#ff9a8a', maxWidth: half - 40 });
+    });
+  }
+
+  orderRow(o, x, y, w, day, kind) {
+    const item = getItem(o.itemId);
+    const g = this.put(this.add.graphics());
+    g.fillStyle(0x0b1726, 0.85).fillRoundedRect(x - 6, y - 6, w + 12, 94, 10).lineStyle(2, this.itemColor(o.itemId), 0.6).strokeRoundedRect(x - 6, y - 6, w + 12, 94, 10);
+    this.icon(o.itemId, x + 30, y + 40, 52);
+    this.text(x + 66, y, tr('{who}: {item} ×{qty}', { who: tr(o.customer), item: tr(item?.name ?? o.itemId), qty: o.qty }), { size: 20, bold: true, color: '#f3e4bd', maxWidth: w - 300 });
+    const tier = ORDER_TIERS[o.rarity] ?? ORDER_TIERS.common;
+    this.put(coinAmount(this, x + 66, y + 34, o.reward, { size: 18, color: '#ffd76a' }, { prefix: tr('{tier} · Odměna', { tier: tr(tier.label) }), rest: tr('· {xp} XP Diplomacie', { xp: o.xp }) }));
+    if (kind === 'offer') {
+      this.text(x + 66, y + 62, tr('Lhůta {days} dní po přijetí · nabídka platí ještě {left} d.', { days: o.days, left: Math.max(1, o.offerUntil - day) }), { size: 16, color: '#9aa4ae', maxWidth: w - 300 });
+      this.button(x + w - 210, y + 14, 210, 'Přijmout', () => {
+        const r = acceptOrder(this.state, this.shopId, o.id);
+        SaveSystem.save(this.state);
+        this.say(r.ok ? tr('Objednávka přijata: {item} ×{qty}.', { item: tr(item?.name ?? ''), qty: o.qty }) : r.reason);
+        this.refresh();
+      });
+    } else {
+      const have = orderHave(this.state, this.shop, o);
+      const left = o.deadline - day;
+      this.text(x + 66, y + 62, tr('Máš {have} / {qty} · zbývá {left} d.', { have: Math.min(have, o.qty), qty: o.qty, left }), { size: 16, color: have >= o.qty ? '#9fe8a0' : left <= 1 ? '#ff9a8a' : '#c9d3dd', maxWidth: w - 300 });
+      this.button(x + w - 210, y + 14, 210, 'Odevzdat', () => {
+        const r = deliverOrder(this.state, this.shopId, o.id);
+        SaveSystem.save(this.state);
+        this.say(r.ok ? tr('Objednávka splněna: +{gold}, +{xp} XP Diplomacie.', { gold: goldText(r.reward), xp: o.xp }) : r.reason);
+        this.refresh();
+      }, { disabled: have < o.qty });
+    }
+  }
+
+  // ------------------------------------------------------------------ Zaměstnanci
+  renderStaff() {
+    const shop = this.shop;
+    const level = diplomacyLevel(this.state);
+    const top = Y + 164;
+    this.put(uiSection(this, X + 20, top, W - 40, H - 250));
+    this.text(X + 40, top + 14, tr('Zaměstnanci – mzdy celkem {wages} / den (platí se s provozem na konci herního dne)', { wages: goldText(dailyWages(shop)) }), { size: 22, bold: true, maxWidth: W - 100 });
+    const rowH = 98;
+    Object.entries(EMPLOYEES).forEach(([id, def], i) => {
+      const y = top + 62 + i * rowH;
+      const hired = hasEmployee(shop, id);
+      const locked = level < def.level;
+      const g = this.put(this.add.graphics());
+      g.fillStyle(hired ? 0x12301c : 0x0b1726, 0.85).fillRoundedRect(X + 40, y, W - 80, rowH - 10, 10)
+        .lineStyle(2, hired ? 0x7fd67a : locked ? 0x4a5560 : 0xd6a23a, 0.7).strokeRoundedRect(X + 40, y, W - 80, rowH - 10, 10);
+      this.text(X + 64, y + 12, def.name, { size: 22, bold: true, color: locked ? '#9aa4ae' : '#f3e4bd' });
+      this.text(X + 64, y + 48, def.text, { size: 18, color: locked ? '#7f8a94' : '#dbe6f3', maxWidth: 1150 });
+      this.text(X + 1260, y + 12, tr('Diplomacie {lvl}', { lvl: def.level }), { size: 18, color: locked ? '#ff9a8a' : '#9fe8a0' });
+      this.put(coinAmount(this, X + 1260, y + 48, def.wage, { size: 18, color: '#ffd76a' }, { prefix: 'Mzda', rest: '/ den' }));
+      this.button(X + W - 80 - 250, y + 14, 250, hired ? 'Propustit' : locked ? tr('Od Diplomacie {lvl}', { lvl: def.level }) : 'Najmout', () => {
+        const r = hired ? fireEmployee(this.state, this.shopId, id) : hireEmployee(this.state, this.shopId, id);
+        SaveSystem.save(this.state);
+        this.say(r.ok ? tr(hired ? '{name} už u tebe nepracuje.' : '{name} nastoupil – mzda {wage} / den.', { name: tr(def.name), wage: goldText(def.wage) }) : r.reason);
+        this.refresh();
+      }, { disabled: !hired && locked, danger: hired });
     });
   }
 
@@ -472,7 +583,7 @@ export default class OwnShopScene extends Phaser.Scene {
         if (!name || name === this.shop.name) return;
         this.shop.name = name;
         SaveSystem.save(this.state);
-        this.say(`Obchod se teď jmenuje „${name}“.`);
+        this.say(tr('Obchod se teď jmenuje „{name}“.', { name }));
         this.refresh();
       }
     });

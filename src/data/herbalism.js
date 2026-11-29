@@ -72,7 +72,25 @@ const CATALOG_ROWS = [
   [13, 'ice_mint', 'Ledová máta', 'Modrobílá máta pokrytá jinovatkou.', 'rare', 26, 'mountain', 'shade'],
   [14, 'moon_flower', 'Měsíční květ', 'Stříbrný květ, otevírá se jen v noci.', 'epic', 40, 'magic', 'forest'],
   [15, 'shadow_lily', 'Stínová lilie', 'Černá lilie s fialovým leskem.', 'magic', 55, 'magic', 'shade'],
-  [16, 'astral_orchid', 'Astrální orchidej', 'Průsvitná orchidej s hvězdnými tečkami.', 'legendary', 82, 'ancient', 'magic']
+  [16, 'astral_orchid', 'Astrální orchidej', 'Průsvitná orchidej s hvězdnými tečkami.', 'legendary', 82, 'ancient', 'magic'],
+  // Doplněné rostliny (pokrytí úrovní 1–100 jako suroviny Těžby).
+  [17, 'forest_fern', 'Lesní kapradí', 'Pérovité listy rozvinuté jako svitky.', 'uncommon', 12, 'forest', 'shade'],
+  [18, 'honey_clover', 'Medový jetel', 'Růžové hlávky jetele, voní medem.', 'uncommon', 14, 'meadow', 'forest'],
+  [19, 'moss_root', 'Mechový kořen', 'Kořen obrostlý hustým zeleným mechem.', 'rare', 19, 'shade', 'forest'],
+  [20, 'rock_edelweiss', 'Skalní protěž', 'Bílé plstnaté hvězdice na skalách.', 'rare', 20, 'mountain', 'meadow'],
+  [21, 'desert_aloe', 'Pouštní aloe', 'Masité listy plné hořké šťávy.', 'rare', 30, 'volcanic', 'meadow'],
+  [22, 'pearl_kelp', 'Perlová řasa', 'Řasa s drobnými perleťovými měchýřky.', 'rare', 33, 'wetland', 'shade'],
+  [23, 'frost_lichen', 'Mrazivý lišejník', 'Modrošedý lišejník, praská mrazem.', 'rare', 35, 'mountain', 'shade'],
+  [24, 'ash_rose', 'Popelavá růže', 'Šedá růže, okvětí doutná.', 'epic', 45, 'volcanic', 'magic'],
+  [25, 'ice_lotus', 'Ledový lotos', 'Lotos z průsvitných ledových plátků.', 'epic', 48, 'shade', 'magic'],
+  [26, 'wind_bell', 'Větrný zvonek', 'Zvonkovité květy, ve větru tiše zvoní.', 'epic', 50, 'mountain', 'meadow'],
+  [27, 'star_moss', 'Hvězdný mech', 'Mech, ve kterém se třpytí drobné hvězdy.', 'magic', 60, 'magic', 'ancient'],
+  [28, 'dream_poppy', 'Snový mák', 'Fialový mák, jeho vůně uspává.', 'magic', 65, 'magic', 'meadow'],
+  [29, 'wisp_bloom', 'Bludičkový květ', 'Bledý květ, vznáší se nad ním světélko.', 'magic', 70, 'shade', 'magic'],
+  [30, 'blood_thorn', 'Krvavý trn', 'Černý trn s rudými kapkami mízy.', 'magic', 75, 'ancient', 'magic'],
+  [31, 'dragon_fern', 'Dračí kapradí', 'Kapradí se šupinatými listy, sálá teplem.', 'legendary', 88, 'volcanic', 'ancient'],
+  [32, 'phoenix_bloom', 'Fénixův květ', 'Ohnivě zlatý květ, roste z popela.', 'legendary', 94, 'volcanic', 'ancient'],
+  [33, 'elder_tree_bud', 'Pupen Prastarého stromu', 'Zlatozelený pupen, pulzuje životem.', 'legendary', 98, 'ancient', 'magic']
 ];
 
 export const HERB_CATALOG = CATALOG_ROWS.map(([no, id, name, look, rarity, level, biome, biome2]) => ({
@@ -102,6 +120,25 @@ const SITE_ROWS = [
   ['H17', 'Noční mýtina', 'Mystic Isles', 'magic', 'moon_flower', 'mat_svitici_list'],
   ['H18', 'Stinné jezírko', 'Shadow Realm', 'magic', 'shadow_lily', 'moon_flower'],
   ['H19', 'Žhavé svahy', "Dragon's Nest", 'volcanic', 'fire_sage', 'sun_thistle'],
+  // Místa doplněných rostlin (a vlastní místo Astrální orchideje).
+  ['H20', 'Kapradinový úvoz', 'Verdant Forest', 'forest', 'forest_fern', 'forest_sage'],
+  ['H21', 'Včelí paseka', 'Verdant Forest', 'meadow', 'honey_clover', 'wayfarer_thyme'],
+  ['H22', 'Mechová rokle', 'Verdant Forest', 'shade', 'moss_root', 'forest_fern'],
+  ['H23', 'Skalní terasy', 'Stonehelm Range', 'mountain', 'rock_edelweiss', 'mountain_root'],
+  ['H24', 'Oáza v písku', 'Sandwraith Wastes', 'volcanic', 'desert_aloe', 'sun_thistle'],
+  ['H25', 'Mělčina u útesu', 'Azure Coast', 'wetland', 'pearl_kelp', 'mat_vodni_kvet'],
+  ['H26', 'Zamrzlé balvany', 'Frostlands', 'mountain', 'frost_lichen', 'ice_mint'],
+  ['H27', 'Popelavé pole', 'Sandwraith Wastes', 'volcanic', 'ash_rose', 'fire_sage'],
+  ['H28', 'Ledové jezírko', 'Frostlands', 'shade', 'ice_lotus', 'frost_lichen'],
+  ['H29', 'Větrné římsy', 'Skyreach Citadel', 'mountain', 'wind_bell', 'storm_fern'],
+  ['H30', 'Ruiny observatoře', 'Skyreach Citadel', 'magic', 'star_moss', 'wind_bell'],
+  ['H31', 'Mlžná louka', 'Mystic Isles', 'magic', 'dream_poppy', 'moon_flower'],
+  ['H32', 'Bažina bludiček', 'Shadow Realm', 'shade', 'wisp_bloom', 'shadow_lily'],
+  ['H33', 'Trnité ruiny', 'Shadow Realm', 'ancient', 'blood_thorn', 'wisp_bloom'],
+  ['H34', 'Hvězdná zahrada', 'Mystic Isles', 'ancient', 'astral_orchid', 'star_moss'],
+  ['H35', 'Žhavá rokle', "Dragon's Nest", 'volcanic', 'dragon_fern', 'fire_sage'],
+  ['H36', 'Popel fénixe', "Dragon's Nest", 'volcanic', 'phoenix_bloom', 'dragon_fern'],
+  ['H37', 'Prastará svatyně', "Dragon's Nest", 'ancient', 'elder_tree_bud', 'blood_thorn'],
   // Záhony statku: kultivované, obnova 10 min, bez vedlejších a vzácných nálezů, poloviční XP.
   ['Z01', 'Záhon statku – Léčivé byliny', 'Greenvale', 'cultivated', 'healing_herbs', null],
   ['Z02', 'Záhon statku – Čistící byliny', 'Greenvale', 'cultivated', 'cleansing_herbs', null],

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { tr } from '../i18n/lang.js';
 import { getItem } from '../data/items.js';
 import { RARITY } from '../data/fishing.js';
 import { itemIconKey } from './inventorySprites.js';
@@ -84,7 +85,7 @@ export function questMarkObjects(scene, x, y, w, h, row, cardText, tagRight = x 
   let width = 0;
   quests.forEach((q, i) => {
     const done = q.have >= q.need;
-    const text = `${single ? 'Úkol:' : q.title} ${q.have}/${q.need}${done ? ' ✓' : ''}`;
+    const text = `${single ? tr('Úkol:') : tr(q.title)} ${q.have}/${q.need}${done ? ' ✓' : ''}`;
     const color = single ? (done ? '#8fe08a' : '#ffd76a') : q.color;
     const cy = y + h / 2 + (i - (quests.length - 1) / 2) * lineH;
     const tag = cardText(scene, tagRight, cy, text, { size, bold: true, color, originX: 1, originY: 0.5 });

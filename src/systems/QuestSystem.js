@@ -13,6 +13,9 @@ import { unlockRegion } from './RegionSystem.js';
 import { getItem } from '../data/items.js';
 import { questCounter } from './QuestCounters.js';
 import { CRAFT_QUESTS } from '../data/craftQuests.js';
+import { FISH } from '../data/fishing.js';
+import { HERB_SITES } from '../data/herbalism.js';
+import { tr } from '../i18n/lang.js';
 
 // Odměna ve zkušenostech profese. Profesi nejdřív založit – hráč, který ještě nikdy
 // nebyl u výhně / stolu, ji v uložené hře nemá (dřív pád při odevzdání úkolu).
@@ -239,7 +242,7 @@ export const QUESTS = {
     giver: 'Mág v Hvězdárně',
     description: 'Každý krotitel si vede zápisky o monstrech, která potkal. Bestiář (B) ukáže, kde které žije a co z něj padá.',
     objective: 'Poznej 5 druhů monster.',
-    objectiveText: (state) => `Poznej 5 různých druhů monster (Bestiář, B): ${Math.min(5, speciesSeen(state))}/5.`,
+    objectiveText: (state) => tr('Poznej 5 různých druhů monster (Bestiář, B): {n}/5.', { n: Math.min(5, speciesSeen(state)) }),
     returnTo: 'Splní se samo.',
     reward: '10 zlata.',
     region: 'Greenvale',
@@ -258,7 +261,7 @@ export const QUESTS = {
     giver: 'Lovec v hostinci',
     description: 'Lovec u stolu v hostinci tě vezme na první opravdový lov: divočáci rozrývají pastviny kolem vesnice.',
     objective: 'Poraz 3× Wild Boar.',
-    objectiveText: (state) => `Poraz 3× Wild Boar (modré tečky vedou na louku s divočáky): ${Math.min(3, sinceBase(state, 'greenvale_first_hunt', defeatedOf(state, 'wild_boar')))}/3.`,
+    objectiveText: (state) => tr('Poraz 3× Wild Boar (modré tečky vedou na louku s divočáky): {n}/3.', { n: Math.min(3, sinceBase(state, 'greenvale_first_hunt', defeatedOf(state, 'wild_boar'))) }),
     returnTo: 'Vrať se za Lovcem do hostince.',
     reward: '15 zlata a 30 XP hrdiny navíc.',
     region: 'Greenvale',
@@ -375,7 +378,7 @@ export const QUESTS = {
     objective: 'Vzduch na 2. úroveň mistrovství.',
     objectiveText: (state) => {
       const air = airMastery(state);
-      return (Number(air.level) || 0) >= 2 ? 'Vzduch má 2. úroveň mistrovství.' : `Sesílej kouzla Vzduchu v soubojích: mistrovství ${Number(air.exp) || 0}/40 XP do 2. úrovně.`;
+      return (Number(air.level) || 0) >= 2 ? 'Vzduch má 2. úroveň mistrovství.' : tr('Sesílej kouzla Vzduchu v soubojích: mistrovství {exp}/40 XP do 2. úrovně.', { exp: Number(air.exp) || 0 });
     },
     returnTo: 'Vrať se za Mágem do Hvězdárny a vyber si druhý živel.',
     reward: '25 zlata a druhá škola magie podle tvé volby.',
@@ -539,13 +542,35 @@ export function getQuestStatus(state, questId) {
   return flags[quest.flags.objective] ? QUEST_STATUS.ready : QUEST_STATUS.active;
 }
 
+// Předměty, které jsou předmětem cíle (vytěžit rudu, nasbírat byliny, chytit rybu, vyrobit
+// výrobek). Co z nich hráč už má při přijetí, se do cíle započítá hned – bez dalších kroků.
+const FARM_HERBS = [...new Set(HERB_SITES.filter((site) => /^[ZL]\d/.test(site.id)).flatMap((site) => [site.main, site.side]).filter(Boolean))];
+function goalOwnedItems(goal) {
+  const [kind, id] = String(goal.key).split(':');
+  if (kind === 'mine' && id) return [id];
+  if (kind === 'herb') return id === 'farm' ? FARM_HERBS : id ? [id] : [];
+  if (kind === 'fish') return FISH.filter((fish) => id !== 'better' || fish.rarity !== 'common').map((fish) => fish.id);
+  if (kind === 'craft' && goal.craftItem) return [goal.craftItem];
+  return [];
+}
+const goalOwnedCount = (state, goal) => goalOwnedItems(goal).reduce((sum, id) => sum + getItemCount(state, id), 0);
+
 export function acceptQuest(state, questId) {
   const quest = QUESTS[questId];
   state.flags ??= {};
   state.flags[quest.flags.accepted] = true;
   if (!quest.passive) state.trackedQuest = questId; // přijatý úkol se rovnou sleduje (tečky k cíli)
   quest.onAccept?.(state); // výchozí stav počítadla cíle (state.questBase)
-  for (const goal of quest.goals ?? []) { state.questBase ??= {}; state.questBase[goalBaseKey(questId, goal.key)] = questCounter(state, goal.key); }
+  // Dárky při přijetí (např. prut a návnady od Rybáře k úkolu Rybolov I) – jen jednou za hru.
+  if (quest.acceptGift && !state.flags[quest.acceptGift.flag]) {
+    state.flags[quest.acceptGift.flag] = true;
+    for (const [id, qty] of Object.entries(quest.acceptGift.items)) addItem(state, id, qty);
+  }
+  for (const goal of quest.goals ?? []) {
+    state.questBase ??= {};
+    const owned = Math.min(goal.need, goalOwnedCount(state, goal)); // co už hráč má, se počítá hned
+    state.questBase[goalBaseKey(questId, goal.key)] = questCounter(state, goal.key) - owned;
+  }
 }
 
 // Úkoly, které se zadají samy (autoAssigned) po dokončení úvodního úkolu – i ve starších
@@ -643,16 +668,16 @@ export const QUEST_STATUS_LABEL = {
 export function questStep(state, questId) {
   const quest = QUESTS[questId];
   const status = getQuestStatus(state, questId);
-  if (status === QUEST_STATUS.notStarted) return `Zadává: ${quest.giver}.`;
+  if (status === QUEST_STATUS.notStarted) return tr('Zadává: {giver}.', { giver: tr(quest.giver) });
   if (status === QUEST_STATUS.active && quest.goals) {
     const step = currentGoalStep(state, questId);
-    if (step?.isNeed) return `${step.text}: ${Math.min(step.qty, needCount(state, step))}/${step.qty}.`;
+    if (step?.isNeed) return `${tr(step.text)}: ${Math.min(step.qty, needCount(state, step))}/${step.qty}.`;
     const goal = step?.goal;
-    return goal ? `${goal.text}: ${Math.min(goal.need, goalHave(state, questId, goal))}/${goal.need}.` : quest.returnTo;
+    return goal ? `${tr(goal.text)}: ${Math.min(goal.need, goalHave(state, questId, goal))}/${goal.need}.` : tr(quest.returnTo);
   }
-  if (status === QUEST_STATUS.active) return quest.steps ? currentQuestStep(state, questId)?.text ?? '' : quest.objectiveText?.(state) ?? quest.objective;
-  if (status === QUEST_STATUS.ready) return quest.returnTo;
-  return `Odměna získána: ${quest.reward}`;
+  if (status === QUEST_STATUS.active) return tr(quest.steps ? currentQuestStep(state, questId)?.text ?? '' : quest.objectiveText?.(state) ?? quest.objective);
+  if (status === QUEST_STATUS.ready) return tr(quest.returnTo);
+  return tr('Odměna získána: {reward}', { reward: tr(quest.reward) });
 }
 
 // Postup úkolu pro HUD: { text, ratio } nebo null. Počítaný cíl (quest.progress), u úkolů
@@ -661,32 +686,32 @@ export function questProgress(state, questId) {
   const quest = QUESTS[questId];
   if (!quest) return null;
   const status = getQuestStatus(state, questId);
-  if (status === QUEST_STATUS.ready) return { text: 'Splněno – odevzdej', ratio: 1 };
+  if (status === QUEST_STATUS.ready) return { text: tr('Splněno – odevzdej'), ratio: 1 };
   if (status !== QUEST_STATUS.active) return null;
   const goalStep = quest.goals ? currentGoalStep(state, questId) : null;
   const goal = goalStep?.goal ?? null;
-  const part = goal && quest.goals.length > 1 ? `Část ${quest.goals.indexOf(goal) + 1}/${quest.goals.length}` : null;
+  const part = goal && quest.goals.length > 1 ? tr('Část {n}/{m}', { n: quest.goals.indexOf(goal) + 1, m: quest.goals.length }) : null;
   // Příprava surovin: ukazatel počtu té suroviny; jinak postup cíle.
   const goalProgress = goalStep?.isNeed
-    ? { have: needCount(state, goalStep), need: goalStep.qty, label: part ? `${part} · suroviny` : 'Suroviny' }
+    ? { have: needCount(state, goalStep), need: goalStep.qty, label: part ? tr('{part} · suroviny', { part }) : tr('Suroviny') }
     : goal ? { have: goalHave(state, questId, goal), need: goal.need, label: part } : null;
   if (quest.progress || goalProgress) {
     const { have, need, label, unit } = goalProgress ?? quest.progress(state);
     const done = Math.max(0, Math.min(need, Math.floor(Number(have) || 0)));
-    return { text: `${label ? `${label}: ` : ''}${done} / ${need}${unit ? ` ${unit}` : ''}`, ratio: done / need };
+    return { text: `${label ? `${tr(label)}: ` : ''}${done} / ${need}${unit ? ` ${tr(unit)}` : ''}`, ratio: done / need };
   }
   if (quest.steps?.length) {
     const step = currentQuestStep(state, questId);
     const index = Math.max(0, quest.steps.indexOf(step));
     if (quest.deliver && index === quest.steps.length - 1) {
       const have = Math.min(quest.deliver.qty, getItemCount(state, quest.deliver.id));
-      return { text: `${getItem(quest.deliver.id)?.name ?? quest.deliver.id}: ${have} / ${quest.deliver.qty}`, ratio: have / quest.deliver.qty };
+      return { text: `${tr(getItem(quest.deliver.id)?.name ?? quest.deliver.id)}: ${have} / ${quest.deliver.qty}`, ratio: have / quest.deliver.qty };
     }
-    return { text: `Krok ${index + 1} / ${quest.steps.length}`, ratio: index / quest.steps.length };
+    return { text: tr('Krok {n} / {m}', { n: index + 1, m: quest.steps.length }), ratio: index / quest.steps.length };
   }
   if (quest.deliver) {
     const have = Math.min(quest.deliver.qty, getItemCount(state, quest.deliver.id));
-    return { text: `${getItem(quest.deliver.id)?.name ?? quest.deliver.id}: ${have} / ${quest.deliver.qty}`, ratio: have / quest.deliver.qty };
+    return { text: `${tr(getItem(quest.deliver.id)?.name ?? quest.deliver.id)}: ${have} / ${quest.deliver.qty}`, ratio: have / quest.deliver.qty };
   }
   return null;
 }
@@ -781,8 +806,8 @@ export function describeQuests(state) {
       ready: 'Splněno – vrať se',
       done: 'Dokončeno'
     }[status];
-    const step = status === QUEST_STATUS.done ? quest.reward : questStep(state, quest.id);
-    lines.push({ title: `${quest.title} · ${label}`, text: `${quest.description}\n${step}`, status });
+    const step = status === QUEST_STATUS.done ? tr(quest.reward) : questStep(state, quest.id);
+    lines.push({ title: `${tr(quest.title)} · ${tr(label)}`, text: `${tr(quest.description)}\n${step}`, status });
   }
   return lines;
 }

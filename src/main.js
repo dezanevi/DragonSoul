@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { gameConfig } from './config.js';
+import './ui/nineSliceFix.js';
 import BootScene from './scenes/BootScene.js';
 import MenuScene from './scenes/MenuScene.js';
 import WorldScene from './scenes/WorldScene.js';
@@ -28,6 +29,8 @@ import PauseScene from './scenes/PauseScene.js';
 import OwnShopScene from './scenes/OwnShopScene.js';
 import SkillToastScene from './scenes/SkillToastScene.js';
 import { tickBusiness } from './systems/DiplomacySystem.js';
+import { tr } from './i18n/lang.js';
+import { restoreMissing } from './systems/saveBackup.js';
 
 
 // Čitelnost (karta Font): málo kontrastní šedé odstíny textů se zesvětlí (zachová se odstín,
@@ -43,6 +46,14 @@ const readableColor = (color) => (typeof color === 'string' ? READABLE_GREYS[col
 const originalSetColor = Phaser.GameObjects.Text.prototype.setColor;
 Phaser.GameObjects.Text.prototype.setColor = function (color) {
   return originalSetColor.call(this, readableColor(color));
+};
+
+// Překlad: každý text ve hře (při vytvoření i při setText) projde slovníkem zvoleného jazyka
+// (i18n/lang.js). Co ve slovníku není, zůstane beze změny.
+const originalSetText = Phaser.GameObjects.Text.prototype.setText;
+Phaser.GameObjects.Text.prototype.setText = function (value) {
+  const translated = Array.isArray(value) ? value.map((line) => tr(line)) : (typeof value === 'string' ? tr(value) : value);
+  return originalSetText.call(this, translated);
 };
 
 // Výchozí písmo pro všechny texty vytvořené ve hře.
@@ -84,6 +95,16 @@ function smoothTextTextures(game) {
 // začne kreslit texty a sestavovat obrázky UI s popisky.
 const fontsReady = Promise.all(['400', '700'].map((weight) => document.fonts.load(`${weight} 20px Lora`, 'Aa 0123456789 ěščřžýáíéůú')))
   .catch(() => null);
+
+// Komiks načítací obrazovky se načte dřív než obrázky hry (jinak je obrazovka dlouho černá);
+// čeká se nejvýš 3 s.
+const loadingArtReady = new Promise((resolve) => {
+  const art = new Image();
+  art.fetchPriority = 'high';
+  art.onload = art.onerror = () => resolve();
+  art.src = 'loading-screen.webp';
+  setTimeout(resolve, 3000);
+});
 
 const startGame = () => new Phaser.Game({
   ...gameConfig,
@@ -143,7 +164,9 @@ function showFpsCounter(game) {
   }, 500);
 }
 
-fontsReady.then(() => {
+// Při vývoji: uložené hry, které v prohlížeči chybí (jiný prohlížeč / port, vymazané úložiště),
+// se před spuštěním vrátí ze zálohy na disku (saves/, src/systems/saveBackup.js).
+Promise.all([fontsReady, loadingArtReady, restoreMissing((key) => key.startsWith('dragon-souls'))]).then(() => {
   const game = startGame();
   // Čitelnost písma: vyhlazené textury textů a vyhlazené zmenšení obrazu na menší okno
   // (pixelArt nastavuje plátnu „crisp“ vykreslení – přepsat po spuštění).

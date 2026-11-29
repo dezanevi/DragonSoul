@@ -6,6 +6,7 @@ import { ELEMENT_COLORS } from '../battle/monsterModels.js';
 import { normalizeElement } from '../systems/ElementSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { activeMeal } from '../systems/CookingSystem.js';
+import { heroXpToNext } from '../systems/HeroProgressionSystem.js';
 import { activeReinforcement } from '../systems/SmithingSystem.js';
 import { COOKING_BY_ID, outputItemId, describeEffect } from '../data/cooking.js';
 import { getItem } from '../data/items.js';
@@ -13,6 +14,7 @@ import { ALCHEMY_BY_ID, ALL_ALCHEMY, alchemyOutputId } from '../data/alchemy.js'
 import { ALL_CRAFTING, craftingOutputId } from '../data/crafting.js';
 import { SMITHING_BY_ID, smithingOutputId } from '../data/smithing.js';
 import { experienceToNextLevel } from '../systems/MonsterSystem.js';
+import { tr } from '../i18n/lang.js';
 
 // Panel dole na herní obrazovce (svět) v průhledné tabulce:
 //   hrdina (portrét, jméno, úroveň, mana, XP) | účinky (ikony buffů, jen když nějaký běží) | monstra party (miniatura, jméno, úroveň, HP, XP, stav).
@@ -29,11 +31,11 @@ const RECIPE_BY_NAME = Object.fromEntries([
   ...ALL_ALCHEMY.map((r) => [r.name, alchemyOutputId(r)]),
   ...ALL_CRAFTING.map((r) => [r.name, craftingOutputId(r)])
 ]);
-const battles = (n) => `${n} ${n === 1 ? 'souboj' : n < 5 ? 'souboje' : 'soubojů'}`;
-const minutes = (until) => `${Math.max(1, Math.ceil((until - Date.now()) / 60000))} min`;
+const battles = (n) => `${n} ${tr(n === 1 ? 'souboj' : n < 5 ? 'souboje' : 'soubojů')}`;
+const minutes = (until) => tr("{v} min", { v: tr(Math.max(1, Math.ceil((until - Date.now()) / 60000))) });
 // Krátký štítek trvání na ikoně: „3b“ = 3 souboje, „3min“ = 3 minuty.
 const shortBattles = (n) => `${n}b`;
-const shortMinutes = (until) => `${Math.max(1, Math.ceil((until - Date.now()) / 60000))}min`;
+const shortMinutes = (until) => tr("{v}min", { v: tr(Math.max(1, Math.ceil((until - Date.now()) / 60000))) });
 
 export function activeBuffs(state) {
   const list = [];
@@ -45,15 +47,15 @@ export function activeBuffs(state) {
       meal.travelUntil > Date.now() ? minutes(meal.travelUntil) : null
     ].filter(Boolean).join(' · ');
     const short = meal.battlesLeft > 0 ? shortBattles(meal.battlesLeft) : meal.travelUntil > Date.now() ? shortMinutes(meal.travelUntil) : '';
-    list.push({ itemId: recipe ? outputItemId(recipe) : null, name: `${meal.name} (jídlo)`, left, short, effect: recipe?.effect ? describeEffect(recipe.effect) : null });
+    list.push({ itemId: recipe ? outputItemId(recipe) : null, name: tr("{name} (jídlo)", { name: tr(meal.name) }), left, short, effect: recipe?.effect ? describeEffect(recipe.effect) : null });
   }
   if (state.elixir?.battlesLeft > 0) {
     const recipe = ALCHEMY_BY_ID[state.elixir.recipe];
-    list.push({ itemId: recipe ? alchemyOutputId(recipe) : null, name: `${state.elixir.name} (elixír)`, left: battles(state.elixir.battlesLeft), short: shortBattles(state.elixir.battlesLeft) });
+    list.push({ itemId: recipe ? alchemyOutputId(recipe) : null, name: tr("{name} (elixír)", { name: tr(state.elixir.name) }), left: battles(state.elixir.battlesLeft), short: shortBattles(state.elixir.battlesLeft) });
   }
   if (state.potionGuard?.battlesLeft > 0) {
     const recipe = ALCHEMY_BY_ID[state.potionGuard.recipe];
-    list.push({ itemId: recipe ? alchemyOutputId(recipe) : null, name: `${state.potionGuard.name} (ochrana)`, left: battles(state.potionGuard.battlesLeft), short: shortBattles(state.potionGuard.battlesLeft) });
+    list.push({ itemId: recipe ? alchemyOutputId(recipe) : null, name: tr("{name} (ochrana)", { name: tr(state.potionGuard.name) }), left: battles(state.potionGuard.battlesLeft), short: shortBattles(state.potionGuard.battlesLeft) });
   }
   const seen = new Set();
   for (const effect of Object.values(state.alchemyEffects ?? {})) {
@@ -66,7 +68,7 @@ export function activeBuffs(state) {
   const r = activeReinforcement(state);
   if (r) {
     const recipe = SMITHING_BY_ID[r.recipe];
-    list.push({ itemId: recipe ? smithingOutputId(recipe) : null, name: `${r.name} (výztuha)`, left: battles(r.battlesLeft), short: shortBattles(r.battlesLeft) });
+    list.push({ itemId: recipe ? smithingOutputId(recipe) : null, name: tr("{name} (výztuha)", { name: tr(r.name) }), left: battles(r.battlesLeft), short: shortBattles(r.battlesLeft) });
   }
   // Popis účinku pro najetí myší: u jídla z receptu, jinak popis předmětu.
   for (const buff of list) buff.effect ??= (buff.itemId ? getItem(buff.itemId)?.description : null) ?? null;
@@ -163,14 +165,14 @@ export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTa
     }
     const tx = x + 106;
     container.add(cardText(scene, tx, y + 20, state.playerName || 'Arion', { size: 20, bold: true, color: '#f3e4bd', originY: 0.5 }));
-    container.add(cardText(scene, x + HERO_W - 12, y + 20, `úr. ${state.level ?? 1}`, { size: 18, color: '#cfe2f5', originX: 1, originY: 0.5 }));
+    container.add(cardText(scene, x + HERO_W - 12, y + 20, tr("úr. {v}", { v: tr(state.level ?? 1) }), { size: 18, color: '#cfe2f5', originX: 1, originY: 0.5 }));
     const max = Math.max(0, Math.round(Number(state.maxMp) || 0));
     const mp = Math.max(0, Math.min(max, Math.round(Number(state.mp) || 0)));
     bar(tx, y + 36, HERO_W - 118, 22, max ? mp / max : 0, 0x4a7fe0, `MP ${mp} / ${max}`);
     const level = Math.max(1, Number(state.level) || 1);
-    xpBar(tx, y + 64, HERO_W - 118, Math.max(0, Math.round(Number(state.exp) || 0)), level * 20);
+    xpBar(tx, y + 64, HERO_W - 118, Math.max(0, Math.round(Number(state.exp) || 0)), heroXpToNext(level));
     const free = talentPoints(state);
-    if (free > 0) pointsLink(tx, y + 100, `★ Volné body talentů: ${free}`, 'Otevřít Talenty', onTalents);
+    if (free > 0) pointsLink(tx, y + 100, tr("★ Volné body talentů: {free}", { free: tr(free) }), 'Otevřít Talenty', onTalents);
     else container.add(cardText(scene, tx, y + 100, 'Velitel', { size: 18, bold: true, color: '#9cc0ff', originY: 0.5 }));
   };
 
@@ -268,7 +270,7 @@ export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTa
       // Jméno a úroveň.
       const tx = x + 106;
       const name = cardText(scene, tx, y + 20, monster.name ?? monster.speciesId, { size: 20, bold: true, color: fainted ? '#8f969e' : '#f3e4bd', originY: 0.5 });
-      const level = cardText(scene, x + SLOT.w - 12, y + 20, `úr. ${monster.level ?? 1}`, { size: 18, color: '#cfe2f5', originX: 1, originY: 0.5 });
+      const level = cardText(scene, x + SLOT.w - 12, y + 20, tr("úr. {v}", { v: tr(monster.level ?? 1) }), { size: 18, color: '#cfe2f5', originX: 1, originY: 0.5 });
       const room = SLOT.w - 106 - level.width - 20;
       if (name.width > room) name.setScale(room / name.width);
       container.add([name, level]);
@@ -283,7 +285,7 @@ export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTa
       const points = trainingPoints(monster);
       if (points > 0) {
         // Volné tréninkové body (klik = Party s tímto monstrem).
-        const info = cardText(scene, tx, y + 100, `★ Volné body: ${points}`, { size: 17, bold: true, color: '#ffd76a', originY: 0.5 });
+        const info = cardText(scene, tx, y + 100, tr("★ Volné body: {points}", { points: tr(points) }), { size: 17, bold: true, color: '#ffd76a', originY: 0.5 });
         if (info.width > SLOT.w - 118) info.setScale((SLOT.w - 118) / info.width);
         container.add(info);
       } else {

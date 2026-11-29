@@ -7,6 +7,7 @@ import { describeGearBonus } from '../../data/smithing.js';
 import { heroStatSuffix } from '../../data/heroStatLabels.js';
 import { openHeroPicker } from './heroPicker.js';
 import { EQUIPMENT_SLOTS } from './cardLayout.js';
+import { tr } from '../../i18n/lang.js';
 
 // Pravý klik na slot výbavy (karta Hrdina i Inventář): okno s předměty pro tento slot
 // z inventáře (klik = obléct, dosavadní kus jde do inventáře) a „Sundat“, když je slot
@@ -39,11 +40,11 @@ export function openEquipPicker(scene, state, slotId, x, y, onChange) {
   const equipped = getEquippedItem(state, slotId);
   return openHeroPicker(scene, {
     x, y,
-    title: `${label} – obléct`,
+    title: tr("{label} – obléct", { label: tr(label) }),
     rows,
     emptyText: 'Nemáš žádné vybavení.',
     footer: equipped ? {
-      label: `Sundat: ${equipped.name ?? equipped.id}`,
+      label: tr("Sundat: {v}", { v: tr(equipped.name ?? equipped.id) }),
       danger: true,
       onClick: () => done(unequipToSlot(state, slotId, null, scene.game.events))
     } : null

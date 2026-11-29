@@ -4,6 +4,9 @@
 // ======================================================================
 
 import { ITEMS, getItem, SPECIES_DROPS, RENAMED_ITEMS, ITEM_CATEGORIES } from '../data/items.js';
+import { tr } from '../i18n/lang.js';
+import { PICKAXES, MINING_TOOLS } from '../data/mining.js';
+import { SICKLES } from '../data/herbalism.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { equipItem, unequipItem, normalizeEquipment } from './EquipmentSystem.js';
 import { MEATS, MEAT_DROP_CHANCE, WOOD_DROP } from '../data/cooking.js';
@@ -12,7 +15,6 @@ import { useAlchemyOutside } from './AlchemySystem.js';
 import { useMiningMap, openMinerChest } from './MiningSystem.js';
 import { useBotanicalNote } from './HerbalismSystem.js';
 import { useCraftedItem } from './CraftingSystem.js';
-import { useReinforcement } from './SmithingSystem.js';
 
 export const INVENTORY_PAGE_SIZE = 40; // 8 × 5 políček na kartě
 export const INVENTORY_PAGES = 1;
@@ -29,16 +31,21 @@ export function normalizeInventory(state) {
     const legacy = old && typeof old === 'object' ? old : {};
     state.inventory = { slots: new Array(INVENTORY_SIZE).fill(null) };
     for (const [id, qty] of Object.entries(legacy)) {
-      if (ITEMS[id] && Number(qty) > 0) addItem(state, id, Number(qty));
+      if (getItem(id) && Number(qty) > 0) addItem(state, id, Number(qty));
     }
   }
   const slots = state.inventory.slots;
+  // Starší uložené hry: získané předměty doplnit z toho, co hráč právě má.
+  if (!state.itemsSeen) {
+    state.itemsSeen = {};
+    for (const slot of slots) if (slot?.id) state.itemsSeen[slot.id] = 1;
+  }
   while (slots.length < INVENTORY_SIZE) slots.push(null);
   // Přejmenované materiály: starý kus → nový předmět.
   for (const slot of slots) if (slot && RENAMED_ITEMS[slot.id]) slot.id = RENAMED_ITEMS[slot.id];
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i];
-    if (slot && (!ITEMS[slot.id] || !(Number(slot.qty) > 0))) slots[i] = null;
+    if (slot && (!getItem(slot.id) || !(Number(slot.qty) > 0))) slots[i] = null;
   }
 
   state.flags ??= {};
@@ -69,13 +76,129 @@ export const TOOL_SLOTS = [
 export const toolSlotFor = (item) => (item ? TOOL_SLOTS.find((s) => s.accepts(item)) ?? null : null);
 export const isTool = (item) => Boolean(toolSlotFor(item));
 
-// Prázdné sloty nástrojů se doplní nejlepším nástrojem daného druhu z inventáře.
+// Profese používají jen VYBAVENÉ nástroje (sloty nástrojů), ne nástroje v mřížce inventáře.
+export const isToolEquipped = (state, id) => Object.values(state?.tools ?? {}).includes(id);
+export const equippedToolId = (state, slotId) => state?.tools?.[slotId] ?? null;
+
+// ------------------------------------------------------------------ výdrž nástrojů
+// Každé použití ubere 1 bod výdrže (state.toolWear[id] = opotřebení). Opravit jde u Hornického mistra
+// (repairTools); když výdrž dojde úplně, nástroj se zničí a je potřeba nový.
+export const TOOL_WARN_RATIO = 0.2; // pod 20 % výdrže hláška „brzy se rozbije“
+export function toolMaxDurability(id) {
+  const item = getItem(id);
+  const slot = toolSlotFor(item);
+  if (!item || !slot) return 0;
+  if (item.starterTool || item.starter) return 40;
+  const kinds = Object.values(ITEMS).filter((it) => slot.accepts(it) && !it.starterTool && !it.starter).sort((a, b) => slot.rank(a) - slot.rank(b));
+  if (kinds.length <= 1) return 120;
+  return Math.min(400, 80 + 40 * Math.max(0, kinds.findIndex((it) => it.id === id)));
+}
+export function toolDurability(state, id) {
+  const max = toolMaxDurability(id);
+  return { left: Math.max(0, max - (Number(state?.toolWear?.[id]) || 0)), max };
+}
+// Rozbití nástroje: posluchači (výrazná hláška ve SkillToastScene). Událost { id, name, slotId }.
+const toolBrokenListeners = new Set();
+export function onToolBroken(fn) {
+  toolBrokenListeners.add(fn);
+  return () => toolBrokenListeners.delete(fn);
+}
+
+// Řádek výdrže pro náhled předmětu / obchod: vybavený kus ukazuje opotřebení, jinak nový kus.
+export function toolDurabilityText(state, id) {
+  const max = toolMaxDurability(id);
+  if (!max) return '';
+  if (isToolEquipped(state, id)) {
+    const { left } = toolDurability(state, id);
+    return tr('Výdrž {left} / {max} (vybavený; oprava u Hornického mistra)', { left: tr(left), max: tr(max) });
+  }
+  return tr('Výdrž {max} použití (nový kus)', { max: tr(max) });
+}
+
+// Nástroj, který hráč kvůli úrovni dovednosti zatím nepoužije (varování při nákupu), jinak ''.
+// Úroveň mají krumpáče a hornické nástroje (Těžba) a srpy (Sběr bylin); pruty a háčky ne.
+const TOOL_LEVEL_LISTS = [[PICKAXES, 'mining', 'Těžbu'], [MINING_TOOLS, 'mining', 'Těžbu'], [SICKLES, 'herbalism', 'Sběr bylin']];
+export function toolUseProblem(state, id) {
+  for (const [list, prof, skill] of TOOL_LEVEL_LISTS) {
+    const tool = list.find((t) => t.id === id);
+    if (!tool || !tool.level || tool.consumable) continue;
+    const have = Math.max(1, Number(state?.professions?.[prof]?.level) || 1);
+    if (have < tool.level) {
+      return tr('{name} vyžaduje {skill} {need} (máš {have}) – zatím ho nepoužiješ.', { name: tr(getItem(id)?.name ?? tool.name), skill: tr(skill), need: tr(tool.level), have: tr(have) });
+    }
+  }
+  return '';
+}
+
+// Nástroje jednotlivých dovedností (sloty) – výdrž v kartě Dovednosti.
+const PROFESSION_TOOL_SLOTS = {
+  mining: ['pickaxe', ...MINING_TOOL_IDS],
+  herbalism: ['sickle'],
+  fishing: ['rod', 'tackle'],
+  crafting: ['cr_f15', 'cr_f14']
+};
+export function professionToolsText(state, prof) {
+  const slots = PROFESSION_TOOL_SLOTS[prof];
+  if (!slots) return '';
+  const parts = slots.map((slotId) => state?.tools?.[slotId]).filter(Boolean).map((id) => {
+    const { left, max } = toolDurability(state, id);
+    return tr('{name} {left} / {max}', { name: tr(getItem(id)?.name ?? id), left: tr(left), max: tr(max) });
+  });
+  return parts.length ? tr('Výdrž nástrojů: {list}', { list: parts.join(', ') }) : tr('Žádný vybavený nástroj.');
+}
+
+// Použití vybaveného nástroje (slot): ubere výdrž. Vrací { id, name, broken, low, left, max } nebo null.
+export function wearTool(state, slotId, amount = 1) {
+  const id = state?.tools?.[slotId];
+  if (!id) return null;
+  state.toolWear ??= {};
+  state.toolWear[id] = (Number(state.toolWear[id]) || 0) + amount;
+  const { left, max } = toolDurability(state, id);
+  const name = getItem(id)?.name ?? id;
+  if (left <= 0) {
+    // Rozbitý nástroj zmizí; další kus téhož druhu z inventáře začne s plnou výdrží.
+    state.tools[slotId] = null;
+    delete state.toolWear[id];
+    for (const fn of toolBrokenListeners) { try { fn({ id, name, slotId }); } catch (error) { console.error(error); } }
+    return { id, name, broken: true, low: false, left: 0, max };
+  }
+  return { id, name, broken: false, low: left <= Math.ceil(max * TOOL_WARN_RATIO), left, max };
+}
+// Hláška po použití nástrojů (rozbitý / dochází výdrž), prázdná, když je vše v pořádku.
+export function wearMessage(results) {
+  return (results ?? []).filter(Boolean).map((r) => (r.broken
+    ? tr('{name}: nástroj se rozbil – kup nebo vyrob nový.', { name: tr(r.name) })
+    : r.low ? tr('{name}: výdrž {left} / {max} – oprav ho u Hornického mistra v kovárně.', { name: tr(r.name), left: r.left, max: r.max }) : '')).filter(Boolean).join(' ');
+}
+// Oprava u kováře: cena za opotřebení všech vybavených nástrojů (1 zlato za 5 bodů, nejméně 1).
+export function repairCost(state) {
+  let cost = 0;
+  for (const id of Object.values(state?.tools ?? {})) {
+    const worn = Number(state?.toolWear?.[id]) || 0;
+    if (id && worn > 0) cost += Math.max(1, Math.ceil(worn / 5));
+  }
+  return cost;
+}
+export function repairTools(state) {
+  const cost = repairCost(state);
+  if (cost <= 0) return { ok: false, cost: 0, message: 'Tvoje nástroje jsou v pořádku.' };
+  if ((Number(state.gold) || 0) < cost) return { ok: false, cost, message: tr('Oprava stojí {cost} zlata a ty máš jen {gold}.', { cost, gold: Math.floor(Number(state.gold) || 0) }) };
+  state.gold -= cost;
+  for (const id of Object.values(state.tools ?? {})) if (id) delete state.toolWear?.[id];
+  return { ok: true, cost, message: tr('Nástroje opravené za {cost} zlata.', { cost }) };
+}
+
+// Prázdné sloty nástrojů se doplní nejlepším nástrojem daného druhu z inventáře – jen jednou
+// (starší uložené hry). Potom je slot prázdný, dokud hráč nástroj sám nevybaví.
 export function normalizeTools(state) {
   state.tools ??= {};
+  state.flags ??= {};
+  const fill = !state.flags.toolsFilledOnce;
+  state.flags.toolsFilledOnce = true;
   for (const slot of TOOL_SLOTS) {
     const current = state.tools[slot.id];
     if (current && !ITEMS[current]) state.tools[slot.id] = null;
-    if (state.tools[slot.id]) continue;
+    if (state.tools[slot.id] || !fill) continue;
     let best = null;
     (state.inventory?.slots ?? []).forEach((entry, index) => {
       const item = getItem(entry?.id);
@@ -104,7 +227,7 @@ export function equipTool(state, index) {
   entry.qty -= 1;
   if (entry.qty <= 0) state.inventory.slots[index] = null;
   if (previous) addItem(state, previous, 1, { toTools: false });
-  return { ok: true, message: `Nástroj ${slot.label}: ${item.name}.` };
+  return { ok: true, message: tr('Nástroj {label}: {item}.', { label: tr(slot.label), item: tr(item.name) }) };
 }
 
 // Nástroj ze slotu zpět do inventáře.
@@ -151,6 +274,8 @@ export function addItem(state, id, qty = 1, { toTools = true } = {}) {
     slots[i] = { id, qty: add };
     left -= add;
   }
+  // Předměty, které hráč kdy získal (objednávky v obchodě chtějí jen takové – Diplomacie).
+  if (qty - left > 0) (state.itemsSeen ??= {})[id] = 1;
   return left;
 }
 
@@ -276,7 +401,7 @@ export function splitToSlot(state, from, to, amount) {
 export function unequipToSlot(state, slotId, toIndex = null, events = null) {
   normalizeEquipment(state);
   const equipped = state.equipment?.[slotId];
-  if (!equipped?.id || !ITEMS[equipped.id]) return { ok: false, message: 'Slot je prázdný.' };
+  if (!equipped?.id || !getItem(equipped.id)) return { ok: false, message: 'Slot je prázdný.' };
   const slots = slotsOf(state);
   const target = Number.isInteger(toIndex) && !slots[toIndex] ? toIndex : slots.findIndex((s) => !s);
   if (target < 0) return { ok: false, message: 'V inventáři není volné políčko.' };
@@ -361,13 +486,10 @@ export function useSlot(state, index) {
     return { ok: true, message: result.replaced ? `${result.message} (nahrazuje: ${result.replaced})` : result.message };
   }
 
-  // Kovářství: výztuha výbavy na počet soubojů (jedna aktivní).
+  // Kovářství: výztuha se nasazuje natrvalo na kus výbavy – výběr kusu je v Inventáři
+  // (InventoryScene, SmithingSystem.applyReinforcement).
   if (item.use.type === 'reinforce') {
-    const result = useReinforcement(state, item.use.recipe);
-    if (!result.ok) return result;
-    slot.qty -= 1;
-    if (slot.qty <= 0) slots[index] = null;
-    return result;
+    return { ok: false, message: 'Výztuhu nasadíš v Inventáři: Použít a vyber kus výbavy.' };
   }
 
   // Těžba: Starodávná důlní mapa a Zapomenutá truhla horníka.
@@ -397,6 +519,9 @@ export function useSlot(state, index) {
     return result;
   }
 
+  // Kniha schopností: učí se v kartě Parta (u konkrétního monstra).
+  if (item.use.type === 'skillBook') return { ok: false, message: 'Knihu použij v kartě Parta u monstra stejného elementu (Naučit z knihy).' };
+
   if (item.use.type === 'restoreMana') {
     const max = Number(state.maxMp) || 0;
     const mp = Number(state.mp) || 0;
@@ -420,7 +545,7 @@ export function equipSlot(state, index, events = null) {
   const previous = equipItem(state, item.slot, { id: item.id, name: item.name, rarity: item.rarity, description: item.description }, events);
   slot.qty -= 1;
   if (slot.qty <= 0) slots[index] = null;
-  if (previous?.id && ITEMS[previous.id]) addItem(state, previous.id, 1);
+  if (previous?.id && getItem(previous.id)) addItem(state, previous.id, 1);
   countQuestEvent(state, 'equip'); // úkol Do zbroje
   return { ok: true, message: `Vybaveno: ${item.name}.` };
 }

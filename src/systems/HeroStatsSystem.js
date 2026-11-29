@@ -3,6 +3,8 @@ import { exploreBonus } from './AlchemySystem.js';
 import { getItem } from '../data/items.js';
 import { mealBuff } from './CookingSystem.js';
 import { elixirBuff } from './AlchemySystem.js';
+import { tr } from '../i18n/lang.js';
+import { getTalentBonuses, getBaseSpellPower, getEffectiveSpellPower } from './TalentSystem.js';
 // Rychlost, Štěstí a Charisma hrdiny.
 //
 // Nový hrdina má všechny tři na 1. S úrovní nerostou – zvyšují je vybavené předměty,
@@ -52,12 +54,16 @@ export function getPartySpeedBonus(state) {
 
 // Celková Rychlost = základ hrdiny (+ předměty) + pasivní bonus party.
 export function getHeroSpeed(state) {
-  return number(state?.speed, HERO_ATTRIBUTE_DEFAULTS.speed) + getPartySpeedBonus(state);
+  // + Rychlost z očarované výbavy (gear.bonus.heroSpeed – ploché body hrdiny).
+  return number(state?.speed, HERO_ATTRIBUTE_DEFAULTS.speed) + getPartySpeedBonus(state) + gearHeroStat(state, 'heroSpeed');
 }
 
 // Štěstí a Charisma: nový výpočet (předměty, posílení, úroveň Charismatu) – heroLuck / heroCharisma níže.
 export const getHeroLuck = (state) => heroLuck(state);
 export const getHeroCharisma = (state) => heroCharisma(state);
+// Intelekt → mana a Spell Power: IntellectSystem.js (bez kruhových importů).
+export { INTELLECT_BASE, MANA_PER_INTELLECT, getHeroIntellect, intellectBonusPoints, syncIntellectMana } from './IntellectSystem.js';
+import { INTELLECT_BASE, intellectBonusPoints } from './IntellectSystem.js';
 
 // Násobek rychlosti chůze po mapě (1 = základ).
 export function getMovementMultiplier(state) {
@@ -138,7 +144,15 @@ export function gearHeroStat(state, stat) {
 // Rozpis zdrojů (karta Hrdiny): [{ label, value }].
 export function heroStatSources(state, stat) {
   const rows = [];
-  if (stat === 'charisma') rows.push({ label: `Úroveň ${normalizeCharisma(state).level}`, value: normalizeCharisma(state).level });
+  if (stat === 'charisma') rows.push({ label: tr("Úroveň {level}", { level: tr(normalizeCharisma(state).level) }), value: normalizeCharisma(state).level });
+  if (stat === 'intellect') rows.push({ label: tr('Úroveň hrdiny'), value: number(state?.intellect, INTELLECT_BASE) });
+  if (stat === 'spellPower') {
+    rows.push({ label: tr('Intelekt (nad 5)'), value: intellectBonusPoints(state) });
+    rows.push({ label: tr('Ostatní'), value: Number(state?.magicPower) || 0 });
+    rows.push({ label: tr('Talenty'), value: getTalentBonuses(state).spellPower });
+    const pct = Math.round(getTalentBonuses(state).spellPowerPct * 100);
+    if (pct) rows.push({ label: tr('Talenty Kouzelníka (+{pct} %)', { pct }), value: getEffectiveSpellPower(state) - getBaseSpellPower(state) });
+  }
   for (const equipped of Object.values(state?.equipment ?? {})) {
     const item = getItem(equipped?.id);
     const v = Number(item?.gear?.bonus?.[stat]) || 0;
@@ -167,6 +181,8 @@ export const critChance = (state) => BASE_CRIT_CHANCE + heroLuck(state) * 0.01;
 export const lootMultiplier = (state) => 1 + heroLuck(state) * 0.025;
 export const luckGatherBonus = (state) => heroLuck(state) * 0.005;
 export const luckRareBonus = (state) => heroLuck(state) * 0.005;
+// Útěk a ochočení: plné Štěstí (HERO_STAT_MAX) = +20 procentních bodů, méně poměrně (výsledek nejvýš 95 %).
+export const luckChanceBonus = (state) => (heroLuck(state) / HERO_STAT_MAX) * 0.2;
 
 // ------------------------------------------------------------ Charisma
 export const npcBuyMultiplier = (state) => 1 - heroCharisma(state) * 0.01;

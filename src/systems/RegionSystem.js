@@ -1,44 +1,59 @@
+// Regiony Aurie. grid = [sloupec, řada] na mapě světa: každý region má 114 × 122 polí a sousedé
+// v mřížce na sebe navazují okraji (karta Mapa, map-editor.html). mapX / mapY = poloha
+// odvozená z mřížky (směr bran automaticky generovaných map, data/maps/auria.js).
+//        sl. 0          sl. 1          sl. 2           sl. 3
+// ř. 0   Greenvale      Frostlands
+// ř. 1   Verdant F.     Stonehelm      Skyreach        Shadow Realm
+// ř. 2   Sandwraith                    Mystic Isles    Dragon's Nest
+// ř. 3   Azure Coast
 export const REGIONS = [
   {
     id: 'Greenvale',
+    grid: [0, 0],
     mapX: 0.1,
-    mapY: 0.13,
+    mapY: 0.1,
     connections: ['Verdant Forest']
   },
   {
     id: 'Verdant Forest',
-    mapX: 0.15,
-    mapY: 0.44,
+    grid: [0, 1],
+    mapX: 0.1,
+    mapY: 0.35,
     connections: ['Greenvale', 'Stonehelm Range', 'Sandwraith Wastes']
   },
   {
     id: 'Frostlands',
-    mapX: 0.63,
-    mapY: 0.15,
+    grid: [1, 0],
+    mapX: 0.35,
+    mapY: 0.1,
     connections: ['Stonehelm Range', 'Skyreach Citadel']
   },
   {
     id: 'Shadow Realm',
-    mapX: 0.6,
-    mapY: 0.62,
+    grid: [3, 1],
+    mapX: 0.85,
+    mapY: 0.35,
     connections: ['Skyreach Citadel', "Dragon's Nest"]
   },
   {
     id: 'Skyreach Citadel',
-    mapX: 0.63,
-    mapY: 0.38,
+    grid: [2, 1],
+    mapX: 0.6,
+    mapY: 0.35,
     connections: ['Stonehelm Range', 'Frostlands', 'Shadow Realm']
   },
   {
     id: "Dragon's Nest",
-    mapX: 0.87,
-    mapY: 0.55,
+    grid: [3, 2],
+    mapX: 0.85,
+    mapY: 0.6,
     connections: ['Shadow Realm', 'Mystic Isles']
   },
   {
     id: 'Stonehelm Range',
-    mapX: 0.38,
-    mapY: 0.3,
+    grid: [1, 1],
+    mapX: 0.35,
+    mapY: 0.35,
     connections: [
       'Verdant Forest',
       'Frostlands',
@@ -48,20 +63,23 @@ export const REGIONS = [
   },
   {
     id: 'Sandwraith Wastes',
-    mapX: 0.22,
-    mapY: 0.66,
+    grid: [0, 2],
+    mapX: 0.1,
+    mapY: 0.6,
     connections: ['Verdant Forest', 'Stonehelm Range', 'Azure Coast']
   },
   {
     id: 'Azure Coast',
-    mapX: 0.3,
-    mapY: 0.88,
+    grid: [0, 3],
+    mapX: 0.1,
+    mapY: 0.85,
     connections: ['Sandwraith Wastes', 'Mystic Isles']
   },
   {
     id: 'Mystic Isles',
-    mapX: 0.64,
-    mapY: 0.86,
+    grid: [2, 2],
+    mapX: 0.6,
+    mapY: 0.6,
     connections: ['Azure Coast', "Dragon's Nest"]
   }
 ];
@@ -134,7 +152,19 @@ export function unlockRegion(state, regionId) {
 // Testování světa: všechny regiony průchozí bez ohledu na odemčení (vypnout = false).
 export const ALL_REGIONS_OPEN_FOR_TESTING = true;
 
+// Podmínky vstupu do oblasti, které platí vždy (i při ALL_REGIONS_OPEN_FOR_TESTING):
+// Verdant Forest se otevře až po poražení Orčího válečníka v jeskyni Greenvale.
+export const REGION_REQUIREMENTS = {
+  // seenFlag: hráč hlášku viděl – starosta pak mluví o povolení (InteriorScene.talkToMayorQuest).
+  'Verdant Forest': { flag: 'greenvaleCaveBossDefeated', seenFlag: 'verdantGateClosedSeen', text: 'Starosta uzavřel oblast, zajdi na radnici a zařiď si povolení.' }
+};
+export const regionRequirementMissing = (state, regionId) => {
+  const req = REGION_REQUIREMENTS[regionId];
+  return req && !state?.flags?.[req.flag] ? req : null;
+};
+
 export function canTravelToRegion(state, destinationId) {
+  if (regionRequirementMissing(state, destinationId)) return false;
   if (!ALL_REGIONS_OPEN_FOR_TESTING && !isRegionUnlocked(state, destinationId)) {
     return false;
   }

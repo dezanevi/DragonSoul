@@ -13,8 +13,8 @@ import { ALL_CRAFTING, CRAFTING_BY_ID, craftingOutputId, craftingXp, xpToNextCra
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { materialSaving, talentRecipeUnlocked } from './TalentSystem.js';
-import { getItemCount, removeItem, addItem, INVENTORY_PAGE_SIZE } from './InventorySystem.js';
-import { professionXpMultiplier } from './AlchemySystem.js';
+import { getItemCount, removeItem, addItem, INVENTORY_PAGE_SIZE, isToolEquipped, wearTool } from './InventorySystem.js';
+import { professionXpMultiplier, craftXpFactor } from './AlchemySystem.js';
 
 const MAX_LEVEL = 100;
 const MAX_FREE_TRAINING = 510;
@@ -61,8 +61,9 @@ export function canCraft(state, recipe, station, times = 1) {
 // Kusů z jedné výroby (nástroje: Koželužské nože u kůže, Šperkařská lupa u broušení).
 function batchQty(state, recipe, random) {
   let qty = recipe.qty;
-  if (recipe.id === 'cr_tanned_leather' && getItemCount(state, 'cr_f15') > 0) qty += 1;
-  if (recipe.id.startsWith('cr_cut_') && getItemCount(state, 'cr_f14') > 0 && random() < 0.25) qty += 1;
+  // Nástroje platí jen vybavené (sloty Nástroje) a při použití ztrácejí výdrž.
+  if (recipe.id === 'cr_tanned_leather' && isToolEquipped(state, 'cr_f15')) { qty += 1; wearTool(state, 'cr_f15'); }
+  if (recipe.id.startsWith('cr_cut_') && isToolEquipped(state, 'cr_f14')) { wearTool(state, 'cr_f14'); if (random() < 0.25) qty += 1; }
   return qty;
 }
 
@@ -85,8 +86,8 @@ export function craftItem(state, recipe, station, times = 1, random = Math.rando
   for (let i = 0; i < times; i++) {
     const first = !(state.crafting.made[recipe.id] > 0);
     let gain = craftingXp(recipe) * (first ? 2 : 1);
-    if (craftingLevel(state) - recipe.level >= 20) gain *= 0.5;
-    xp += Math.max(1, Math.round(gain * professionXpMultiplier(state)));
+    gain *= craftXpFactor(craftingLevel(state), recipe.level); // na úrovni ×2, o 1–3 níž ×1,5, o 8+ níž nic
+    xp += gain > 0 ? Math.max(1, Math.round(gain * professionXpMultiplier(state))) : 0;
     state.crafting.made[recipe.id] = (state.crafting.made[recipe.id] ?? 0) + 1;
   }
   const levelsGained = addCraftingXp(state, xp);

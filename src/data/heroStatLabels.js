@@ -1,5 +1,5 @@
-// Štěstí a Charisma hrdiny: ploché body (ne %), v popisech výbavy, jídla a lektvarů.
-export const HERO_STAT_LABELS = { luck: 'Štěstí', charisma: 'Charisma' };
+// Štěstí, Charisma, Intelekt a Spell Power hrdiny: ploché body (ne %), v popisech výbavy, jídla a lektvarů.
+export const HERO_STAT_LABELS = { luck: 'Štěstí', charisma: 'Charisma', intellect: 'Intelekt', spellPower: 'Spell Power', heroSpeed: 'Rychlost' };
 
 // „Štěstí +2“ / „Fyzický útok +3 %“.
 export const statPart = (labels, stat, value) =>

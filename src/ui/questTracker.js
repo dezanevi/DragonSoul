@@ -1,11 +1,16 @@
 import { cardText } from './fantasyCard.js';
+import { tr } from '../i18n/lang.js';
 import { roundBox } from './craftLook.js';
 import { GAME_WIDTH } from '../config.js';
 import { TAB_STRIP } from './cardTabBar.js';
 import { QUESTS, trackedQuest, questStep, questProgress, getQuestStatus, QUEST_STATUS } from '../systems/QuestSystem.js';
+import { trackedOrders } from '../systems/DiplomacySystem.js';
+import { getItem } from '../data/items.js';
 
 // Sledovaný úkol v HUD (svět): vpravo nahoře pod lištou karet – název, co teď dělat a postup
-// (ukazatel „2 / 3“). Klik otevře kartu Úkoly. Bez sledovaného úkolu se schová.
+// (ukazatel „2 / 3“). Klik otevře kartu Úkoly. Pod ním (nebo sám, když se úkol nesleduje) panel
+// Objednávky obchodu: každá přijatá objednávka vlastního obchodu – zboží, kolik máš (sklad obchodu
+// + inventář) a zbývající dny. Je tam, dokud je nějaká objednávka aktivní. Bez obojího se schová.
 // Překresluje se jen při změně (refresh se volá s HUD party).
 
 const W = 430;
@@ -17,12 +22,38 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
   let last = null;
   let hidden = false;
 
-  const draw = (questId) => {
+  const dayWord = (n) => (n === 1 ? tr('zbývá 1 den') : n >= 2 && n <= 4 ? tr('zbývají {n} dny', { n }) : tr('zbývá {n} dní', { n }));
+
+  // Panel objednávek od výšky top. Vrací spodní okraj.
+  const drawOrders = (orders, top) => {
+    const rows = [];
+    let h = 34;
+    for (const { order, have, daysLeft } of orders) {
+      const ready = have >= order.qty;
+      const name = cardText(scene, X + 16, top + h, `${tr(getItem(order.itemId)?.name ?? order.itemId)} ${Math.min(have, order.qty)} / ${order.qty}`,
+        { size: 18, bold: true, color: ready ? '#7fd67a' : '#ffe7ae', wrap: W - 32 });
+      h += name.height + 2;
+      const info = cardText(scene, X + 16, top + h, `${tr(order.customer)} · ${dayWord(daysLeft)}${ready ? ` · ${tr('připraveno k odevzdání')}` : ''}`,
+        { size: 16, color: daysLeft <= 1 && !ready ? '#ff9a8a' : '#cfe2f5', wrap: W - 32 });
+      h += info.height + 8;
+      rows.push(name, info);
+    }
+    h += 4;
+    const g = scene.add.graphics();
+    roundBox(g, X, top, W, h, 0x08111d, 0.72, 0x8a6a30, 0.9, 2, 12);
+    container.add(g);
+    container.add(cardText(scene, X + 16, top + 16, 'Objednávky obchodu', { size: 15, bold: true, color: '#cdbb8a', originY: 0.5 }));
+    container.add(rows);
+    return top + h;
+  };
+
+  const draw = (questId, orders) => {
     container.removeAll(true);
+    if (!questId) { drawOrders(orders, Y); return; }
     const quest = QUESTS[questId];
     const ready = getQuestStatus(state, questId) === QUEST_STATUS.ready;
     const progress = questProgress(state, questId);
-    const title = cardText(scene, X + 16, Y + 34, quest.title, { size: 21, bold: true, color: '#ffe7ae', wrap: W - 32 });
+    const title = cardText(scene, X + 16, Y + 34, tr(quest.title), { size: 21, bold: true, color: '#ffe7ae', wrap: W - 32 });
     // Počet („: 2/3.“, „: mistrovství 12/40 XP do 2. úrovně.“) ukazuje ukazatel – z textu kroku pryč.
     const stepText = progress ? questStep(state, questId).replace(/:\s*[^:]*?\d+\s*\/\s*\d+.*$/, '.') : questStep(state, questId);
     const step = cardText(scene, X + 16, Y + 40 + title.height, stepText, { size: 17, color: ready ? '#7fd67a' : '#cfe2f5', wrap: W - 32, lineSpacing: 2 });
@@ -54,22 +85,26 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
       zone.on('pointerdown', (pointer, lx, ly, event) => { event?.stopPropagation?.(); onClick(questId); });
       container.add([glow, zone]);
     }
+    if (orders.length) drawOrders(orders, Y + h + 10);
   };
 
   const refresh = (force = false) => {
-    const questId = trackedQuest(state);
+    let questId = trackedQuest(state);
     const quest = questId ? QUESTS[questId] : null;
     const status = quest ? getQuestStatus(state, questId) : null;
-    if (!quest || status === QUEST_STATUS.done) {
+    if (!quest || status === QUEST_STATUS.done) questId = null;
+    const orders = trackedOrders(state);
+    if (!questId && !orders.length) {
       if (last !== '') { container.removeAll(true); last = ''; }
       container.setVisible(false);
       return;
     }
     container.setVisible(!hidden);
-    const sig = `${questId}|${status}|${questStep(state, questId)}|${questProgress(state, questId)?.text ?? ''}`;
+    const questSig = questId ? `${questId}|${status}|${questStep(state, questId)}|${questProgress(state, questId)?.text ?? ''}` : '-';
+    const sig = `${questSig}#${orders.map((o) => `${o.order.id}:${o.have}:${o.daysLeft}`).join(',')}`;
     if (!force && sig === last) return;
     last = sig;
-    draw(questId);
+    draw(questId, orders);
   };
 
   refresh(true);

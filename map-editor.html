@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Editor oblasti Greenvale</title>
+<title>Editor oblastí</title>
 <style>
   :root { --bg: #1d1712; --panel: #2c2219; --line: #6b5233; --gold: #e8c47a; --text: #f3e6cc; --muted: #b9a585; }
   * { box-sizing: border-box; }
@@ -22,6 +22,7 @@
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
   .tile { display: flex; align-items: center; gap: 8px; text-align: left; }
   .sw { width: 26px; height: 26px; border-radius: 4px; border: 1px solid #0008; flex: none; }
+  select { width: 100%; min-height: 54px; font: 20px Georgia, serif; color: var(--text); background: #3d2e20; border: 2px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-top: 6px; }
   label.chk { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 18px; cursor: pointer; }
   label.chk input { width: 22px; height: 22px; }
   main { position: relative; overflow: auto; background: #120e0a; }
@@ -34,8 +35,9 @@
 </head>
 <body>
 <aside>
-  <h1>Editor oblasti Greenvale</h1>
-  <p class="hint">2D pohled shora na celou oblast. Kresli myší rozložení cest a luk. Úpravy se ukládají v prohlížeči. Až budeš hotový, řekni mi a zapracuji je do hry.</p>
+  <h1 id="title">Editor oblasti</h1>
+  <select id="regionSelect" aria-label="Region"></select>
+  <p class="hint" id="intro"></p>
 
   <h2>Terén</h2>
   <div id="palette" class="grid2"></div>
@@ -52,7 +54,7 @@
     <button data-size="2">2</button>
     <button data-size="3">3</button>
   </div>
-  <p class="hint">Pravé tlačítko = guma (vrátí pole do stavu ve hře). Ctrl+Z zpět, Ctrl+Y znovu.</p>
+  <p class="hint" id="eraseHint"></p>
 
   <h2>Zobrazení</h2>
   <div class="grid2">
@@ -63,6 +65,7 @@
   <label class="chk"><input type="checkbox" id="showZones"> Zóny setkání</label>
   <label class="chk"><input type="checkbox" id="showChanges"> Označit změny tečkou</label>
   <label class="chk"><input type="checkbox" id="showGrid" checked> Mřížka</label>
+  <label class="chk"><input type="checkbox" id="showNeighbor" checked> Sousední regiony (10 polí)</label>
 
   <h2>Úpravy</h2>
   <div class="grid2">
@@ -81,24 +84,158 @@
 
 <script type="module">
 import { GREENVALE_MAP } from './src/data/maps/greenvale.js';
-import { TILE_BY_CHAR } from './src/data/tiles.js';
+import { TILE_BY_CHAR, TILE_TYPES } from './src/data/tiles.js';
+import { loadWorldMap, handMap, generatedSkeleton } from './src/data/maps/index.js';
+import { VERDANT_FOREST_MAP } from './src/data/maps/verdantForest.js';
+import { REGIONS as WORLD } from './src/systems/RegionSystem.js';
+import { backupKey, restoreMissing } from './src/systems/saveBackup.js';
 
-const STORE = 'greenvale-map-editor';
-const original = GREENVALE_MAP.ground.map((row) => row.split(''));
+// Kresby, které v prohlížeči chybí (vymazané úložiště, jiný port), se vrátí ze zálohy saves/.
+await restoreMissing((key) => key.endsWith('-map-editor'));
+
+// Prázdné plátno: celé tráva, okraj 1 pole voda.
+const blankGround = (w, h) => Array.from({ length: h }, (_, y) =>
+  Array.from({ length: w }, (_, x) => (x === 0 || y === 0 || x === w - 1 || y === h - 1 ? '~' : '.')).join(''));
+const GV_W = GREENVALE_MAP.ground[0].length;
+const GV_H = GREENVALE_MAP.ground.length;
+// Všechny dlaždice hry (i ty, které jsou jen v automaticky vygenerovaných kostrách).
+const ALL_TILES = TILE_TYPES.map((t) => t.char);
+const ERASE_GAME = 'Pravé tlačítko = guma (vrátí pole do stavu ve hře). Ctrl+Z zpět, Ctrl+Y znovu.';
+const slug = (id) => id.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+
+// Regiony editoru (?region=…), v pořadí mřížky mapy světa (RegionSystem.grid).
+// gameId = region ve hře (podle něj se hledají sousedé v mřížce).
+const REGIONS = {};
+for (const world of [...WORLD].sort((a, b) => a.grid[1] - b.grid[1] || a.grid[0] - b.grid[0])) {
+  const id = world.id;
+  if (id === 'Greenvale') {
+    REGIONS.greenvale = {
+      name: 'Greenvale', gameId: id, store: 'greenvale-map-editor', map: GREENVALE_MAP, fromGame: true,
+      intro: '2D pohled shora na celou oblast. Kresli myší rozložení cest a luk. Úpravy se ukládají v prohlížeči. Až budeš hotový, řekni mi a zapracuji je do hry.',
+      erase: ERASE_GAME, palette: ALL_TILES
+    };
+  } else if (id === 'Verdant Forest') {
+    // Hotová mapa ve hře (tools/verdant-forest.mjs z kostry) – doladění detailů nad ní.
+    REGIONS.verdantGame = {
+      name: 'Verdant Forest', gameId: id, store: 'verdant-forest-game-map-editor', map: VERDANT_FOREST_MAP, fromGame: true,
+      intro: 'Mapa Verdant Forest tak, jak je ve hře (kostra + útesy, les a zkulturněné cesty). Tady dolaď detaily. Úpravy se ukládají v prohlížeči. Až budeš hotový, řekni mi a zapracuji je do hry.',
+      erase: ERASE_GAME, palette: ALL_TILES
+    };
+    // Původní ručně kreslená kostra (prázdné plátno + kresba).
+    REGIONS.verdant = {
+      name: 'Verdant Forest – kostra', gameId: id, store: 'verdant-forest-map-editor',
+      map: { ground: blankGround(GV_W, GV_H) },
+      intro: `Ručně kreslená kostra Verdant Forest (${GV_W} × ${GV_H} polí), ze které vznikla mapa ve hře. Úpravy se ukládají v prohlížeči.`,
+      erase: 'Pravé tlačítko = guma (vrátí pole na trávu, okraj na vodu). Ctrl+Z zpět, Ctrl+Y znovu.',
+      palette: ALL_TILES
+    };
+  } else if (handMap(id)) {
+    // Region s ručně kreslenou mapou ve hře (tools/region-from-sketch.mjs): doladění nad ní,
+    // původní kresba zůstává jako „kostra“ (stejné úložiště jako dřív).
+    const game = handMap(id);
+    REGIONS[slug(id)] = {
+      name: id, gameId: id, store: `${slug(id)}-game-map-editor`, map: game, fromGame: true,
+      intro: `Mapa ${id} tak, jak je ve hře (tvoje kostra + zkulturněné cesty, jeskyně, lomy). Tady dolaď detaily. Úpravy se ukládají v prohlížeči. Až budeš hotový, řekni mi a zapracuji je do hry.`,
+      erase: ERASE_GAME, palette: ALL_TILES
+    };
+    const skeleton = generatedSkeleton(id);
+    REGIONS[`${slug(id)}-kostra`] = {
+      name: `${id} – kostra`, gameId: id, store: `${slug(id)}-map-editor`, map: { ...skeleton, ground: skeleton.ground },
+      intro: `Tvoje kresba kostry ${id} (nad automaticky vygenerovaným základem), ze které vznikla mapa ve hře. Úpravy se ukládají v prohlížeči.`,
+      erase: 'Pravé tlačítko = guma (vrátí pole do stavu vygenerované kostry). Ctrl+Z zpět, Ctrl+Y znovu.',
+      palette: ALL_TILES
+    };
+  } else {
+    // Ostatní regiony: automaticky vygenerovaná kostra (114 × 122) jako základ kreslení.
+    const map = loadWorldMap(id);
+    REGIONS[slug(id)] = {
+      name: id, gameId: id, store: `${slug(id)}-map-editor`, map: { ...map, ground: map.ground }, fromGame: true,
+      intro: `Kostra regionu ${id} (automaticky vygenerovaná, ${map.width} × ${map.height} polí). Překresli ji podle sebe – terén, cesty, louky setkání, brány k sousedům (kolem plátna je 10 polí z každého sousedního regionu). Úpravy se ukládají v prohlížeči. Až budeš hotový, řekni mi a zapracuji je do hry.`,
+      erase: 'Pravé tlačítko = guma (vrátí pole do stavu kostry). Ctrl+Z zpět, Ctrl+Y znovu.',
+      palette: ALL_TILES
+    };
+  }
+}
+for (const r of Object.values(REGIONS)) {
+  r.map = { buildings: [], encounterZones: [], exits: [], ...r.map };
+}
+const params = new URLSearchParams(location.search);
+const REGION_KEY = REGIONS[params.get('region')] ? params.get('region') : 'greenvale';
+const REGION = REGIONS[REGION_KEY];
+const MAP = REGION.map;
+document.title = `Editor oblasti ${REGION.name}`;
+document.getElementById('title').textContent = `Editor oblasti ${REGION.name}`;
+document.getElementById('intro').textContent = REGION.intro;
+document.getElementById('eraseHint').textContent = REGION.erase;
+{
+  const select = document.getElementById('regionSelect');
+  for (const [key, r] of Object.entries(REGIONS)) {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = r.name;
+    option.selected = key === REGION_KEY;
+    select.appendChild(option);
+  }
+  select.onchange = () => { location.search = `?region=${select.value}`; };
+}
+
+// Budovy a zóny setkání má zatím jen Greenvale – jinde se volby skryjí.
+if (!MAP.buildings.length) document.getElementById('showBuildings').parentElement.style.display = 'none';
+if (!MAP.encounterZones.length) document.getElementById('showZones').parentElement.style.display = 'none';
+
+const STORE = REGION.store;
+const original = MAP.ground.map((row) => row.split(''));
 const H = original.length;
 const W = original[0].length;
 let rows = original.map((r) => r.slice());
 
 // Uložené úpravy: { edits: { "x,y": char } } nad aktuální mapou ze hry.
-try {
-  const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null');
-  for (const [key, c] of Object.entries(saved?.edits ?? {})) {
-    const [x, y] = key.split(',').map(Number);
-    if (rows[y]?.[x] !== undefined) rows[y][x] = c;
-  }
-} catch { /* prázdné úložiště */ }
+const applyEdits = (grid, store) => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(store) ?? 'null');
+    for (const [key, c] of Object.entries(saved?.edits ?? {})) {
+      const [x, y] = key.split(',').map(Number);
+      if (grid[y]?.[x] !== undefined) grid[y][x] = c;
+    }
+  } catch { /* prázdné úložiště */ }
+};
+applyEdits(rows, STORE);
 
-const PALETTE = [':', '#', ',', '.', '_', 'T', 'S', 'R', '~', '=', 'g', '^'];
+// Sousedé v mřížce mapy světa: z každé strany pruh NB_N polí (jen náhled). Mapa souseda =
+// jeho mapa ve hře + úpravy z jeho editoru + brány (fialové).
+const NB_N = 10;
+const gridOf = (id) => WORLD.find((w) => w.id === id)?.grid;
+const editorFor = (id) => Object.values(REGIONS).find((r) => r.gameId === id && r.fromGame);
+const NEIGHBORS = {};
+{
+  const [c, r] = gridOf(REGION.gameId) ?? [0, 0];
+  for (const [side, dc, dr] of [['top', 0, -1], ['bottom', 0, 1], ['left', -1, 0], ['right', 1, 0]]) {
+    const world = WORLD.find((w) => w.grid[0] === c + dc && w.grid[1] === r + dr);
+    const src = world && editorFor(world.id);
+    if (!src) continue;
+    const grid = src.map.ground.map((row) => row.split(''));
+    applyEdits(grid, src.store);
+    for (const e of src.map.exits ?? []) if (grid[e.y]?.[e.x] !== undefined) grid[e.y][e.x] = 'G';
+    NEIGHBORS[side] = { name: src.name, grid, w: grid[0].length, h: grid.length };
+  }
+}
+if (!Object.keys(NEIGHBORS).length) document.getElementById('showNeighbor').parentElement.style.display = 'none';
+const showNb = () => Object.keys(NEIGHBORS).length > 0 && document.getElementById('showNeighbor').checked;
+const off = () => (showNb() ? NB_N : 0);
+// Pole souseda pod bodem plátna (x, y v souřadnicích regionu; mimo plátno = záporné / ≥ W, H).
+function neighborCell(x, y) {
+  const inX = x >= 0 && x < W, inY = y >= 0 && y < H;
+  let side = null, nx, ny;
+  if (inX && y < 0 && y >= -NB_N) { side = 'top'; nx = x; ny = (NEIGHBORS.top?.h ?? 0) + y; }
+  else if (inX && y >= H && y < H + NB_N) { side = 'bottom'; nx = x; ny = y - H; }
+  else if (inY && x < 0 && x >= -NB_N) { side = 'left'; nx = (NEIGHBORS.left?.w ?? 0) + x; ny = y; }
+  else if (inY && x >= W && x < W + NB_N) { side = 'right'; nx = x - W; ny = y; }
+  const nb = side && NEIGHBORS[side];
+  const c = nb?.grid[ny]?.[nx];
+  return c === undefined ? null : { nb, side, x: nx, y: ny, c };
+}
+
+const PALETTE = REGION.palette;
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 // Barvy jen pro editor – každý terén jasně odlišený (ve hře jsou cesta, dlažba a parcela podobné).
 const COLORS = {
@@ -112,7 +249,10 @@ const COLORS = {
   '^': '#5a4a40', // útes – tmavě hnědá
   'T': '#7fb35a', 'S': '#7fb35a', 'R': '#7fb35a', // pod objekty tráva
   'g': '#a8a49a', // suť – šedá
-  'D': '#b07a3c', 'C': '#201814', 'F': '#9cd8f0'
+  'D': '#b07a3c', 'C': '#201814', 'F': '#9cd8f0',
+  's': '#e6d08a', // písek
+  'G': '#e040fb', // brána – výrazná fialová
+  'M': '#7f5cff' // magický kámen (teleport)
 };
 const OBJ = { T: '#1d4a14', S: '#0f3320', R: '#6e6a66' };
 const tileColor = (c) => COLORS[c] ?? (TILE_BY_CHAR.get(c) ? hex(TILE_BY_CHAR.get(c).color) : '#ff00ff');
@@ -161,8 +301,13 @@ document.querySelectorAll('[data-size]').forEach((b) => b.onclick = () => {
 
 // --- kreslení mapy
 function draw() {
-  canvas.width = W * cell;
-  canvas.height = H * cell;
+  canvas.width = (W + off() * 2) * cell;
+  canvas.height = (H + off() * 2) * cell;
+  ctx.fillStyle = '#120e0a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Vlastní plátno je posunuté o pruh sousedů (posun platí i pro drawCell při kreslení).
+  ctx.setTransform(1, 0, 0, 1, off() * cell, off() * cell);
+  if (showNb()) drawNeighbors();
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) drawCell(x, y);
   }
@@ -203,11 +348,61 @@ function drawCell(x, y) {
   }
 }
 
+// Pruhy sousedních regionů kolem plátna (10 polí z každé strany): ztlumené barvy, brány
+// souseda výrazně fialové, zlatý rámeček na okraji regionu a název souseda – nejde do nich kreslit.
+function drawNeighbors() {
+  for (let y = -NB_N; y < H + NB_N; y++) {
+    for (let x = -NB_N; x < W + NB_N; x++) {
+      const n = neighborCell(x, y);
+      if (!n) continue;
+      ctx.fillStyle = tileColor(n.c);
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+      if (OBJ[n.c]) {
+        ctx.fillStyle = OBJ[n.c];
+        ctx.beginPath();
+        ctx.arc((x + 0.5) * cell, (y + 0.5) * cell, cell * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#00000066';
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+      if (n.c === 'G') {
+        ctx.fillStyle = COLORS.G;
+        ctx.fillRect(x * cell, y * cell, cell, cell);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2);
+      }
+    }
+  }
+  ctx.strokeStyle = '#e8c47a';
+  ctx.lineWidth = Math.max(2, cell * 0.3);
+  ctx.strokeRect(0, 0, W * cell, H * cell);
+  ctx.font = `bold ${Math.max(16, Math.min(24, cell * 1.6))}px Georgia`;
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#000';
+  ctx.fillStyle = '#fff4d6';
+  const label = (text, x, y, angle = 0) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.textAlign = 'center';
+    ctx.strokeText(text, 0, 0);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  };
+  const mid = (NB_N / 2) * cell;
+  if (NEIGHBORS.top) label(`${NEIGHBORS.top.name} – jen náhled`, (W / 2) * cell, -mid);
+  if (NEIGHBORS.bottom) label(`${NEIGHBORS.bottom.name} – jen náhled`, (W / 2) * cell, H * cell + mid);
+  if (NEIGHBORS.left) label(`${NEIGHBORS.left.name} – jen náhled`, -mid, (H / 2) * cell, -Math.PI / 2);
+  if (NEIGHBORS.right) label(`${NEIGHBORS.right.name} – jen náhled`, W * cell + mid, (H / 2) * cell, Math.PI / 2);
+}
+
 function drawBuildings() {
   ctx.font = `${Math.max(11, Math.min(16, cell * 1.1))}px Georgia`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const b of GREENVALE_MAP.buildings ?? []) {
+  for (const b of MAP.buildings ?? []) {
     ctx.fillStyle = '#3a1e10cc';
     ctx.fillRect(b.x * cell, b.y * cell, b.width * cell, b.height * cell);
     ctx.strokeStyle = '#e8c47a';
@@ -230,7 +425,7 @@ function drawBuildings() {
 }
 
 function drawZones() {
-  for (const z of GREENVALE_MAP.encounterZones ?? []) {
+  for (const z of MAP.encounterZones ?? []) {
     ctx.strokeStyle = '#ff9a3c';
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 4]);
@@ -291,7 +486,9 @@ function edits() {
 }
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ updated: new Date().toISOString(), edits: edits() }));
+    const value = JSON.stringify({ updated: new Date().toISOString(), edits: edits() });
+    localStorage.setItem(STORE, value);
+    backupKey(STORE, value); // kopie kresby na disk (saves/)
     localStorage.setItem(HISTORY, JSON.stringify({ undo: undoStack.slice(-100), redo: redoStack.slice(-100) }));
   } catch { /* bez úložiště */ }
 }
@@ -313,7 +510,7 @@ function toast(text) {
 let drawing = null;
 const cellAt = (e) => {
   const r = canvas.getBoundingClientRect();
-  return [Math.floor((e.clientX - r.left) / cell), Math.floor((e.clientY - r.top) / cell)];
+  return [Math.floor((e.clientX - r.left) / cell) - off(), Math.floor((e.clientY - r.top) / cell) - off()];
 };
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
@@ -330,10 +527,14 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   const [x, y] = cellAt(e);
   const c = rows[y]?.[x];
+  const nbCell = showNb() ? neighborCell(x, y) : null;
+  if (nbCell) {
+    $('status').textContent = `${nbCell.nb.name} · x ${nbCell.x}, y ${nbCell.y} · ${TILE_BY_CHAR.get(nbCell.c)?.name ?? nbCell.c} (jen náhled)`;
+  }
   if (c !== undefined) {
     const t = TILE_BY_CHAR.get(c);
-    const b = (GREENVALE_MAP.buildings ?? []).find((q) => x >= q.x && x < q.x + q.width && y >= q.y && y < q.y + q.height);
-    const was = c !== original[y][x] ? ` (ve hře: ${TILE_BY_CHAR.get(original[y][x])?.name})` : '';
+    const b = (MAP.buildings ?? []).find((q) => x >= q.x && x < q.x + q.width && y >= q.y && y < q.y + q.height);
+    const was = c !== original[y][x] ? ` (${REGION.fromGame ? 've hře' : 'původně'}: ${TILE_BY_CHAR.get(original[y][x])?.name})` : '';
     $('status').textContent = `x ${x}, y ${y} · ${t?.name ?? c}${was}${b ? ' · ' + b.name : ''}`;
   }
   if (drawing) {
@@ -362,7 +563,7 @@ function zoom(delta) {
 $('zoomIn').onclick = () => zoom(3);
 $('zoomOut').onclick = () => zoom(-3);
 view.addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 2 : -2); } }, { passive: false });
-['showBuildings', 'showZones', 'showChanges', 'showGrid'].forEach((id) => $(id).onchange = draw);
+['showBuildings', 'showZones', 'showChanges', 'showGrid', 'showNeighbor'].forEach((id) => $(id).onchange = draw);
 $('undo').onclick = () => { const b = undoStack.pop(); if (b) { redoStack.push(b); applyBatch(b, true); } };
 $('redo').onclick = () => { const b = redoStack.pop(); if (b) { undoStack.push(b); applyBatch(b, false); } };
 document.addEventListener('keydown', (e) => {
@@ -371,7 +572,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'y') { e.preventDefault(); $('redo').click(); }
 });
 $('copy').onclick = async () => {
-  const text = JSON.stringify({ region: 'Greenvale', edits: edits() });
+  const text = JSON.stringify({ region: REGION.name, size: [W, H], edits: edits() });
   let ok = false;
   try { await navigator.clipboard.writeText(text); ok = true; } catch { /* zkusit náhradní způsob */ }
   if (!ok) {
@@ -409,7 +610,7 @@ $('reset').onclick = () => {
 };
 
 // Start: celá oblast se vejde do okna.
-cell = Math.max(4, Math.floor(Math.min(view.clientWidth / W, view.clientHeight / H)));
+cell = Math.max(4, Math.floor(Math.min(view.clientWidth / (W + off() * 2), view.clientHeight / (H + off() * 2))));
 draw();
 window.mapEditor = { edits, rows: () => rows.map((r) => r.join('')) };
 </script>

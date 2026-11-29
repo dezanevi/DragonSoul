@@ -33,7 +33,10 @@ export const TILE_TYPES = [
   { char: 'd', id: 'darkland', name: 'Temná půda', color: 0x3a2f4a, collides: false, flat: true },
   { char: 'c', id: 'crystal', name: 'Krystalická půda', color: 0x7fb0c8, collides: false, flat: true },
   // Brána do sousedního regionu (E u brány = cesta).
-  { char: 'G', id: 'gate', name: 'Brána do regionu', color: 0xd6a23a, collides: false, flat: true }
+  { char: 'G', id: 'gate', name: 'Brána do regionu', color: 0xd6a23a, collides: false, flat: true },
+  // Magický kámen (teleport): klik / E u kamene ho aktivuje, aktivovaný kámen nabídne cestu
+  // k ostatním aktivovaným kamenům (WorldScene). Pod kamenem terén okolí.
+  { char: 'M', id: 'magic_stone', name: 'Magický kámen', color: 0x7f5cff, collides: true }
 ];
 
 export const TILE_BY_CHAR = new Map(

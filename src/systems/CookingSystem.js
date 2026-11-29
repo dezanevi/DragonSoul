@@ -16,7 +16,7 @@ import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { getTalentBonuses, materialSaving } from './TalentSystem.js';
 import { getItemCount, removeItem, addItem } from './InventorySystem.js';
-import { professionXpMultiplier } from './AlchemySystem.js';
+import { professionXpMultiplier, craftXpFactor } from './AlchemySystem.js';
 
 const MAX_LEVEL = 100;
 
@@ -83,7 +83,7 @@ export function cook(state, recipe, stationRank, times = 1) {
   for (let i = 0; i < times; i++) {
     const first = !(state.cooking.cooked[recipe.id] > 0);
     let gain = cookingXp(recipe) * (first ? 2 : 1);
-    if (cookingLevel(state) - recipe.level >= 20) gain *= 0.5;
+    gain *= craftXpFactor(cookingLevel(state), recipe.level); // na úrovni ×2, o 1–3 níž ×1,5, o 8+ níž nic
     xp += Math.round(gain * professionXpMultiplier(state));
     state.cooking.cooked[recipe.id] = (state.cooking.cooked[recipe.id] ?? 0) + 1;
   }

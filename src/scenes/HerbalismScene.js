@@ -11,6 +11,8 @@ import {
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
 import { cardText, cardButton, uiWindow, uiTitle, uiProgressBar } from '../ui/fantasyCard.js';
 import { openLoot } from './LootScene.js';
+import { tr } from '../i18n/lang.js';
+import { gatherXpTier } from '../systems/AlchemySystem.js';
 
 // Okno naleziště Sběru bylin (E u zeleného kruhu ve světě). Bez minihry: Sbírat → ukazatel
 // 2–5 s → kořist v okně kořisti (vzít vybrané / vše / nic). ESC zavře; přerušený sběr nic nestojí.
@@ -50,9 +52,11 @@ export default class HerbalismScene extends Phaser.Scene {
     const s = this.site;
     uiTitle(this, X + 36, Y + 24, s.name, { icon: 'herbs', size: 34 });
     cardText(this, X + 36, Y + 72,
-      `${s.region} · ${BIOMES[s.biome]} · Sběr bylin ${s.minLevel}+ · srp ${HERB_TIER_LABEL[s.tier]}`,
+      tr("{region} · {v} · Sběr bylin {minLevel}+ · srp {v2}", { region: tr(s.region), v: tr(BIOMES[s.biome]), minLevel: tr(s.minLevel), v2: tr(HERB_TIER_LABEL[s.tier]) }),
       { size: 19, color: '#d9b98a' });
     this.levelText = cardText(this, X + W - 36, Y + 30, '', { size: 19, color: '#f1dcc0', originX: 1 });
+    // Zvýhodnění zkušeností podle hlavní rostliny: na tvé úrovni ×2 (zlatě), o 1–3 níž ×1,5 (zeleně).
+    this.xpTierText = cardText(this, X + W - 36, Y + 106, '', { size: 18, bold: true, originX: 1 });
     this.gearText = cardText(this, X + 36, Y + 110, '', { size: 19, color: '#f3e4bd', lineSpacing: 6 });
     this.tableLayer = this.add.container(0, 0);
 
@@ -86,22 +90,25 @@ export default class HerbalismScene extends Phaser.Scene {
   refresh() {
     const prof = this.state.professions.herbalism;
     const spec = HERB_SPECIALIZATIONS.find((sp) => sp.id === herbSpecialization(this.state));
-    this.levelText.setText(`Sběr bylin úr. ${prof.level} (${herbClass(prof.level).id})  ·  ${prof.exp} / ${prof.next} XP`);
+    this.levelText.setText(tr("Sběr bylin úr. {level} ({id})  ·  {exp} / {next} XP", { level: tr(prof.level), id: tr(herbClass(prof.level).id), exp: tr(prof.exp), next: tr(prof.next) }));
+    const mainHerb = HERB_BY_ID[siteMain(this.state, this.site)];
+    const xpTier = gatherXpTier(prof.level, mainHerb?.level ?? this.site.minLevel);
+    this.xpTierText.setText(xpTier.factor >= 2 ? tr('Rostlina na tvé úrovni: zkušenosti ×2') : xpTier.factor > 1 ? tr('Rostlina o 1–3 úrovně níž: zkušenosti ×1,5') : '').setColor(xpTier.color);
     const sickle = bestSickle(this.state);
-    this.gearText.setText(`Srp: ${sickle?.name ?? '— chybí —'}${spec ? `   ·   Specializace: ${spec.name}` : ''}\n` +
-      `Doba sběru: ${herbSeconds(this.state, this.site).toFixed(1).replace('.', ',')} s`);
+    this.gearText.setText(tr("Srp: {v}{v2}\n", { v: tr(sickle?.name ?? '— chybí —'), v2: tr(spec ? tr("   ·   Specializace: {name}", { name: tr(spec.name) }) : '') }) +
+      tr("Doba sběru: {v} s", { v: tr(herbSeconds(this.state, this.site).toFixed(1).replace('.', ',')) }));
 
     this.tableLayer.removeAll(true);
     const s = this.site;
     let y = Y + 188;
     if (s.special) {
-      this.line(X + 36, y, `Tahy: ${s.draws}${s.guaranteed ? ` + jistá ${itemName(s.guaranteed)}` : ''}`, { bold: true });
+      this.line(X + 36, y, tr("Tahy: {draws}{v}", { draws: tr(s.draws), v: tr(s.guaranteed ? tr(" + jistá {itemName}", { itemName: tr(itemName(s.guaranteed)) }) : '') }), { bold: true });
       y += 36;
       const total = Object.values(s.table).reduce((a, b) => a + b, 0);
       for (const [id, weight] of Object.entries(s.table)) {
         const herb = HERB_BY_ID[id];
         const locked = herb.level > prof.level;
-        this.line(X + 56, y, `${herb.name}${locked ? ` (až od úrovně ${herb.level})` : ''}`, { color: locked ? '#8d8378' : rarityColor(id) });
+        this.line(X + 56, y, `${tr(herb.name)}${locked ? tr(" (až od úrovně {level})", { level: tr(herb.level) }) : ''}`, { color: locked ? '#8d8378' : rarityColor(id) });
         this.line(X + 560, y, pct(weight / total), { color: '#cfd6de', originX: 1 });
         y += 30;
       }
@@ -111,14 +118,14 @@ export default class HerbalismScene extends Phaser.Scene {
       const herb = HERB_BY_ID[main];
       const [min, max] = herbYieldRange(this.state, s, main);
       this.line(X + 36, y, 'Hlavní rostlina:', { bold: true });
-      this.line(X + 250, y, `${herb.name}  ${min}–${max} ks  ·  ${HERB_RARITY[herb.rarity].label}${main !== s.main ? '  (oseto semeny)' : ''}`,
+      this.line(X + 250, y, tr('{name}  {min}–{max} ks  ·  {rarity}{seeded}', { name: tr(herb.name), min, max, rarity: tr(HERB_RARITY[herb.rarity].label), seeded: main !== s.main ? tr('  (oseto semeny)') : '' }),
         { color: rarityColor(main), bold: true });
       y += 30;
       this.line(X + 250, y, herb.look, { color: '#cfd6de', size: 17 });
       y += 28;
       const extra = herbExtraChance(this.state, s, main);
       if (extra > 0) {
-        this.line(X + 250, y, `Šance na +1 kus: ${pct(extra)}`, { color: '#cfd6de', size: 17 });
+        this.line(X + 250, y, tr("Šance na +1 kus: {pct}", { pct: tr(pct(extra)) }), { color: '#cfd6de', size: 17 });
         y += 28;
       }
       y += 12;
@@ -126,7 +133,7 @@ export default class HerbalismScene extends Phaser.Scene {
         const side = HERB_BY_ID[s.side];
         const chance = herbSideChance(this.state, s);
         this.line(X + 36, y, 'Vedlejší rostlina:', { bold: true });
-        this.line(X + 250, y, chance > 0 ? `${side.name} – ${pct(chance)}` : `${side.name} – až od úrovně ${side.level} a srpu ${HERB_TIER_LABEL[side.tier]}`,
+        this.line(X + 250, y, chance > 0 ? `${side.name} – ${pct(chance)}` : tr("{name} – až od úrovně {level} a srpu {v}", { name: tr(side.name), level: tr(side.level), v: tr(HERB_TIER_LABEL[side.tier]) }),
           { color: chance > 0 ? '#cfd6de' : '#8d8378' });
         y += 40;
       }
@@ -142,7 +149,7 @@ export default class HerbalismScene extends Phaser.Scene {
       y += 40;
     }
     if (this.state.herbalism.sites[s.id] > 0) {
-      this.line(X + 36, y, `Sebráno: ${this.state.herbalism.sites[s.id]}×`, { color: '#8d8378', size: 17 });
+      this.line(X + 36, y, tr("Sebráno: {v}×", { v: tr(this.state.herbalism.sites[s.id]) }), { color: '#8d8378', size: 17 });
     }
 
     const check = checkHerbSite(this.state, s);
@@ -165,7 +172,7 @@ export default class HerbalismScene extends Phaser.Scene {
     const herb = { Z01: 'forest_sage', Z02: 'mat_vodni_kvet', Z03: 'mountain_root' }[this.site.id] ?? 'forest_sage';
     seedBed(this.state, this.site.id, herb);
     SaveSystem.save(this.state);
-    this.reasonText.setText(`Záhon je osetý – 2 h na něm poroste ${HERB_BY_ID[herb].name}.`).setColor('#7fd67a');
+    this.reasonText.setText(tr("Záhon je osetý – 2 h na něm poroste {name}.", { name: tr(HERB_BY_ID[herb].name) })).setColor('#7fd67a');
     this.refresh();
   }
 
@@ -174,7 +181,7 @@ export default class HerbalismScene extends Phaser.Scene {
     this.working.elapsed += delta;
     const { elapsed, total } = this.working;
     this.bar.setVisible(true).set(Math.min(1, elapsed / total));
-    this.workText.setText(`Sbíráš… ${(Math.max(0, total - elapsed) / 1000).toFixed(1).replace('.', ',')} s`);
+    this.workText.setText(tr("Sbíráš… {v} s", { v: tr((Math.max(0, total - elapsed) / 1000).toFixed(1).replace('.', ',')) }));
     if (elapsed >= total) this.finish();
   }
 
@@ -193,13 +200,14 @@ export default class HerbalismScene extends Phaser.Scene {
       return;
     }
     SaveSystem.save(this.state);
-    const lines = [`Sběr bylin: +${result.xp} XP`];
-    if (result.firstHerbs.length) lines.push(`Nové v herbáři: ${result.firstHerbs.map(itemName).join(', ')}`);
-    if (result.levelsGained > 0) lines.push(`Sběr bylin postoupil na úroveň ${result.level}!`);
-    if (result.rare.length) lines.push(`Vzácný nález: ${result.rare.map(itemName).join(', ')}!`);
+    const lines = [tr("Sběr bylin: +{xp} XP", { xp: tr(result.xp) })];
+    if (result.firstHerbs.length) lines.push(tr("Nové v herbáři: {v}", { v: tr(result.firstHerbs.map(itemName).join(', ')) }));
+    if (result.levelsGained > 0) lines.push(tr("Sběr bylin postoupil na úroveň {level}!", { level: tr(result.level) }));
+    if (result.rare.length) lines.push(tr("Vzácný nález: {v}!", { v: tr(result.rare.map(itemName).join(', ')) }));
     if (result.revealedHidden) lines.push('Průzkumník: objevil jsi Skryté lesní naleziště na 30 min.');
+    if (result.wear) lines.push(result.wear); // výdrž srpu
     const status = herbSiteStatus(this.state, this.site);
-    if (!status.ready && status.until) lines.push(`Naleziště se obnoví za ${formatHerbWait(status.until - Date.now())}.`);
+    if (!status.ready && status.until) lines.push(tr("Naleziště se obnoví za {formatHerbWait}.", { formatHerbWait: tr(formatHerbWait(status.until - Date.now())) }));
     openLoot(this, {
       state: this.state,
       title: 'Sebráno',

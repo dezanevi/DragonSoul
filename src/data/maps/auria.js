@@ -10,16 +10,20 @@ import { REGIONS } from '../../systems/RegionSystem.js';
 // base  = hlavní terén (setkání s monstry mimo cesty)
 // feats = doplňky: [znak, hustota, „shlukovitost“ 0–1]
 // edge  = okraj mapy, water = jezera/řeky
+// Všechny regiony mají stejnou velikost jako ručně kreslený Greenvale a Verdant Forest
+// (mřížka mapy světa, RegionSystem.grid).
+export const REGION_SIZE = [114, 122];
+
 const REGION_RECIPES = {
-  'Verdant Forest': { size: [60, 60], base: '.', zone: ',', zoneShare: 0.45, feats: [['T', 0.32, 0.8], ['S', 0.12, 0.7], ['R', 0.02, 0]], edge: '~', river: true },
-  'Stonehelm Range': { size: [60, 60], base: 'g', feats: [['^', 0.22, 0.9], ['R', 0.08, 0.3], ['S', 0.05, 0.6]], edge: '^', cave: true },
-  Frostlands: { size: [60, 60], base: '*', feats: [['S', 0.12, 0.75], ['R', 0.04, 0.2], ['~', 0.08, 0.95]], edge: '~' },
-  'Skyreach Citadel': { size: [56, 56], base: '.', zone: ',', zoneShare: 0.5, feats: [['T', 0.06, 0.6], ['R', 0.03, 0.2]], edge: '^', citadel: true },
-  'Shadow Realm': { size: [60, 60], base: 'd', feats: [['T', 0.1, 0.7], ['R', 0.06, 0.3], ['^', 0.08, 0.9]], edge: '^' },
-  "Dragon's Nest": { size: [60, 60], base: 'a', feats: [['L', 0.14, 0.9], ['R', 0.08, 0.3], ['^', 0.08, 0.9]], edge: '^' },
-  'Sandwraith Wastes': { size: [64, 56], base: 's', feats: [['R', 0.06, 0.3], ['#', 0.04, 0.9], ['~', 0.03, 0.95], ['T', 0.02, 0.8]], edge: '^' },
-  'Azure Coast': { size: [60, 56], base: '.', zone: ',', zoneShare: 0.35, feats: [['T', 0.1, 0.7], ['R', 0.03, 0.2]], edge: '~', coast: true },
-  'Mystic Isles': { size: [60, 60], base: 'c', feats: [['T', 0.06, 0.6], ['R', 0.04, 0.3]], edge: '~', islands: true }
+  'Verdant Forest': { size: REGION_SIZE, base: '.', zone: ',', zoneShare: 0.45, feats: [['T', 0.32, 0.8], ['S', 0.12, 0.7], ['R', 0.02, 0]], edge: '~', river: true },
+  'Stonehelm Range': { size: REGION_SIZE, base: 'g', feats: [['^', 0.22, 0.9], ['R', 0.08, 0.3], ['S', 0.05, 0.6]], edge: '^', cave: true },
+  Frostlands: { size: REGION_SIZE, base: '*', feats: [['S', 0.12, 0.75], ['R', 0.04, 0.2], ['~', 0.08, 0.95]], edge: '~' },
+  'Skyreach Citadel': { size: REGION_SIZE, base: '.', zone: ',', zoneShare: 0.5, feats: [['T', 0.06, 0.6], ['R', 0.03, 0.2]], edge: '^', citadel: true },
+  'Shadow Realm': { size: REGION_SIZE, base: 'd', feats: [['T', 0.1, 0.7], ['R', 0.06, 0.3], ['^', 0.08, 0.9]], edge: '^' },
+  "Dragon's Nest": { size: REGION_SIZE, base: 'a', feats: [['L', 0.14, 0.9], ['R', 0.08, 0.3], ['^', 0.08, 0.9]], edge: '^' },
+  'Sandwraith Wastes': { size: REGION_SIZE, base: 's', feats: [['R', 0.06, 0.3], ['#', 0.04, 0.9], ['~', 0.03, 0.95], ['T', 0.02, 0.8]], edge: '^' },
+  'Azure Coast': { size: REGION_SIZE, base: '.', zone: ',', zoneShare: 0.35, feats: [['T', 0.1, 0.7], ['R', 0.03, 0.2]], edge: '~', coast: true },
+  'Mystic Isles': { size: REGION_SIZE, base: 'c', feats: [['T', 0.06, 0.6], ['R', 0.04, 0.3]], edge: '~', islands: true }
 };
 
 // Deterministický šum: hash souřadnic → 0..1, vyhlazený přes mřížku.
@@ -54,7 +58,9 @@ function edgePoint(width, height, dx, dy, margin) {
   return { x: Math.round(cx + dx * s), y: Math.round(cy + dy * s) };
 }
 
-export function generateRegionMap(regionId) {
+// neighborExits(to) = brány ručně kreslené mapy souseda `to`, které vedou sem – brána k takovému
+// sousedovi leží přesně naproti jeho bráně (na okraji mapy, ve stejném sloupci / řadě).
+export function generateRegionMap(regionId, neighborExits = () => []) {
   const recipe = REGION_RECIPES[regionId];
   if (!recipe) return null;
   const [width, height] = recipe.size;
@@ -138,10 +144,30 @@ export function generateRegionMap(regionId) {
   for (const to of region?.connections ?? []) {
     const target = REGIONS.find((r) => r.id === to);
     if (!target) continue;
-    const dx = target.mapX - region.mapX;
-    const dy = target.mapY - region.mapY;
-    const len = Math.hypot(dx, dy) || 1;
-    const p = edgePoint(width, height, dx / len, dy / len, 2);
+    // Brána sedí k mapě světa (mřížka RegionSystem.grid, regiony width × height): cílový bod ve
+    // světových souřadnicích = brána ručně kreslené mapy souseda, jinak bod mezi středy obou
+    // regionů (rovní sousedé se potkají uprostřed společného okraje, šikmí v rohu). Brána je
+    // nejbližší pole naší mapy k tomuto bodu – vždy na okraji.
+    let p;
+    if (region.grid && target.grid) {
+      const ox = region.grid[0] * width, oy = region.grid[1] * height;
+      const tx = target.grid[0] * width, ty = target.grid[1] * height;
+      const facing = neighborExits(to)[0];
+      const goal = facing
+        ? { x: tx + facing.x, y: ty + facing.y }
+        : { x: (ox + tx + width) / 2, y: (oy + ty + height) / 2 };
+      p = { x: Math.round(Math.min(width - 1, Math.max(0, goal.x - ox))), y: Math.round(Math.min(height - 1, Math.max(0, goal.y - oy))) };
+      // Cíl uvnitř mapy (např. molo souseda vedle nás): posunout na nejbližší okraj.
+      if (p.x > 0 && p.x < width - 1 && p.y > 0 && p.y < height - 1) {
+        const d = [[p.x, 'x', 0], [width - 1 - p.x, 'x', width - 1], [p.y, 'y', 0], [height - 1 - p.y, 'y', height - 1]].sort((a, b) => a[0] - b[0])[0];
+        p[d[1]] = d[2];
+      }
+    } else {
+      const dx = target.mapX - region.mapX;
+      const dy = target.mapY - region.mapY;
+      const len = Math.hypot(dx, dy) || 1;
+      p = edgePoint(width, height, dx / len, dy / len, 2);
+    }
     carveLine(cx, cy, p.x, p.y);
     set(p.x, p.y, 'G');
     exits.push({ x: p.x, y: p.y, to });
