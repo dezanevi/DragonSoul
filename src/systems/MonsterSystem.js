@@ -402,8 +402,11 @@ export function createMonster(speciesId, level = 1) {
 }
 
 
-// Pohyb v souboji: 1 pole za každých 10 bodů Rychlosti (počítá se nejvýš do 100), nejméně 1 pole.
-export const moveRange = (tempo) => Math.max(1, Math.floor(Math.min(100, Math.max(0, Number(tempo) || 0)) / 10));
+// Pohyb v souboji (původní dosahy): monstrum hráče ujde 2 pole, od Rychlosti FAST_MOVE_TEMPO 3 pole.
+// Divoká monstra mají pohyb 2 pole (WILD_MOVE).
+export const FAST_MOVE_TEMPO = 12;
+export const WILD_MOVE = 2;
+export const moveRange = (tempo) => ((Number(tempo) || 0) >= FAST_MOVE_TEMPO ? 3 : 2);
 
 export function experienceToNextLevel(monster) {
   if (monster.level >= 100) return 0;

@@ -67,6 +67,7 @@ import {
   gainMonsterExperience,
   experienceToNextLevel,
   moveRange,
+  WILD_MOVE,
   MONSTER_SLOW_LEVEL,
   tryCaptureMonster,
   addMonsterToCollection
@@ -490,7 +491,7 @@ export default class BattleScene extends Phaser.Scene {
       armor: Number(wildStats.armor) || 0,
       resolve: Number(wildStats.resolve) || 0,
       speed: Math.max(2, Math.floor(wildStats.tempo * share.speed)),
-      move: moveRange(wildStats.tempo),
+      move: WILD_MOVE,
       range: 1,
       guarding: false,
       movedThisTurn: false,
@@ -563,7 +564,7 @@ export default class BattleScene extends Phaser.Scene {
         defense: armor,
         armor,
         resolve: meal('resolve', monster.stats.resolve + commanderBonus.magicResistance),
-        speed: meal('speed', monster.stats.tempo + bondBonus.speed + talents.monsterTempo), // Vůdce smečky
+        speed: meal('speed', monster.stats.tempo + bondBonus.speed),
         statusChanceReduction: talents.statusChanceReduction, // Nezlomné velení
         move: moveRange(monster.stats.tempo),
         range: 1,
@@ -576,7 +577,7 @@ export default class BattleScene extends Phaser.Scene {
         resist: this.combinedResist(guard),
         base: { attack: monster.stats.force + bondBonus.attack + commanderBonus.physicalAttack, aether: monster.stats.aether + commanderBonus.magicAttack,
           defense: monster.stats.armor + bondBonus.defense + commanderBonus.defense, resolve: monster.stats.resolve + commanderBonus.magicResistance,
-          speed: monster.stats.tempo + bondBonus.speed + talents.monsterTempo, maxHp: monster.stats.vitality }
+          speed: monster.stats.tempo + bondBonus.speed, maxHp: monster.stats.vitality }
       };
     });
   }
@@ -1298,6 +1299,11 @@ export default class BattleScene extends Phaser.Scene {
         if (this.resultOpen && (event.code === 'Enter' || event.code === 'NumpadEnter')) this.returnToWorld(0, true);
         return;
       }
+      if (this.deploying) {
+        if (event.code === 'Enter' || event.code === 'NumpadEnter') this.finishDeploy();
+        else if (event.code === 'Escape') { this.deploySelected = null; this.refreshBoard(); }
+        return;
+      }
       if (this.preBattle) {
         if (event.code === 'Enter' || event.code === 'KeyB') this.preBattleFight();
         else if (event.code === 'KeyR') this.preBattleFight({ simple: true });
@@ -1430,6 +1436,10 @@ export default class BattleScene extends Phaser.Scene {
 
   onCellClicked(x, y) {
     if (this.finished || this.mode === 'busy') return;
+    if (this.deploying) {
+      this.onDeployClick(x, y);
+      return;
+    }
 
     if (this.mode === 'spellTarget') {
       const target = this.findEnemyAt(x, y);
@@ -1645,6 +1655,19 @@ export default class BattleScene extends Phaser.Scene {
       g.fillStyle(color, strong ? 0.28 : 0.18).fillEllipse(center.x, center.y, 136 * scale, 44 * scale);
       g.lineStyle(strong ? 4 : 3, color, 0.95).strokeEllipse(center.x, center.y, 128 * scale, 40 * scale);
     };
+
+    // Rozestavení (Taktický mistr): vybrané monstrum zlatě, pole, kam smí, zeleně.
+    if (this.deploying) {
+      const selected = this.deploySelected;
+      for (const ally of this.units.filter((u) => u.side === 'player' && u.hp > 0)) {
+        glowUnit(ally, ally === selected ? 0xffd76a : UI_COLORS.player, ally === selected);
+      }
+      if (selected) {
+        fillCell(selected.x, selected.y, 0xffd76a, 0.3, 1, 0.03);
+        for (const cell of this.deployCells(selected)) fillCell(cell.x, cell.y, UI_COLORS.move, 0.2, 0.55);
+      }
+      return;
+    }
 
     if (this.mode === 'spellTarget' && this.selectedSpell) {
       for (let y = 0; y < (this.simple ? 0 : ROWS); y++) {
@@ -3475,9 +3498,88 @@ ${sub}`, onClick, { size: 21, ...options });
     this.preBattleLayer = null;
   }
 
+  // ============================================================ rozestavení (Taktický mistr)
+
+  // Hodnost talentu Taktický mistr (0 = bez rozestavení).
+  deployRange() {
+    return Math.max(0, Number(this.talentBonuses?.deployRange) || 0);
+  }
+
+  // Zóna rozestavení: prvních N celých sloupců, N = hodnost (hodnost 1 = 1. sloupec, hodnost 5 =
+  // sloupce 1–5, půlka bojiště). Monstrum mimo zónu (start ve 2. sloupci) může zůstat, kde stojí.
+  deployColumns() {
+    return Math.min(Math.floor(COLUMNS / 2), this.deployRange());
+  }
+
+  // Pole, kam smí monstrum stát: v zóně rozestavení, mimo překážky a pole obsazená jinou jednotkou.
+  deployCells(unit) {
+    const columns = this.deployColumns();
+    const cells = [];
+    for (let y = 0; y < ROWS; y++) {
+      for (let x = 0; x < columns; x++) {
+        if (this.grid.isBlocked(x, y)) continue;
+        if (x === unit.x && y === unit.y) continue;
+        if (this.unitAt(x, y)) continue;
+        cells.push({ x, y });
+      }
+    }
+    return cells;
+  }
+
+  startDeploy() {
+    this.deploying = true;
+    this.mode = 'deploy';
+    this.deploySelected = this.units.find((u) => u.side === 'player' && u.hp > 0) ?? null;
+    const n = this.deployColumns();
+    const zone = n === 1 ? tr('1. sloupec') : tr('sloupce 1–{n}', { n });
+    this.setHint(tr('Rozestavení: klikni na své monstrum a pak na zelené pole ({zone}). Enter = začít souboj.', { zone }));
+    const layer = this.add.container(0, 0).setDepth(DEPTH.popover);
+    const w = 320;
+    const h = 64;
+    cardButton(this, layer, 960 - w / 2, 1080 - h - 40, w, h, 'Začít souboj (Enter)', () => this.finishDeploy(), { size: 22 });
+    this.deployLayer = layer;
+    this.refreshBoard();
+  }
+
+  onDeployClick(x, y) {
+    const unit = this.unitAt(x, y);
+    if (unit?.side === 'player') {
+      this.deploySelected = unit;
+      this.refreshBoard();
+      return;
+    }
+    const selected = this.deploySelected;
+    if (!selected) return;
+    if (!this.deployCells(selected).some((c) => c.x === x && c.y === y)) {
+      this.log('Sem monstrum postavit nejde – vyber zelené pole.');
+      return;
+    }
+    selected.x = x;
+    selected.y = y;
+    this.placeUnit(selected, true, 240);
+    this.refreshBoard();
+  }
+
+  finishDeploy() {
+    if (!this.deploying) return;
+    this.deploying = false;
+    this.deploySelected = null;
+    this.deployLayer?.destroy();
+    this.deployLayer = null;
+    this.mode = 'busy';
+    this.setHint('');
+    this.actionBar.setVisible(true);
+    this.beginTurn();
+  }
+
   preBattleFight({ simple = false } = {}) {
     if (!this.preBattle) return;
     this.closePreBattle();
+    // Taktický mistr: před soubojem na mřížce rozestavení monster (ne v tutoriálu).
+    if (!simple && !this.tutorial && this.deployRange() > 0) {
+      this.startDeploy();
+      return;
+    }
     if (simple) this.enterSimpleMode();
     this.actionBar.setVisible(true);
     this.beginTurn();

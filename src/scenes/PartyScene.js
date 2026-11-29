@@ -5,7 +5,7 @@ import { getMonsterSkills, pendingSkillChoices, chooseSkill, bookSkillOptions, s
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
 import { openSkillChoice, openSkillPick, openForgetPicker } from '../ui/skillChoice.js';
 import { addTrainingPoints, precisionMaxed, getTotalTrainingPoints } from '../systems/TrainingSystem.js';
-import { getMonsterSpecies, moveRange } from '../systems/MonsterSystem.js';
+import { getMonsterSpecies, moveRange, FAST_MOVE_TEMPO } from '../systems/MonsterSystem.js';
 import { getBondLevel } from '../systems/MonsterBondSystem.js';
 import { elementName, normalizeElement } from '../systems/ElementSystem.js';
 import { createMonsterModel } from '../battle/monsterModels.js';
@@ -669,7 +669,7 @@ export default class PartyScene extends Phaser.Scene {
       armor: 'Zbroj: snižuje poškození od fyzických útoků.',
       aether: 'Magická síla: poškození magických útoků.',
       resolve: 'Magická obrana: snižuje poškození od magie.',
-      tempo: tr('Rychlost: pořadí v kole a pohyb – v boji ujde {n} {fields} za tah.', { n: moveRange(value), fields: moveRange(value) === 1 ? tr('pole') : moveRange(value) < 5 ? tr('pole') : tr('polí') }),
+      tempo: tr('Rychlost: pořadí v kole a pohyb – v boji ujde {n} pole za tah (od Rychlosti {fast} 3 pole, jinak 2).', { n: moveRange(value), fast: FAST_MOVE_TEMPO }),
       precision: 'Přesnost: šance zasáhnout fyzickými útoky a dosah kouzel.'
     }[stat] ?? '';
     const training = tr('Trénink: každých 5 přidělených bodů = +1. Přiděleno {points} ({bonus}).', { points: invested, bonus: `+${Math.floor(invested / TRAINING_PER_STAT_UP)}` });

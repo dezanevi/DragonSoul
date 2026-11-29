@@ -1,7 +1,6 @@
 // ======================================================================
 // Bonusy statistik monstra v souboji (stejný výpočet jako BattleScene.createPartyUnits):
-//   velitelský bonus (statistiky hrdiny / 5 + talenty Souboje), důvěra (Bond), talent
-//   Vůdce smečky, jídlo + elixír (strop STAT_STACK_CAP %) a výbava + výztuha (Kovářství).
+//   velitelský bonus (statistiky hrdiny / 5 + talenty Souboje), důvěra (Bond), jídlo + elixír (strop STAT_STACK_CAP %) a výbava + výztuha (Kovářství).
 // Karta Party ukazuje zeleně „+N“ = o kolik je statistika v souboji vyšší než základ.
 // ======================================================================
 
@@ -32,7 +31,7 @@ export function monsterStatBonuses(state, monster) {
     armor: [['velitel', commander.armor], ['důvěra', bond.defense]],
     aether: [['velitel', commander.aether]],
     resolve: [['velitel', commander.resolve]],
-    tempo: [['důvěra', bond.speed], ['Vůdce smečky', talents.monsterTempo ?? 0]]
+    tempo: [['důvěra', bond.speed]]
   };
   const result = {};
   for (const [stat, key] of Object.entries(BATTLE_STAT)) {

@@ -54,7 +54,9 @@ export const TALENT_TREES = [
         name: 'Mistrovství velení',
         talents: [
           { id: 'opportunist', name: 'Lovec příležitostí', text: 'Útok s elementovou výhodou způsobí o 1 % poškození navíc za hodnost.', effect: { elementalAdvantageBonus: 0.01 } },
-          { id: 'pack_leader', name: 'Vůdce smečky', text: '+1 k Tempu aktivních monster za hodnost (pořadí iniciativy).', effect: { monsterTempo: 1 } }
+          // Taktický mistr (dřív Vůdce smečky, stejné id – utracené body zůstávají): před soubojem na mřížce
+          // rozestavíš monstra do prvních N sloupců bojiště (N = hodnost; hodnost 5 = sloupce 1–5, půlka).
+          { id: 'pack_leader', name: 'Taktický mistr', text: 'Před soubojem na mřížce rozestavíš monstra do prvních sloupců bojiště: každá hodnost odemkne další sloupec (hodnost 5 = sloupce 1–5, půlka bojiště).', effect: { deployRange: 1 } }
         ]
       }
     ],

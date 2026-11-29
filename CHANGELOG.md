@@ -25,6 +25,15 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 
 ## Verze 0.3 – rozpracováno
 
+### Změněno – Talent Taktický mistr (dřív Vůdce smečky)
+
+- Talent Vůdce smečky ve stromu Souboj (Mistrovství velení) je předělaný na Taktického mistra. Místo +1 Tempa za hodnost dovolí před soubojem na mřížce rozestavit monstra kamkoli do své zóny (mimo překážky a obsazená pole). Zóna jsou celé sloupce: každá hodnost odemkne další sloupec (hodnost 1 = 1. sloupec, hodnost 5 = sloupce 1–5, půlka bojiště). Monstrum, které začíná mimo zónu, může zůstat, kde stojí. Body už do talentu vložené zůstávají.
+- Po volbě Bojovat (na mřížce) se s talentem otevře rozestavení: klik na monstrum, pak na zelené pole; tlačítko „Začít souboj (Enter)“ spustí boj. V rychlém souboji a v tutoriálu se rozestavení nekoná. Texty CZ i EN.
+
+### Změněno – Pohyb v souboji zpět na původní dosahy
+
+- Pohyb 1 pole za 10 Rychlosti byl zdlouhavý (vlk s Tempem 7 ušel jen 1 pole a v tutoriálu nedosáhl na Air Elementala). Vráceny původní dosahy: monstra hráče ujdou 2 pole, od Rychlosti 12 3 pole; divoká monstra 2 pole. Popis Rychlosti v Partě to uvádí (CZ i EN). Tutoriál má zase původní rozestavení a vlk v něm zaútočí.
+
 ### Změněno – Zoom světa a klávesa B
 - Kolečkem myši jde svět odzoomovat nejvýš na výchozí pohled (zoom 1, dřív až 0,4), přiblížit dál do 2; krok 0,1 bez zaokrouhlovacích chyb.
 - Odstraněn testovací souboj na klávese B ve světě; B teď otevře Bestiář (ve světě i v interiéru, jak uvádí úkol Bestiář). B v okně před soubojem dál spouští Bojovat.
@@ -37,7 +46,6 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 - Talent Očarování je ve stupni Mistrovské sesílání (místo Úspory pro cestovatele, ta je teď v Užitkové magii vedle Mistra kamenných cest) a jde vzít jen s hlavní specializací Kouzelník – ne po dokončení jiného stromu.
 - Karta Parta, tooltip statistik: bez výpočtů; co statistika dělá a „Trénink: každých 5 přidělených bodů = +1. Přiděleno N (+M)“.
 - Důvěra (Bond): +1 za vyhraný souboj (dřív +2), −2 za prohraný, −1 za omdlení monstra.
-- Pohyb v souboji: 1 pole za každých 10 Rychlosti (Rychlost se počítá nejvýš do 100, nejméně 1 pole) pro monstra hráče i divoká (dřív 2 pole, od Rychlosti 12 3 pole; divoká vždy 2).
 - Tréninkové body: monstrum jich dostane celkem nejvýš 510 (přidělené + volné), po nich už žádné nepřibývají.
 - Hrdina: nejvýš úroveň 100; zkušenosti jako monstra – do úrovně 19 úroveň × 20 EXP, od 20 úroveň × 60 a za skupinu menší bonus. Hrdina nad 100 (testovací hra) se srovná na 100.
 

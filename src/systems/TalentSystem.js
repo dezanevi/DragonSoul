@@ -256,7 +256,7 @@ export function getTalentBonuses(state) {
     monsterMagicalTaken: 0,
     statusChanceReduction: 0,
     elementalAdvantageBonus: 0,
-    monsterTempo: 0,
+    deployRange: 0, // Taktický mistr: rozestavení před soubojem, +1 pole za hodnost
     spellPower: 0,
     spellPowerPct: 0, // Soustředěné / Mocné seslání: +2 % Spell Power za hodnost
     spellDamage: 0,
