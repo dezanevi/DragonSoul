@@ -45,6 +45,7 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 - Optimalizace – sekání po dlouhém hraní: herní svět se po každém souboji a přechodu oblasti spouští znovu a pokaždé si „nechal“ kus minulého běhu. (1) Seznamy objektů k ořezu mimo obrazovku se nemazaly – po hodině hraní měly desítky tisíc položek a procházely se každý snímek. (2) Posluchače pohybu kamery a návratu z karet se přidávaly znovu – po N soubojích běžela stejná práce N× za snímek. (3) Panel party se při startu překreslil do starého zničeného panelu a ~22 textů zůstalo v paměti. Vše se teď při restartu uklidí; po 10 přechodech oblastí zůstává počet textur, posluchačů i seznamů stejný.
 - Zoom světa kolečkem myši jde o jeden krok dál od výchozího pohledu (nejmenší přiblížení 0,9 místo 1).
 - Zisk XP Diplomacie v interiéru (rozhovor, úkol) se ukazoval dvakrát přes sebe – okno dovedností a vlastní hláška interiéru. Zůstalo jen okno dovedností.
+- Radnice zase zprůsvitní, když za ní hrdina stojí (po ruční kolizi se pro ni nepřipravila mapa průhlednosti obrázku).
 
 ### Přidáno – Příběh: Tábor ve Verdant Forest
 

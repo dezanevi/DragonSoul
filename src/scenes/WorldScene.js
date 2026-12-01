@@ -1345,8 +1345,10 @@ export default class WorldScene extends Phaser.Scene {
       // obrázky bývají větší / posunuté. Bez obrázku zůstává půdorys.
       // collisionRects: ruční kolize z mapy (první obdélník = hlavní, další navíc) – u budov, kde
       // výpočet z obrázku nesedí (radnice s křídlem).
-      const rect = building.collisionRects?.[0]
-        ?? (image && this.fitBuildingCollision(image, building)) ?? { x: building.x, y: building.y, w: building.width, h: building.height };
+      // fitBuildingCollision se volá vždy: připraví i mapu průhlednosti obrázku, podle které budova
+      // zprůsvitní, když za ní hrdina stojí (updateBuildingFade) – i u budov s ruční kolizí.
+      const fitted = image ? this.fitBuildingCollision(image, building) : null;
+      const rect = building.collisionRects?.[0] ?? fitted ?? { x: building.x, y: building.y, w: building.width, h: building.height };
       this.buildingCollision.set(building.id, rect);
       // Pole za budovou se už neblokují (occludedTiles): hrdina za ni dojde a budova
       // zprůsvitní (updateBuildingFade). Kolize je jen půdorys stěn.
