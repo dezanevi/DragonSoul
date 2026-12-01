@@ -17,7 +17,7 @@ import { getTalentBonuses, materialSaving, talentRecipeUnlocked } from './Talent
 import { xpToNextFishingLevel as xpToNextLevel } from '../data/fishing.js';
 import { getItem } from '../data/items.js';
 import { reinforceSlots, splitItemId, withReinforcement } from '../data/reinforcing.js';
-import { getItemCount, removeItem, addItem } from './InventorySystem.js';
+import { getItemCount, removeItem, addItem, canFitItem, FULL_INVENTORY_REASON } from './InventorySystem.js';
 import { professionXpMultiplier, craftXpFactor } from './AlchemySystem.js';
 
 const MAX_LEVEL = 100;
@@ -58,6 +58,8 @@ export function canForge(state, recipe, stationRank, times = 1) {
   if (smithingLevel(state) < recipe.level) return { ok: false, reason: `Potřebuješ Kovářství na úrovni ${recipe.level}.` };
   if (stationRank < recipe.station) return { ok: false, reason: 'Na tomto pracovišti tento recept vyrobit nejde.' };
   if (smithingMaxBatches(state, recipe) < times) return { ok: false, reason: 'Chybí suroviny.' };
+  // Plný inventář: výrobek se musí vejít hned (místo po spotřebovaných surovinách se nepočítá).
+  if (!canFitItem(state, smithingOutputId(recipe), recipe.qty * times)) return { ok: false, reason: FULL_INVENTORY_REASON };
   return { ok: true, reason: '' };
 }
 

@@ -14,7 +14,7 @@ import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { getTalentBonuses, materialSaving, talentRecipeUnlocked } from './TalentSystem.js';
 import { xpToNextFishingLevel as xpToNextLevel } from '../data/fishing.js';
-import { getItemCount, removeItem, addItem } from './InventorySystem.js';
+import { getItemCount, removeItem, addItem, canFitItem, FULL_INVENTORY_REASON } from './InventorySystem.js';
 
 const MAX_LEVEL = 100;
 export const ALL_ALCHEMY_KNOWN_FOR_TESTING = true;
@@ -50,6 +50,8 @@ export function canBrew(state, recipe, stationRank, times = 1) {
   if (alchemyLevel(state) < recipe.level) return { ok: false, reason: `Potřebuješ Alchymii na úrovni ${recipe.level}.` };
   if (stationRank < recipe.station) return { ok: false, reason: 'Na tomto pracovišti tento recept vyrobit nejde.' };
   if (alchemyMaxBatches(state, recipe) < times) return { ok: false, reason: 'Chybí suroviny.' };
+  // Plný inventář: výrobek se musí vejít hned (místo po spotřebovaných surovinách se nepočítá).
+  if (!canFitItem(state, alchemyOutputId(recipe), recipe.qty * times)) return { ok: false, reason: FULL_INVENTORY_REASON };
   return { ok: true, reason: '' };
 }
 

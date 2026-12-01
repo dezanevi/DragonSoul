@@ -249,6 +249,18 @@ export function getItemCount(state, id) {
   return slotsOf(state).reduce((sum, slot) => sum + (slot?.id === id ? slot.qty : 0), 0) + toolCount(state, id);
 }
 
+// Vejde se qty kusů do inventáře tak, jak je teď? (zkouška na kopii; výroba – místo, které by
+// uvolnily spotřebované suroviny, se nepočítá)
+export const FULL_INVENTORY_REASON = 'Inventář je plný – výrobek se nevejde. Udělej místo (prodej nebo zahoď něco).';
+export function canFitItem(state, id, qty = 1) {
+  const copy = {
+    ...state,
+    tools: state.tools ? { ...state.tools } : state.tools,
+    inventory: { slots: slotsOf(state).map((slot) => (slot ? { ...slot } : null)) }
+  };
+  return addItem(copy, id, qty) === 0;
+}
+
 // Přidá kusy: nástroj nejdřív do prázdného slotu nástrojů, pak do neplných hromádek a do
 // prázdných políček. Vrací, co se nevešlo.
 export function addItem(state, id, qty = 1, { toTools = true } = {}) {

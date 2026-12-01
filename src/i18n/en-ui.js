@@ -127,6 +127,7 @@ export const EN_UI = {
   "Nevzít nic": "Take nothing",
   "Nevejde se – inventář je plný": "Won't fit – the inventory is full",
   "Udělat místo": "Make room",
+  "Inventář je plný – výrobek se nevejde. Udělej místo (prodej nebo zahoď něco).": "The inventory is full – the product won't fit. Make room (sell or throw something away).",
   "{name} {hp}/{max} HP": "{name} {hp}/{max} HP",
   " (chybí {left})": " ({left} missing)",
   " (plné)": " (full)",

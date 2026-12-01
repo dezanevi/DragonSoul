@@ -46,6 +46,7 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 - Zoom světa kolečkem myši jde o jeden krok dál od výchozího pohledu (nejmenší přiblížení 0,9 místo 1).
 - Zisk XP Diplomacie v interiéru (rozhovor, úkol) se ukazoval dvakrát přes sebe – okno dovedností a vlastní hláška interiéru. Zůstalo jen okno dovedností.
 - Radnice zase zprůsvitní, když za ní hrdina stojí (po ruční kolizi se pro ni nepřipravila mapa průhlednosti obrázku).
+- Výroba (Vaření, Alchymie, Kovářství, Řemeslnictví) nejde, když se výrobek nevejde do inventáře. Místo, které by uvolnily spotřebované suroviny, se nepočítá. Tlačítka výroby jsou zablokovaná a pod receptem je „Inventář je plný – výrobek se nevejde…“; suroviny zůstanou (dřív se spotřebovaly a výrobek, který se nevešel, propadl).
 
 ### Přidáno – Příběh: Tábor ve Verdant Forest
 

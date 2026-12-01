@@ -15,7 +15,7 @@ import { xpToNextFishingLevel as xpToNextLevel } from '../data/fishing.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { getTalentBonuses, materialSaving } from './TalentSystem.js';
-import { getItemCount, removeItem, addItem } from './InventorySystem.js';
+import { getItemCount, removeItem, addItem, canFitItem, FULL_INVENTORY_REASON } from './InventorySystem.js';
 import { professionXpMultiplier, craftXpFactor } from './AlchemySystem.js';
 
 const MAX_LEVEL = 100;
@@ -59,6 +59,8 @@ export function canCook(state, recipe, stationRank, times = 1) {
   if (cookingLevel(state) < recipe.level) return { ok: false, reason: `Potřebuješ Vaření na úrovni ${recipe.level}.` };
   if (stationRank < recipe.station) return { ok: false, reason: 'Na tomto pracovišti tento recept uvařit nejde.' };
   if (maxBatches(state, recipe) < times) return { ok: false, reason: 'Chybí suroviny.' };
+  // Plný inventář: výrobek se musí vejít hned (místo po spotřebovaných surovinách se nepočítá).
+  if (!canFitItem(state, outputItemId(recipe), recipe.qty * times)) return { ok: false, reason: FULL_INVENTORY_REASON };
   return { ok: true, reason: '' };
 }
 

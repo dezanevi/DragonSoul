@@ -13,7 +13,7 @@ import { ALL_CRAFTING, CRAFTING_BY_ID, craftingOutputId, craftingXp, xpToNextCra
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { materialSaving, talentRecipeUnlocked } from './TalentSystem.js';
-import { getItemCount, removeItem, addItem, INVENTORY_PAGE_SIZE, isToolEquipped, wearTool } from './InventorySystem.js';
+import { getItemCount, removeItem, addItem, INVENTORY_PAGE_SIZE, isToolEquipped, wearTool, canFitItem, FULL_INVENTORY_REASON } from './InventorySystem.js';
 import { professionXpMultiplier, craftXpFactor } from './AlchemySystem.js';
 
 const MAX_LEVEL = 100;
@@ -55,8 +55,13 @@ export function canCraft(state, recipe, station, times = 1) {
   if (!craftingStationOk(recipe, station)) return { ok: false, reason: 'Na tomto pracovišti tento recept vyrobit nejde.' };
   if (recipe.story && getItemCount(state, recipe.story.item) < 1) return { ok: false, reason: recipe.story.text };
   if (craftingMaxBatches(state, recipe) < times) return { ok: false, reason: 'Chybí suroviny.' };
+  // Plný inventář: výrobek se musí vejít hned (místo po spotřebovaných surovinách se nepočítá).
+  if (!canFitItem(state, craftingOutputId(recipe), (recipe.qty + (CRAFT_TOOL_BONUS_RECIPES(recipe) ? 1 : 0)) * times)) return { ok: false, reason: FULL_INVENTORY_REASON };
   return { ok: true, reason: '' };
 }
+
+// Recepty, u kterých nástroj může přidat +1 kus (kontrola místa v inventáři počítá s maximem).
+const CRAFT_TOOL_BONUS_RECIPES = (recipe) => recipe.id === 'cr_tanned_leather' || recipe.id.startsWith('cr_cut_');
 
 // Kusů z jedné výroby (nástroje: Koželužské nože u kůže, Šperkařská lupa u broušení).
 function batchQty(state, recipe, random) {
