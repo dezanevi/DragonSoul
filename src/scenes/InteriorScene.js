@@ -15,7 +15,7 @@ import { COOKING_BY_ID } from '../data/cooking.js';
 import { createCardTabBar, CARD_FOR_TAB, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
 import { nineImage, drawCardFrame, cardCloseButton, cardText, cardButton, uiToast, CARD_PANEL } from '../ui/fantasyCard.js';
 import {
-  bindBusinessState, grantDialogXp, onDiplomacyXp, diplomacyLevel, canBuyProperty, buyProperty, getShop,
+  bindBusinessState, grantDialogXp, diplomacyLevel, canBuyProperty, buyProperty, getShop,
   PROPERTIES, PROPERTY_TYPES
 } from '../systems/DiplomacySystem.js';
 import {
@@ -346,15 +346,9 @@ export default class InteriorScene extends Phaser.Scene {
 
     this.state.interiorId = this.interiorId;
     if (REST_POINTS[this.interiorId]) this.state.lastRestPoint = this.interiorId;
-    // Diplomacie: obchody běží se stavem této hry; zisk XP = krátké oznámení dole.
+    // Diplomacie: obchody běží se stavem této hry. Zisk XP ukazuje společné okno dovedností
+    // (SkillToastScene) – vlastní hláška interiéru se s ním překrývala na stejném místě.
     bindBusinessState(this.state);
-    this.offXp?.();
-    this.offXp = onDiplomacyXp((r) => {
-      // Obchody hlásí XP samy (zpráva košíku, karta obchodu) – tady jen rozhovory, úkoly a nové úrovně.
-      if (!this.sys.isActive() || (r.reason === 'Obchod' && !r.levelUps)) return;
-      uiToast(this, r.levelUps ? tr('Diplomacie: úroveň {level}! (+{xp} XP)', { level: r.level, xp: r.gained }) : tr('+{xp} XP Diplomacie ({reason})', { xp: r.gained, reason: tr(r.reason) }), { y: INNER.y + 120, depth: 6000 });
-    });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { this.offXp?.(); this.offXp = null; });
     this.fromWorld = Boolean(data?.fromWorld);
     this.dialogLines = null;
     this.dialogIndex = 0;
