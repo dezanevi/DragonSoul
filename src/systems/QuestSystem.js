@@ -57,8 +57,9 @@ const airMastery = (state) => state?.magicMastery?.air ?? { level: 0, exp: 0 };
 const setBase = (state, questId, value) => { state.questBase ??= {}; state.questBase[questId] = value; };
 const sinceBase = (state, questId, value) => value - (Number(state?.questBase?.[questId]) || 0);
 
-// Druhý živel (odměna úkolu Druhá škola) – hráč si vybere u Mága.
-export const SECOND_SCHOOL_OPTIONS = ['fire', 'water', 'earth', 'light', 'dark'];
+// Druhý živel (odměna úkolu Druhá škola) – hráč si vybere u Mága. Světlo v nabídce není:
+// probudí se příběhem po souboji s orčím válečníkem (BattleScene.winBattle).
+export const SECOND_SCHOOL_OPTIONS = ['fire', 'water', 'earth', 'dark'];
 
 export const QUEST_STATUS = {
   notStarted: 'notStarted',
@@ -75,7 +76,7 @@ export const QUESTS = {
     brief: 'Na louce za Loveckou chatou oslab Air Elementala a ochoč ho Soul Crystalem.', // stručná náplň (okno nabídky úkolu)
     giver: 'Mág v Hvězdárně',
     description:
-      'Jsi lovec a Dire Wolf je tvůj věrný lovecký pes. Mág v Hvězdárně ti probudil magii Vzduchu a naučí tě krotit divoké bytosti: na louce za Loveckou chatou krouží Air Elemental.',
+      'Při lovu v lese jsi našel podivný střep a přinesl ho Mágovi do Hvězdárny. Mág tuší, co to je – a chce vidět, jestli s ním dokážeš ochočit divokou bytost: na louce za Loveckou chatou krouží Air Elemental.',
     objective: 'Jdi na louku za Loveckou chatou (modré tečky). Dire Wolf musí Air Elementala zasáhnout, vyzkoušej kouzlo Vzduchu a pak ho ochoč Soul Crystalem.',
     returnTo: 'Vrať se za Mágem do Hvězdárny.',
     reward: '5× Basic Soul Crystal, 20 zlata a Air Elemental v partě (magie Vzduchu je odemčená od začátku hry).',
@@ -94,7 +95,7 @@ export const QUESTS = {
       'V jeskyni u Jižních plání se usadil orčí válečník a přepadá pocestné. Starosta chce, abys ho porazil. Svěří ti to, až pomůžeš všem ve vesnici.',
     objective: 'Poraz orčího válečníka v jeskyni u Jižních plání (E u vchodu do jeskyně). Boss nejde simulovat ani ochočit.',
     returnTo: 'Vrať se za starostou Edricem na radnici.',
-    reward: '30 zlata, 30 XP hrdiny navíc a cesta do Verdant Forest.',
+    reward: '30 zlata a 30 XP hrdiny navíc.', // cestu do Verdant Forest povolí Mág (Slova umírajícího)
     // Starosta úkol nabídne až po základních úkolech (seznam Demo, úkoly 1–9).
     requires: ['greenvale_mage_intro', 'greenvale_visit_healer', 'greenvale_healer_herbs', 'greenvale_first_hunt',
       'greenvale_new_companion', 'greenvale_training', 'greenvale_spell_song', 'greenvale_second_school'],
@@ -392,10 +393,84 @@ export const QUESTS = {
     objectiveTarget: { type: 'meadow', label: 'Louka' },
     flags: { accepted: 'secondSchoolAccepted', objective: 'secondSchoolReady', completed: 'secondSchoolDone' },
     dialog: {
-      offer: ['Jeden živel je začátek. Až zvládneš Vzduch na druhou úroveň mistrovství, naučím tě další – oheň, vodu, zemi, světlo, nebo stín. Vybereš si sám.'],
+      offer: ['Jeden živel je začátek. Až zvládneš Vzduch na druhou úroveň mistrovství, naučím tě další – oheň, vodu, zemi, nebo stín. Vybereš si sám.'],
       active: ['Každé kouzlo Vzduchu tě posune. Mistrovství uvidíš v Knize kouzel.'],
       ready: ['Vzduch tě poslouchá. Je čas vybrat druhý živel.'],
       done: ['Dva živly v jedné ruce. Pamatuj, že každý se hodí na jiného protivníka.']
+    }
+  },
+
+  // Po Orčí hrozbě (zadá se sám, nejde odmítnout): umírající ork mluvil o Pánovi a světle, starosta
+  // pošle hrdinu za Mágem. Mág vypráví historii draků a teprve on povolí cestu do Verdant Forest.
+  greenvale_mage_history: {
+    id: 'greenvale_mage_history',
+    title: 'Slova umírajícího',
+    brief: 'Zajdi za Mágem do Hvězdárny – bez jeho slova tě starosta z Greenvale nepustí.',
+    giver: 'Starosta Edric',
+    description: 'Orčí válečník před smrtí mluvil o Pánovi, o světle a o tvém střepu. Starosta chce, abys to hned řekl Mágovi – a bez jeho slova tě z Greenvale nepustí.',
+    objective: 'Promluv s Mágem v Hvězdárně.',
+    returnTo: 'Promluv s Mágem v Hvězdárně.',
+    reward: 'Povolení k cestě do Verdant Forest.',
+    region: 'Greenvale',
+    requires: ['greenvale_cave_slime'],
+    objectiveCheck: () => true, // stačí dojít za Mágem
+    giverTarget: { type: 'building', id: 'greenvale_observatory', label: 'Hvězdárna' },
+    flags: { accepted: 'mageHistoryAccepted', objective: 'mageHistoryHeard', completed: 'mageHistoryDone' },
+    dialog: {
+      offer: ['Edric tě poslal? Mluv – co ti ten ork řekl?'],
+      active: ['Edric tě poslal? Mluv – co ti ten ork řekl?'],
+      ready: [
+        'Edric mi poslal zprávu dřív, než jsi došel. Ork mluvil o Pánovi a o světle… Posaď se. Celé noci jsem seděl nad spisy a nad hvězdami.',
+        'Kdysi Aurii vládli čtyři draci: Vzduchu, Vody, Země a Ohně. Lidé tehdy žili v jejich stínu.',
+        'Ohnivý drak chtěl moc jen pro sebe. Pozřel temnou magii, zčernal a začal z ní tvořit monstra – i ta, která dnes krotíš.',
+        'Ostatní tři se spojili. Obětovali svá těla, stali se čistou magií světla a temného draka porazili. Při té bitvě se magie rozlila do světa – proto ji dnes lidé jako ty a já můžou používat.',
+        'Než temný drak padl, vložil svou moc do krystalů duše. Tvůj střep je jeden z nich. Kdysi krotil každý, kdo takový střep měl. Dnes je skoro všechny drží jeho stoupenci – a ten ork byl jedním z nich.',
+        'Staré proroctví říká, že než se temný drak znovu zrodí, objeví se člověk, který vyrovná síly světla. V hostinci to Bard zpívá jako pohádku.',
+        'Jenže proč stoupenci jdou právě po tobě, to nevím. Kvůli jednomu střepu by tolik neriskovali. A to světlo, které se v tobě v jeskyni probudilo… to mi nedá spát.',
+        'Hledám dál. Ty zatím jdi – do Verdant Forest tě pustím, Edric má moje slovo. Ale buď opatrný: kde je jeden stoupenec, budou další.',
+        'Ještě něco: ve Verdant Forest prý mizí lovci a od Jeskynního úkrytu na severovýchodě stoupá kouř. Jestli tam jsou stoupenci, přines mi všechno, co u nich najdeš.'
+      ],
+      done: ['Pořád hledám ve spisech, proč jdou právě po tobě. Až něco najdu, dám ti vědět.']
+    }
+  },
+
+  // Kapitola Verdant Forest: Mág po svém vyprávění pošle hrdinu na tábor stoupenců v Jeskynním
+  // úkrytu (souboj v jeskyni – caveBattle, WorldScene.enterCave / BattleScene). Po vítězství má
+  // hrdina Rozkaz stoupenců a odevzdá ho Mágovi.
+  verdant_follower_camp: {
+    id: 'verdant_follower_camp',
+    title: 'Tábor ve Verdant Forest',
+    brief: 'V Jeskynním úkrytu ve Verdant Forest se usadili stoupenci. Poraz je a přines Mágovi, co u nich najdeš.',
+    giver: 'Mág v Hvězdárně',
+    description: 'Ve Verdant Forest mizí lovci a od Jeskynního úkrytu na severovýchodě lesa stoupá kouř. Mág tuší stoupence temného draka.',
+    objective: 'Poraz stoupence v Jeskynním úkrytu (Verdant Forest, severovýchod).',
+    returnTo: 'Přines Rozkaz stoupenců Mágovi do Hvězdárny.',
+    reward: '60 zlata a 80 XP hrdiny navíc.',
+    region: 'Greenvale', // zadavatel (Mág) je v Greenvale; cíl (jeskyně) má vlastní region
+    requires: ['greenvale_mage_history'],
+    rewardGold: 60,
+    rewardXp: { prof: 'hero', amount: 80 },
+    deliver: { id: 'follower_orders', qty: 1 },
+    giverTarget: { type: 'building', id: 'greenvale_observatory', label: 'Hvězdárna' },
+    objectiveTarget: { type: 'cave', label: 'Jeskynní úkryt', region: 'Verdant Forest', x: 109, y: 24 },
+    // Stoupenci v jeskyni: [druh, úroveň, jméno, boss]. Bez simulace a ochočení (jako Orčí válečník).
+    caveBattle: {
+      region: 'Verdant Forest', x: 109, y: 24,
+      monsters: [['hobgoblin', 26, 'Velitel tábora', true], ['orc_shaman', 24], ['goblin', 22], ['goblin', 22]],
+      item: 'follower_orders',
+      notes: ['Velitel tábora v posledním dechu: „Pán… už ví… krev světla nepřežije…“', 'U velitele jsi našel Rozkaz stoupenců s pečetí temného plamene. Přines ho Mágovi do Hvězdárny.']
+    },
+    flags: { accepted: 'verdantCampAccepted', objective: 'verdantCampWon', completed: 'verdantCampDone' },
+    dialog: {
+      offer: ['Jeskynní úkryt je na severovýchodě Verdant Forest. Buď opatrný – stoupenci tam nebudou sami.'],
+      active: ['Jeskynní úkryt je na severovýchodě Verdant Forest. Buď opatrný – stoupenci tam nebudou sami.'],
+      ready: [
+        'Ukaž… „Nositel střepu je v Greenvale. Světlo se vrátilo. Zjistěte, z jaké krve pochází.“',
+        'Z jaké krve… Nehledají jen střep. Hledají tvůj rod. To světlo v tobě nebude náhoda.',
+        'Tvůj otec ti nikdy neřekl, odkud pochází? Tak to zjistíme spolu – a dřív než oni.',
+        'Rozkaz si nechám a budu ho studovat. Ty buď ostražitý – teď už vědí, kde tě hledat.'
+      ],
+      done: ['Pořád studuji ten rozkaz. Pečeť temného plamene… takovou jsem viděl jen ve spisech o Ohnivém drakovi.']
     }
   },
 
@@ -406,7 +481,16 @@ export const QUESTS = {
 // ------------------------------------------------ cíle podle počítadel (quest.goals)
 // Každý cíl { key, need } se počítá od přijetí úkolu (výchozí hodnota v state.questBase).
 const goalBaseKey = (questId, key) => `${questId}|${key}`;
-export const goalHave = (state, questId, goal) => Math.max(0, questCounter(state, goal.key) - (Number(state?.questBase?.[goalBaseKey(questId, goal.key)]) || 0));
+const rawGoalHave = (state, questId, key) => Math.max(0, questCounter(state, key) - (Number(state?.questBase?.[goalBaseKey(questId, key)]) || 0));
+// doneWith: krok je splněný i tehdy, když už je splněný pozdější cíl (starší hry – Vaření III).
+export const goalHave = (state, questId, goal) => {
+  const have = rawGoalHave(state, questId, goal.key);
+  if (goal.doneWith && have < goal.need) {
+    const later = QUESTS[questId]?.goals?.find((g) => g.key === goal.doneWith);
+    if (later && rawGoalHave(state, questId, later.key) >= later.need) return goal.need;
+  }
+  return have;
+};
 const goalsMet = (state, quest) => quest.goals.every((g) => goalHave(state, quest.id, g) >= g.need);
 // Aktuální (první nesplněný) cíl úkolu, nebo null.
 export function currentQuestGoal(state, questId) {
@@ -553,7 +637,29 @@ function goalOwnedItems(goal) {
   if (kind === 'craft' && goal.craftItem) return [goal.craftItem];
   return [];
 }
-const goalOwnedCount = (state, goal) => goalOwnedItems(goal).reduce((sum, id) => sum + getItemCount(state, id), 0);
+// craftedOnly (Výroba III – Krystal duše): zásoba v inventáři se nepočítá, jen výroba po přijetí.
+// eat:fed (Vaření III): pokrm s účinkem, který při přijetí ještě působí, se počítá jako snědený.
+const goalOwnedCount = (state, goal) => {
+  if (goal.key === 'eat:fed') return state?.meal?.battlesLeft > 0 ? 1 : 0;
+  return goal.craftedOnly ? 0 : goalOwnedItems(goal).reduce((sum, id) => sum + getItemCount(state, id), 0);
+};
+
+// Starší uložené hry: úkol s cílem craftedOnly přijatý dřív měl započítané kusy z inventáře –
+// jednou přepočítat od teď (počítá se až další výroba). Nehotový a neodevzdaný úkol jen.
+function recountCraftedOnlyGoals(state) {
+  const flags = state?.flags;
+  if (!flags) return;
+  state.questBase ??= {};
+  for (const quest of Object.values(QUESTS)) {
+    const goals = (quest.goals ?? []).filter((g) => g.craftedOnly);
+    const mark = `${quest.id}|craftedOnly`;
+    if (!goals.length || state.questBase[mark]) continue;
+    if (flags[quest.flags.accepted] && !flags[quest.flags.completed] && !flags[quest.flags.objective]) {
+      for (const goal of goals) state.questBase[goalBaseKey(quest.id, goal.key)] = questCounter(state, goal.key);
+    }
+    state.questBase[mark] = 1;
+  }
+}
 
 export function acceptQuest(state, questId) {
   const quest = QUESTS[questId];
@@ -585,6 +691,16 @@ export function assignFollowUpQuests(state) {
     if (tracked && getQuestStatus(state, tracked) !== QUEST_STATUS.done) state.trackedQuest = tracked;
     added.push(quest);
   }
+  // Slova umírajícího: po Orčí hrozbě se zadá samo (i ve starších hrách s hotovou Orčí hrozbou).
+  if (state.flags[QUESTS.greenvale_cave_slime.flags.completed] && getQuestStatus(state, 'greenvale_mage_history') === QUEST_STATUS.notStarted) {
+    acceptQuest(state, 'greenvale_mage_history');
+    added.push(QUESTS.greenvale_mage_history);
+  }
+  // Tábor ve Verdant Forest: zadá se sám po Mágově vyprávění (Mág o něm mluví na konci).
+  if (state.flags[QUESTS.greenvale_mage_history.flags.completed] && getQuestStatus(state, 'verdant_follower_camp') === QUEST_STATUS.notStarted) {
+    acceptQuest(state, 'verdant_follower_camp');
+    added.push(QUESTS.verdant_follower_camp);
+  }
   return added;
 }
 
@@ -615,14 +731,16 @@ export function completeQuest(state, questId) {
   addHeroExp(state, QUEST_HERO_XP);
   // Diplomacie: jednorázové XP za každý splněný úkol.
   grantQuestXp(state, questId);
-  // Orčí hrozba otevře cestu do Verdant Forest.
-  if (questId === 'greenvale_cave_slime') unlockRegion(state, 'Verdant Forest');
+  // Orčí hrozba: starosta pošle hrdinu za Mágem (Slova umírajícího), cestu do Verdant Forest povolí Mág.
+  if (questId === 'greenvale_cave_slime') assignFollowUpQuests(state);
+  if (questId === 'greenvale_mage_history') { unlockRegion(state, 'Verdant Forest'); assignFollowUpQuests(state); }
   // Druhá škola: živel si hráč vybere u Mága (chooseSecondSchool).
   if (questId === 'greenvale_second_school') state.flags.secondSchoolPending = true;
 }
 
 // Pasivní úkoly (Zápisky krotitele): splněné se dokončí a odmění samy. Vrací dokončené úkoly.
 export function completePassiveQuests(state) {
+  recountCraftedOnlyGoals(state);
   assignFollowUpQuests(state); // starší hry: pasivní úkol se zadá i bez návštěvy Mága
   const done = [];
   for (const quest of Object.values(QUESTS)) {
@@ -723,7 +841,17 @@ export function questTarget(state, questId) {
   const status = getQuestStatus(state, questId);
   if (status === QUEST_STATUS.done) return null;
   const target = status === QUEST_STATUS.active ? objectiveTargetOf(state, quest) : quest.giverTarget;
-  return target ? { ...target, region: quest.region } : null;
+  return target ? { ...target, region: target.region ?? quest.region } : null; // cíl v jiné oblasti (jeskyně ve Verdant)
+}
+
+// Příběhová jeskyně se stoupenci (quest.caveBattle) na poli vchodu: probíhající úkol, jehož
+// předmět hráč ještě nemá. Jinak null.
+export function storyCaveQuest(state, region, x, y) {
+  return Object.values(QUESTS).find((quest) => {
+    const cave = quest.caveBattle;
+    return cave && cave.region === region && cave.x === x && cave.y === y
+      && getQuestStatus(state, quest.id) === QUEST_STATUS.active && getItemCount(state, cave.item) <= 0;
+  }) ?? null;
 }
 
 // Kam má hráč teď jít (budova cíle s rozhovorem / zadavatel při splnění) – modrý kruh u vchodu.

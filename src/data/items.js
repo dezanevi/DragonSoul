@@ -92,6 +92,8 @@ const KEY_ITEMS = [
   item('cave_gate_key', 'Starý klíč od jeskynní brány', 'keys', 'icons01_028', 'Otevře zamčenou část jeskyně nebo dungeonu.', { stack: 1 }),
   item('ruin_warden_key', 'Klíč strážce ruin', 'keys', 'icons01_029', 'Otevře konkrétní chrám nebo podzemní lokaci.', { stack: 1, rarity: 'rare' }),
   item('magic_stone', 'Magický kámen', 'keys', 'icons01_032', 'Příběhový předmět spojený s dračími silami.', { stack: 1, rarity: 'epic' }),
+  // Příběh: Rozkaz stoupenců z tábora ve Verdant Forest (úkol Tábor ve Verdant Forest).
+  item('follower_orders', 'Rozkaz stoupenců', 'keys', 'icons01_028', 'Zmuchlaný rozkaz s pečetí temného plamene z tábora stoupenců ve Verdant Forest. Mág ho musí vidět.', { stack: 1, rarity: 'rare' }),
   item('dragon_seal', 'Dračí pečeť', 'keys', 'icons01_031', 'Otevře příběhovou bránu nebo přístup k dračímu místu.', { stack: 1, rarity: 'legendary' }),
   item('teleport_crystal', 'Krystal pro teleportaci', 'keys', 'icons01_039', 'Aktivuje či opravuje magický kámen pro budoucí rychlé cestování.', { rarity: 'rare' })
 ];

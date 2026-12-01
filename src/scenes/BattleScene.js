@@ -45,7 +45,6 @@ import {
   changeMonsterBond,
   getMonsterBondBonuses
 } from '../systems/MonsterBondSystem.js';
-import { getTotalTrainingPoints } from '../systems/TrainingSystem.js';
 import {
   getStarterSkillId,
   getSkillsLearnedAtLevel,
@@ -89,8 +88,6 @@ import { timePhase } from '../systems/TimeSystem.js';
 // Noční posílení divokých monster: životy, síla, zbroj, magická síla a magická obrana ×1,3.
 // Ochočené monstrum se vrátí na své běžné statistiky (MonsterSystem.addMonsterToCollection).
 const NIGHT_BUFF = 1.3;
-// Tréninkové body: monstrum jich za život dostane nejvýš 510 (TrainingSystem MAX_TOTAL).
-const MAX_TRAINING_POINTS = 510;
 
 const NIGHT_BUFF_FROM = 22 * 60; // 22:00
 const NIGHT_BUFF_TO = 5 * 60; // 5:00
@@ -106,6 +103,8 @@ import { critChance, BASE_CRIT_CHANCE, CRIT_MULTIPLIER, lootMultiplier, luckRare
 import { tr } from '../i18n/lang.js';
 import { regionOfBuilding } from '../data/maps/index.js';
 import { unlockRegion } from '../systems/RegionSystem.js';
+import { recordHuntKill } from '../systems/HuntingSystem.js';
+import { rollGearDrop } from '../systems/GearDropSystem.js';
 
 // Soul Crystaly od nejsilnějšího (Řemeslnictví). Dragon Soul Crystal jen na prastaré draky.
 const SOUL_CRYSTALS = [
@@ -367,7 +366,9 @@ export default class BattleScene extends Phaser.Scene {
   createWildMonsters() {
     const currentRegion = this.state.region || 'Greenvale';
     const playerLevel = Number(this.state.level) || 1;
-    this.isBoss = this.encounter?.type === 'greenvale_cave_boss';
+    // Příběhová jeskyně se stoupenci (story_cave, quest.caveBattle) je souboj s bossem jako Orčí válečník.
+    this.storyCave = this.encounter?.type === 'story_cave' ? QUESTS[this.encounter.quest]?.caveBattle ?? null : null;
+    this.isBoss = this.encounter?.type === 'greenvale_cave_boss' || Boolean(this.storyCave);
     this.tutorial = this.encounter?.type === 'tutorial_air';
     this.tutorialStep = this.tutorial ? 'attack' : null;
     // Zrychlení pro zkušeného hráče se počítá v každém souboji znovu (scéna se používá opakovaně).
@@ -384,6 +385,13 @@ export default class BattleScene extends Phaser.Scene {
     if (this.tutorial) {
       // Jediný Air Elemental (úvodní úkol): jeden zásah a jisté ochočení.
       this.wildMonsters.push(createMonster('air_elemental', 5)); // úroveň 5 – stejná jako startovní Dire Wolf
+    } else if (this.storyCave) {
+      for (const [species, level, name, boss] of this.storyCave.monsters) {
+        const monster = createMonster(species, level);
+        if (name) monster.name = tr(name);
+        if (boss) monster.isBoss = true;
+        this.wildMonsters.push(monster);
+      }
     } else if (this.isBoss) {
       // Úkol Orčí hrozba: boss Orc Warrior se dvěma gobliny (bez simulace a ochočení).
       const bossLevel = Math.max(3, Math.min(10, playerLevel + 2));
@@ -842,6 +850,9 @@ export default class BattleScene extends Phaser.Scene {
       const record = this.state.bestiary[unit.monster.speciesId] ?? { seen: 1, caught: 0, defeated: 0 };
       record.defeated = (Number(record.defeated) || 0) + 1;
       this.state.bestiary[unit.monster.speciesId] = record;
+      // Denní lovecký úkol Lovce (Lovecká chata).
+      const hunt = recordHuntKill(this.state, unit.monster);
+      if (hunt) (this.huntNotes ??= []).push(hunt);
     }
     this.tweens.killTweensOf(unit.model);
     this.tweens.add({
@@ -1304,13 +1315,8 @@ export default class BattleScene extends Phaser.Scene {
         else if (event.code === 'Escape') { this.deploySelected = null; this.refreshBoard(); }
         return;
       }
-      if (this.preBattle) {
-        if (event.code === 'Enter' || event.code === 'KeyB') this.preBattleFight();
-        else if (event.code === 'KeyR') this.preBattleFight({ simple: true });
-        else if (event.code === 'KeyS') this.preBattleSimulate();
-        else if (event.code === 'KeyF') this.preBattleFlee();
-        return;
-      }
+      // Výběr typu souboje jen myší – žádné klávesové zkratky (omylem stisknutá klávesa nespustí souboj).
+      if (this.preBattle) return;
       const digit = Number(event.key);
       if (digit >= 1 && digit <= 6) {
         const button = this.skillButtons[digit - 1];
@@ -3125,18 +3131,29 @@ export default class BattleScene extends Phaser.Scene {
       // Kniha schopností elementu (boss jistě, vzácné noční 20 %, jinak od úr. 10 jen 0,5 %).
       const book = rollSkillBook(wild, { boss: this.isBoss && wild === this.wildMonsters[0], random: dropRandom });
       if (book) loot[book] = (loot[book] ?? 0) + 1;
+      // Drop výbavy odpovídající úrovni monstra (2–5 %), vzácně o až 5 úrovní vyšší (0,5 %).
+      const gear = rollGearDrop(wild, MONSTER_SPECIES.find((s) => s.id === wild.speciesId)?.rarity, dropRandom);
+      if (gear && (!simulated || Math.random() < rewardShare)) loot[gear] = (loot[gear] ?? 0) + 1;
     }
     // Kořist do inventáře jen po potvrzení hráčem (okno kořisti, LootScene).
     const lootItems = Object.entries(loot).map(([id, qty]) => ({ id, qty }));
 
-    if (this.isBoss) {
+    if (this.storyCave) {
+      // Příběhový předmět (Rozkaz stoupenců) rovnou do inventáře – úkol je pak splněný.
+      addItem(this.state, this.storyCave.item, 1);
+      notes.push(...this.storyCave.notes);
+    }
+    if (this.encounter?.type === 'greenvale_cave_boss') {
       this.state.flags ??= {};
       this.state.flags.greenvaleCaveBossDefeated = true;
-      unlockRegion(this.state, 'Verdant Forest'); // brána do Verdant Forest se otevře
+      // Cestu do Verdant Forest povolí až Mág (úkol Slova umírajícího po Orčí hrozbě).
+      notes.push('Orčí válečník v posledním dechu: „To světlo… vždyť jsme vás vyhubili… Pán se to dozví. Ten střep mu patří – přijdou si pro něj… i pro tebe.“');
       notes.push('Orčí válečník je poražen. Vrať se za starostou Edricem na radnici.');
-      notes.push('Cesta do Verdant Forest je otevřená.');
+      // Příběh: orčí válečník je stoupenec temného draka – v souboji s ním se v hrdinovi probudí světlo.
+      if (!unlockMagicSchool(this.state, 'light')?.alreadyUnlocked) notes.push('V souboji s orčím válečníkem se v tobě probudilo hvězdné světlo – odemčena magie Světla.');
     }
     notes.push(...this.tutorialSpellNotes());
+    if (this.huntNotes?.length) notes.push(this.huntNotes[this.huntNotes.length - 1]);
 
     // Poražená monstra se počítají už při omdlení (faintUnit) – i když se souboj nakonec prohraje.
 
@@ -3181,9 +3198,8 @@ export default class BattleScene extends Phaser.Scene {
       if (bondResult.levelUp) notes.push(tr("Důvěra: {name} je nyní {newLevel}", { name: tr(monster.name), newLevel: tr(bondResult.newLevel) }));
       if (bondResult.bondSkillResult?.success) notes.push(tr("{name} získalo schopnost {name2}", { name: tr(monster.name), name2: tr(bondResult.bondSkillResult.skill.name) }));
 
-      const freePoints = Math.max(0, Math.floor(Number(monster.unspentTrainingPoints) || 0));
-      const training = freePoints < 100 && getTotalTrainingPoints(monster) + freePoints < MAX_TRAINING_POINTS ? 1 : 0;
-      if (training) monster.unspentTrainingPoints = freePoints + 1;
+      // Tréninkové body se získávají za úrovně (MonsterSystem, 1 bod za úroveň), ne za vítězství.
+      const training = Math.max(0, monster.level - oldLevel);
 
       table.push({
         name: monster.name,
@@ -3191,7 +3207,7 @@ export default class BattleScene extends Phaser.Scene {
         oldLevel,
         level: monster.level,
         progress: monster.level >= 100 ? 'max.' : `${monster.experience} / ${experienceToNextLevel(monster)}`,
-        training: training ? `+${training}` : 'max.',
+        training: training ? `+${training}` : '—',
         bond: `+${(Number(monster.bond) || 0) - bondBefore}`
       });
     }
@@ -3317,22 +3333,22 @@ export default class BattleScene extends Phaser.Scene {
     // Popis volby (výhody a nevýhody) při najetí myší – nad tlačítky.
     const tip = cardText(this, 960, y + 400, 'Najeď myší na volbu – ukáže se, co ti dá a co ne.', { size: 19, color: '#c9b98f', originX: 0.5, wrap: width - 80, align: 'center', lineSpacing: 4 });
     layer.add(tip);
-    const button = (bx, label, sub, hotkey, onClick, options = {}, info = '') => {
-      const btn = cardButton(this, layer, bx, y + height - 130, 210, 96, `${label} (${hotkey})
+    const button = (bx, label, sub, onClick, options = {}, info = '') => {
+      const btn = cardButton(this, layer, bx, y + height - 130, 210, 96, `${label}
 ${sub}`, onClick, { size: 21, ...options });
       const zone = btn.objects[2];
       zone.on('pointerover', () => tip.setText(info).setColor('#f3e4bd'));
       zone.on('pointerout', () => tip.setText('Najeď myší na volbu – ukáže se, co ti dá a co ne.').setColor('#c9b98f'));
       return btn;
     };
-    button(x + 30, 'Bojovat', 'na mřížce', 'Enter', () => this.preBattleFight(), {},
+    button(x + 30, 'Bojovat', 'na mřížce', () => this.preBattleFight(), {},
       'Plný souboj na mřížce. + Pohyb a postavení, útoky na dálku s výhodou, kouzla hrdiny, ochočení, plné EXP a kořist. − Trvá nejdéle.');
-    button(x + 250, 'Bez mřížky', 'rychlý souboj', 'R', () => this.preBattleFight({ simple: true }), {},
+    button(x + 250, 'Bez mřížky', 'rychlý souboj', () => this.preBattleFight({ simple: true }), {},
       'Rychlý souboj, akčnější a rychlejší varianta, zbavuje hru taktického hlediska');
     // Boss (Orčí hrozba) se simulovat nedá.
-    button(x + 470, 'Simulovat', this.isBoss ? 'u bosse nejde' : tr("výhra {chance} %", { chance: tr(chance) }), 'S', () => this.preBattleSimulate(), { disabled: this.isBoss },
+    button(x + 470, 'Simulovat', this.isBoss ? 'u bosse nejde' : tr("výhra {chance} %", { chance: tr(chance) }), () => this.preBattleSimulate(), { disabled: this.isBoss },
       tr("Výsledek se dopočítá hned. + Okamžitě. − Bez kouzel hrdiny a ochočení, nevýhoda {v} %, jen {v2} % EXP a kořisti.", { v: tr(Math.round(SIMULATION_HANDICAP * 100)), v2: tr(Math.round(SIMULATION_REWARD * 100)) }));
-    button(x + 690, 'Útěk', tr("šance {escape} %", { escape: tr(escape) }), 'F', () => this.preBattleFlee(), { danger: true },
+    button(x + 690, 'Útěk', tr("šance {escape} %", { escape: tr(escape) }), () => this.preBattleFlee(), { danger: true },
       tr("Pokus o útěk se šancí {escape} %. − Žádné EXP ani kořist; při neúspěchu monstra v partě přijdou o polovinu HP.", { escape: tr(escape) }));
     layer.setAlpha(0);
     this.tweens.add({ targets: layer, alpha: 1, duration: 250 });

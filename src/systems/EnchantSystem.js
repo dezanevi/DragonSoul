@@ -8,6 +8,11 @@ import { tr } from '../i18n/lang.js';
 import { syncIntellectMana } from './IntellectSystem.js';
 
 export const enchantingRank = (state) => getTalentRank(state, 'enchanting');
+// Statistiky omezené na některé kusy výbavy (ENCHANT_STATS.slots).
+export const SLOT_LIMIT_REASON = {
+  spellPower: 'Spell Power jde očarovat jen na zbraň, štít nebo amulet.',
+  intellect: 'Intelekt jde očarovat jen na prsten, helmu nebo zbroj.'
+};
 // 1. hodnost talentu odemkne Očarování (stupeň I), každá další hodnost další stupeň (až V).
 export const ENCHANTING_RANKS = 5;
 export const hasEnchanting = (state) => enchantingRank(state) > 0;
@@ -43,6 +48,7 @@ export function canEnchant(state, statId, tierNo, target = null) {
   if ((Number(state.level) || 1) < tier.level) return { ok: false, reason: tr('Stupeň {roman} je od úrovně hrdiny {level}.', { roman: tier.roman, level: tier.level }) };
   if ((Number(state.mp) || 0) < tier.mana) return { ok: false, reason: tr('Očarování stojí {mana} many.', { mana: tier.mana }) };
   if (missingMaterials(state, tier).length) return { ok: false, reason: 'Chybí suroviny na očarování.' };
+  if (target && stat.slots && !stat.slots.includes(target.item?.slot ?? getItem(target.id)?.slot)) return { ok: false, reason: SLOT_LIMIT_REASON[statId] ?? 'Tuto statistiku na tento kus očarovat nejde.' };
   if (target && target.id === enchantedId(baseItemId(target.id), statId, tierNo)) return { ok: false, reason: 'Předmět už má toto očarování.' };
   return { ok: true, tier, stat };
 }

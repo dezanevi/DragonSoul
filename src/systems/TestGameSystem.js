@@ -52,10 +52,9 @@ export function createTestGame(playerName = 'Tester', gender = 'male') {
   // Profese na 100.
   state.professions = Object.fromEntries(PROFESSIONS.map((id) => [id, { level: PROFESSION_LEVEL, exp: 0, next: xpToNextFishingLevel(PROFESSION_LEVEL) }]));
 
-  // Dire Wolf 100 s 510 tréninkovými body k rozdělení.
-  const wolf = createMonster('dire_wolf', 100);
-  wolf.unspentTrainingPoints = 510;
-  wolf.history = ['Testovací hra: Dire Wolf na úrovni 100 s 510 tréninkovými body.'];
+  // Dire Wolf 100 s 99 tréninkovými body k rozdělení (1 za každou úroveň).
+  const wolf = createMonster('dire_wolf', 100, { own: true });
+  wolf.history = ['Testovací hra: Dire Wolf na úrovni 100 s 99 tréninkovými body.'];
   state.party = [wolf];
 
   // Suroviny a mezivýrobky všech receptů (u „a|b“ první možnost), náčiní a nástroje.

@@ -212,8 +212,8 @@ export function calculateStats(species, level, potential = {}, training = {}) {
       levelBonus = Math.floor((safeLevel - 1) * multiplier * 0.65);
     }
 
-    // Každých 5 investovaných bodů přidá +1 do statistiky.
-    const trainingBonus = Math.floor(trainingValue / 5);
+    // Tréninkové body: každý přidělený bod = +1 do statistiky (dřív 5 bodů = +1).
+    const trainingBonus = trainingValue;
 
     let value = base + levelBonus + geneBonus + trainingBonus;
 
@@ -328,7 +328,10 @@ export function rollGenes(species, random = Math.random) {
   }));
 }
 
-export function createMonster(speciesId, level = 1) {
+// Tréninkové body za úrovně: monstrum dostane 1 bod za každou úroveň nad 1.
+// own = monstrum hráče od začátku (startovní, testovací): body volné k rozdělení.
+// Jinak divoké monstrum: každý bod padne do náhodné statistiky (Přesnost jen do stropu 98).
+export function createMonster(speciesId, level = 1, { own = false, random = Math.random } = {}) {
   const species = getMonsterSpecies(speciesId);
 
   if (!species) {
@@ -371,6 +374,7 @@ export function createMonster(speciesId, level = 1) {
     geneticPotential,
     trainingPoints,
     unspentTrainingPoints: 0,
+    trainingVersion: 2,
     skills: starterSkill ? [starterSkillId] : [],
     skillUses: starterSkill
       ? { [starterSkillId]: starterSkill.maxUses }
@@ -398,6 +402,25 @@ export function createMonster(speciesId, level = 1) {
     }
   }
 
+
+  const levelPoints = Math.max(0, safeLevel - 1);
+  if (own) {
+    monster.unspentTrainingPoints = levelPoints;
+  } else if (levelPoints > 0) {
+    for (let i = 0; i < levelPoints; i++) {
+      const stat = STAT_NAMES[Math.floor(random() * STAT_NAMES.length)];
+      monster.trainingPoints[stat] += 1;
+    }
+    monster.stats = calculateStats(species, safeLevel, geneticPotential, monster.trainingPoints);
+    if (monster.stats.precision >= 98) {
+      // Body nad strop Přesnosti přesunout do jiné statistiky.
+      const over = Math.max(0, monster.trainingPoints.precision - (98 - calculateStats(species, safeLevel, geneticPotential, { ...monster.trainingPoints, precision: 0 }).precision));
+      monster.trainingPoints.precision -= over;
+      monster.trainingPoints.vitality += over;
+      monster.stats = calculateStats(species, safeLevel, geneticPotential, monster.trainingPoints);
+    }
+    monster.currentHp = monster.stats.vitality;
+  }
   return monster;
 }
 
@@ -448,6 +471,8 @@ export function gainMonsterExperience(monster, amount) {
       monster.currentHp + (newMaxHp - oldMaxHp)
     );
 
+    // Tréninkový bod za novou úroveň (rozdělí ho hráč v kartě Party).
+    monster.unspentTrainingPoints = (Number(monster.unspentTrainingPoints) || 0) + 1;
     monster.history ??= [];
     monster.history.push(tr("Dosáhlo úrovně {level}.", { level: tr(monster.level) }));
   }

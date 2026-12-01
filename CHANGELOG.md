@@ -25,6 +25,77 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 
 ## Verze 0.3 – rozpracováno
 
+### Opraveno a upraveno – úkoly z dokumentu (1. 12.)
+
+- Pečená plotice stojí u Výčepní 10 zlata místo 15 (suroviny stojí 9).
+- Sběr bylin: na divokých lesních nalezištích je 20% šance na Lesní houby navíc. V okně naleziště je řádek „Houby:“ (EN „Mushrooms:“).
+- Výběr typu souboje (Bojovat / Bez mřížky / Simulovat / Útěk) jde jen myší. Klávesové zkratky Enter, R, S, F jsou pryč, i z popisků tlačítek.
+- Vaření I – Na trhu: odměna 15 zlata místo 10 (suroviny stojí 12).
+- Interiéry: puštění myši po kliknutí na tlačítko nabídky (např. Odejít nad Bylinkářkou) už znovu neotevře nabídku postavy pod ním. Postava ani předmět pod otevřenou nabídkou se nezvýrazňují.
+- Kolize v Greenvale: radnice má ruční kolizi podle spodního obrysu obrázku (hlavní budova + levé křídlo) – za radnicí se dá projít, severovýchodní strana už nepřečnívá a do jihozápadního křídla se nevejde; oba zelené domy na náměstí mají kolizi podle obrázku (dřív šlo vejít do levé části jednoho a pravé části druhého); skály kolem vchodu do jeskyně orčího válečníka jsou neprůchozí, vchází se zepředu.
+- Louka setkání u jeskyně orčího válečníka končí před skalami – kolem vchodu je obyčejná tráva.
+- Vaření III – Před bitvou má dva kroky: nejdřív Sněz pokrm s účinkem (regenerace nebo bonus; pokrm, který jen léčí, nestačí), pak Vyhraj souboj, dokud účinek trvá. Pokrm, který při přijetí ještě působí, se počítá; ve starších hrách s už vyhraným soubojem se krok nevyžaduje.
+- Lom Greenvale: skály s nalezišti zprůsvitní (jako domy), když za nimi hrdina stojí.
+- Plný inventář: v okně kořisti má každá věc, která se nevejde, tlačítko Udělat místo. Otevře výběr věcí z inventáře (stránky po 40 políčkách, popis při najetí myší); vybraná věc se po potvrzení zahodí a kořist se vejde na její místo. Úkolové předměty zahodit nejde. Řádky okna kořisti jsou vyšší – název a poznámka „Nevejde se“ se už nepřekrývají.
+- Inventář – léčení: léčivé jídlo, lektvar nebo obvaz pro jedno monstrum se ptá, koho vyléčit. Každé monstrum v partě má řádek „HP teď → po vyléčení (+kolik) · chybí ještě“; zdravá a monstra bez vědomí vybrat nejde. U jídla s manou je nahoře mana hrdiny teď → potom a kolik chybí. Hláška po použití ukáže HP monstra a manu hrdiny i s tím, kolik chybí do plna.
+- Inventář – náhled předmětu: popis se už nezmenšuje (písmo 18). Co se nevejde, se zkrátí s „…“. Klik na popis nebo „Celý popis ▸“ rozvine od místa popisu dolů přes kartu šedý poloprůhledný rámeček, který text doplní (popis se nepohne); klik na rámeček nebo „Skrýt popis ▴“ ho sbalí.
+- Panel party dole: bar HP monstra a bar many hrdiny jsou tlačítka na doplnění (když nejsou plné). Na konci baru je zlaté „+“; pod myší se bar zvýrazní a nad panelem se ukáže „Klik = doplnit HP / manu“. Klik otevře výběr jídla a lektvarů z inventáře s náhledem (teď → po použití, kolik ještě chybí) a vybrané se použije na dané monstrum. Hrdina mezitím stojí.
+- Mapa (M): po otevření náhled oblasti, kde hrdina je, přes celý rámeček – terén, cesty do jiných oblastí a značky sběrných míst (byliny zeleně, těžba oranžově, rybolov modře; popis místa a úroveň při najetí myší). Hrdina je modrá šipka podle směru chůze a pohybuje se v reálném čase i pod otevřenou kartou. Tlačítko „Mapa světa ▸“ přepne na mapu celé Aurie (s živou polohou hrdiny), „◂ Oblast“ zpět. Sběrná místa se na mapu zapíšou, až je hráč poprvé uvidí na obrazovce (pamatuje si to uložená hra, pro každou oblast zvlášť); vlevo dole je počet neobjevených.
+- Tréninkové body přepracované: monstrum dostane 1 volný bod za každou novou úroveň (ne za vítězství), 1 přidělený bod = +1 do statistiky (pravidlo 5 bodů na +1 zrušeno) a strop 510 / 100 volných zrušen. Divoká monstra mají za každou úroveň nad 1 bod v náhodné statistice; monstrum vychované od nízké úrovně si hráč specializuje sám. Startovní Dire Wolf začíná se 4 volnými body. V kartě Party zmizely kosočtverečky postupu; u monstra se ukazují jen volné body (přidělené body z minulosti se v kartě neuvádějí). Výcvikové závaží dává +1 bod (dřív +3). Starší uložené hry: přidělené body se vydělí 5 (statistiky zůstanou stejné), volných bodů je tolik, kolik chybí do „úroveň − 1“.
+- Optimalizace – sekání po dlouhém hraní: herní svět se po každém souboji a přechodu oblasti spouští znovu a pokaždé si „nechal“ kus minulého běhu. (1) Seznamy objektů k ořezu mimo obrazovku se nemazaly – po hodině hraní měly desítky tisíc položek a procházely se každý snímek. (2) Posluchače pohybu kamery a návratu z karet se přidávaly znovu – po N soubojích běžela stejná práce N× za snímek. (3) Panel party se při startu překreslil do starého zničeného panelu a ~22 textů zůstalo v paměti. Vše se teď při restartu uklidí; po 10 přechodech oblastí zůstává počet textur, posluchačů i seznamů stejný.
+- Zoom světa kolečkem myši jde o jeden krok dál od výchozího pohledu (nejmenší přiblížení 0,9 místo 1).
+
+### Přidáno – Příběh: Tábor ve Verdant Forest
+
+- Mág na konci svého vyprávění zmíní mizející lovce a kouř od Jeskynního úkrytu – nový úkol Tábor ve Verdant Forest se zadá sám (oznámení v rozhovoru, sleduje se rovnou).
+- V Jeskynním úkrytu (severovýchod Verdant Forest) je s přijatým úkolem souboj se stoupenci: Velitel tábora (Hobgoblin, úr. 26, boss), Orc Shaman (24) a 2× Goblin (22). Bez simulace a ochočení, tečky vedou k jeskyni.
+- Po vítězství poslední slova velitele a Rozkaz stoupenců rovnou v inventáři. Mág ho přečte („Zjistěte, z jaké krve pochází“) – stoupenci hledají hrdinův rod. Odměna 60 zlata a 80 XP hrdiny navíc.
+- Obecný základ pro další příběhové jeskyně (quest.caveBattle) – v dalších oblastech se doplní, až budou budovy.
+
+### Opraveno – Výroba III – Krystal duše
+
+- Úkol se splní jen výrobou: počítá se Basic Soul Crystal vyrobený na Soul Crystal Workbench po přijetí úkolu. Krystaly v inventáři (5 od Mága za úvodní úkol, kořist) se už nezapočítají – jako jediný úkol. Ve starších hrách s přijatým, ale neodevzdaným úkolem se postup jednou přepočítá od teď.
+
+### Přidáno – Příběh: střep, slova umírajícího a Mágovo vyprávění
+
+- Úvodní rozhovor s Mágem: hrdina přinesl střep, který našel při lovu v lese. Mág tuší, co to je, a pošle ho ochočit Air Elementala. Po ochočení se Mág vrací ke spisům a hvězdám a hrdinu posílá do vesnice (o střepu nemá nikomu říkat).
+- Orčí válečník v posledním dechu mluví o světle, o Pánovi a o střepu (věta v přehledu po souboji). Porážka orka už sama cestu do Verdant Forest neotevře.
+- Starosta po Orčí hrozbě hrdinu pošle za Mágem – nový úkol Slova umírajícího se zadá sám a nejde odmítnout. Do té doby brána do Verdant Forest hlásí, že starosta hrdinu nepustí.
+- Mág vypráví historii čtyř draků, pád Ohnivého draka do temnoty, krystaly duše, stoupence a proroctví – proč jdou stoupenci právě po hrdinovi, zatím neví. Teprve on povolí cestu do Verdant Forest. Starší uložené hry s hotovou Orčí hrozbou dostanou úkol taky.
+- Všechny nové texty česky i anglicky.
+
+### Změněno – Magie Světla příběhem
+
+- Světlo už není v nabídce druhé školy magie u Mága (zbývá Oheň, Voda, Země a Stín). Mág v nabídce úkolu Druhá škola světlo nezmiňuje.
+- Světlo se odemkne příběhem: po vítězství nad orčím válečníkem (stoupencem temného draka) se v hrdinovi probudí hvězdné světlo – odemčená magie Světla s prvními kouzly a poznámka v přehledu po souboji. Kdo si Světlo vybral dřív, o nic nepřichází.
+
+### Přidáno – Drop vybavení z monster
+
+- Každé poražené divoké monstrum má navíc šanci na kus výbavy z Kovářství nebo Řemeslnictví odpovídající své úrovni (oblasti): 2 % běžná, 3 % neobvyklá, 5 % vzácná monstra. Kus má úroveň receptu (úroveň monstra − 6 až úroveň monstra).
+- Vzácně (0,5 %) padne kus o 1–5 úrovní vyšší. Šance zvyšuje Štěstí a lektvary kořisti. Recepty za úkoly a talenty a legendární kusy z dropů nepadají. Kus se objeví v okně kořisti.
+
+### Přidáno – Uhlí a železo ve všech lomech
+
+- Greenvale: do Opuštěného lomu na jihozápadě přibyla Uhelná sloj (jen uhlí, jak zadání chce).
+- Verdant Forest: Severní lom má navíc Železnou žílu, Jižní lom Uhelnou sloj i Železnou žílu.
+- Stonehelm: Stříbrný i Horský lom mají navíc Uhelnou sloj a Železnou žílu (železo + uhlí = ocel). Frostlands lom nemá.
+
+### Přidáno – Denní lovecké úkoly v Lovecké chatě
+
+- V Lovecké chatě (Greenvale) je místo Poutníka Lovec. Jednou za herní den zadá úkol: ulovit 3–5 monster jednoho druhu z luk Greenvale, každé aspoň na úrovni (průměr party − 3). Ochočená monstra se nepočítají, poražená v simulaci ano.
+- Vzácně (asi 1 den z 8) chce Thornroot Staga – jen jednoho, a poradí noční lov (vzácná setkání jsou v noci častější, nejlépe Útes ztracených).
+- Když je tým na Greenvale moc silný (žádný druh tam nedosáhne potřebné úrovně), Lovec hráče pošle do Verdant Forest.
+- Odměna: zlato a EXP hrdiny podle úrovně a počtu (jelen víc). Postup ukazuje přehled po souboji. Texty CZ i EN.
+
+### Změněno – Vyvážení talentových stromů: Očarování Spell Power a Intelekt
+
+- Měření (4 monstra úr. 50, stejná nejlepší vyrobená výbava, 30 bodů v hlavním stromu, soupeř 4 monstra úr. 52): poškození party za kolo / utržené – bez talentů 64 / 26, Souboj 81 / 17, Řemesla 67 / 20, Kouzelník 64 / 25. Kouzlo hrdiny 38, Kouzelník 50, Kouzelník s očarováním Spell Power V na všech 8 kusech 79 (+108 %).
+- Očarování Spell Power jde jen na zbraň, štít a amulet, Intelekt (přičítá se do Spell Power) jen na prsten, helmu a zbroj. Nejsilnější kouzlo s plným očarováním je teď 72 místo 79. Kniha kouzel u nepovolených kusů vypne tlačítko a vysvětlí proč (CZ i EN). Už očarované kusy zůstávají.
+
+### Opraveno – Popis u vchodu do Domu Bylinkářky
+
+- U dveří domu Bylinkářky v Greenvale se místo obecného „Dům“ ukáže „E: vstoupit – Dům Bylinkářky“ (EN: Herbalist's House).
+
 ### Změněno – Talent Taktický mistr (dřív Vůdce smečky)
 
 - Talent Vůdce smečky ve stromu Souboj (Mistrovství velení) je předělaný na Taktického mistra. Místo +1 Tempa za hodnost dovolí před soubojem na mřížce rozestavit monstra kamkoli do své zóny (mimo překážky a obsazená pole). Zóna jsou celé sloupce: každá hodnost odemkne další sloupec (hodnost 1 = 1. sloupec, hodnost 5 = sloupce 1–5, půlka bojiště). Monstrum, které začíná mimo zónu, může zůstat, kde stojí. Body už do talentu vložené zůstávají.
@@ -430,8 +501,8 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
   se věty jako „na 1., 3. a 5. hodnosti“ nerozdělily. Opraveny zbytky češtiny v popisech výbavy
   („Prsten:“, „Hrdina:“) a starší záznamy v historii monster.
 - Nocování v hostinci: po zaplacení pokoje na noc obrazovka potemní, objeví se „Spíš v místní taverně…“
-  (EN „You sleep at the local tavern…“) a pak přijde rozednění – tma přejde do teplého ranního světla
-  a vyjde slunce. Čas se posune na ráno ve chvíli, kdy je obrazovka černá; potom výčepní řekne, co jsi
+  (EN „You sleep at the local tavern…“) a pak se obrazovka zase rozjasní
+  (bez východu slunce). Čas se posune na ráno ve chvíli, kdy je obrazovka černá; potom výčepní řekne, co jsi
   dostal (odpočinek, snídaně). Během animace nejde klikat ani mačkat klávesy.
 - Úvodní úkol u Mága: hráč nejdřív pojmenuje svého Dire Wolfa (stejné okno a pravidla jména jako při
   ochočení – nejvýš 16 znaků, tlačítko „Jméno druhu“). Mág pak jméno pochválí.

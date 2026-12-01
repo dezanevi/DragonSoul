@@ -203,7 +203,12 @@ export const STONEHELM_MAP = {
     ['oreRock', 56, 29, 'N04'],
     ['oreRock', 56, 34, 'N29'],
     ['oreRock', 81, 69, 'N06'],
-    ['oreRock', 81, 74, 'N28']
+    ['oreRock', 81, 74, 'N28'],
+    // Uhlí a železo (na ocel) ve všech lomech.
+    ['oreRock', 51, 28, 'N33'],
+    ['oreRock', 61, 28, 'N02'],
+    ['oreRock', 83, 64, 'N33'],
+    ['oreRock', 77, 76, 'N02']
   ],
   points: [],
   // Louky setkání podle plánu výskytu (src/data/regionEncounters.json), úroveň roste od vstupní brány.
@@ -219,7 +224,12 @@ export const STONEHELM_MAP = {
     ...oreGroup('N04', 56, 29),
     ...oreGroup('N29', 56, 34),
     ...oreGroup('N06', 81, 69),
-    ...oreGroup('N28', 81, 74)
+    ...oreGroup('N28', 81, 74),
+    // Uhlí a železo (na ocel) ve všech lomech.
+    ...oreGroup('N33', 51, 28),
+    ...oreGroup('N02', 61, 28),
+    ...oreGroup('N33', 83, 64),
+    ...oreGroup('N02', 77, 76)
   ],
   // Byliny: Skalní terasy (Skalní protěž, 20).
   herbSpots: [

@@ -9,9 +9,10 @@ import { PICKAXES, MINING_TOOLS } from '../data/mining.js';
 import { SICKLES } from '../data/herbalism.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { equipItem, unequipItem, normalizeEquipment } from './EquipmentSystem.js';
-import { MEATS, MEAT_DROP_CHANCE, WOOD_DROP } from '../data/cooking.js';
+import { MEATS, MEAT_DROP_CHANCE, WOOD_DROP, COOKING_BY_ID } from '../data/cooking.js';
 import { eatMeal } from './CookingSystem.js';
-import { useAlchemyOutside } from './AlchemySystem.js';
+import { useAlchemyOutside, potionEffect } from './AlchemySystem.js';
+import { ALCHEMY_BY_ID } from '../data/alchemy.js';
 import { useMiningMap, openMinerChest } from './MiningSystem.js';
 import { useBotanicalNote } from './HerbalismSystem.js';
 import { useCraftedItem } from './CraftingSystem.js';
@@ -437,8 +438,22 @@ export function canEquip(item) {
   return Boolean(item?.slot);
 }
 
-// Použije jeden kus z políčka. Vrací { ok, message }.
-export function useSlot(state, index) {
+// Co předmět obnoví: { heal (jednomu monstru), healAll (celé partě), mana }. Pro výběr monstra
+// a náhled HP / many v inventáři (InventoryScene).
+export function itemRestoreEffect(state, item) {
+  const use = item?.use;
+  if (!use) return null;
+  if (use.type === 'healMonster') return { heal: use.amount ?? 0, healAll: 0, mana: 0 };
+  if (use.type === 'food') return { heal: use.heal ?? 0, healAll: 0, mana: use.mana ?? 0 };
+  if (use.type === 'restoreMana') return { heal: 0, healAll: 0, mana: use.amount ?? 0 };
+  const e = use.type === 'meal' ? COOKING_BY_ID[use.recipe]?.effect
+    : use.type === 'alchemy' ? potionEffect(state, ALCHEMY_BY_ID[use.recipe]?.effect) : null;
+  return e ? { heal: Number(e.heal) || 0, healAll: Number(e.healAll) || 0, mana: Number(e.mana) || 0 } : null;
+}
+
+// Použije jeden kus z políčka. Vrací { ok, message }. targetIndex = monstrum v partě, které se
+// má vyléčit (jinak nejvíc zraněné).
+export function useSlot(state, index, targetIndex = null) {
   const slots = slotsOf(state);
   const slot = slots[index];
   const item = getItem(slot?.id);
@@ -448,7 +463,9 @@ export function useSlot(state, index) {
     const heal = item.use.type === 'food' ? item.use.heal : item.use.amount;
     const mana = item.use.type === 'food' ? item.use.mana : 0;
     // Nejvíc zraněné monstrum v partě (podle chybějících HP).
-    const target = (state.party ?? [])
+    const party = state.party ?? [];
+    const chosen = targetIndex != null ? party[targetIndex] : null;
+    const target = chosen?.stats && chosen.currentHp > 0 && chosen.currentHp < chosen.stats.vitality ? chosen : party
       .filter((m) => m.stats && m.currentHp < m.stats.vitality)
       .sort((a, b) => (b.stats.vitality - b.currentHp) - (a.stats.vitality - a.currentHp))[0];
     const maxMp = Number(state.maxMp) || 0;
@@ -471,7 +488,7 @@ export function useSlot(state, index) {
   }
 
   if (item.use.type === 'alchemy') {
-    const result = useAlchemyOutside(state, item.use.recipe);
+    const result = useAlchemyOutside(state, item.use.recipe, Date.now(), targetIndex);
     if (!result.ok) return result;
     slot.qty -= 1;
     if (slot.qty <= 0) slots[index] = null;
@@ -479,7 +496,7 @@ export function useSlot(state, index) {
   }
 
   if (item.use.type === 'meal') {
-    const result = eatMeal(state, item.use.recipe);
+    const result = eatMeal(state, item.use.recipe, Date.now(), targetIndex);
     if (!result.ok) return result;
     slot.qty -= 1;
     if (slot.qty <= 0) slots[index] = null;

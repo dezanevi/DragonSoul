@@ -60,7 +60,7 @@ export const TAVERN_GOODS = [
   { id: 'meat_venison', price: 12, qty: 1, dailyLimit: 3 },
   // Základní jídla (hotová)
   { id: 'meal_V001', price: 15, qty: 1 }, // Opečené vlčí maso
-  { id: 'meal_V013', price: 15, qty: 1 }, // Pečená plotice
+  { id: 'meal_V013', price: 10, qty: 1 }, // Pečená plotice (suroviny: plotice 6 + léčivé byliny 3)
   { id: 'meal_V039', price: 18, qty: 1 }, // Jednoduchý rybí vývar
   { id: 'meal_V040', price: 20, qty: 1 } // Bylinková polévka
 ];

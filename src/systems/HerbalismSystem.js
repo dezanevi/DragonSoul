@@ -157,6 +157,12 @@ export function herbSideChance(state, site) {
   return herbSpecialization(state) === 'healer' ? 0.35 : HERB_RULES.sideChance;
 }
 
+// Lesní houby: vedlejší nález na divokých lesních nalezištích (ne záhony a speciální naleziště).
+export const HERB_MUSHROOM_CHANCE = 0.2;
+export function herbMushroomChance(site) {
+  return FOREST.has(site.biome) && !site.cultivated && !site.special ? HERB_MUSHROOM_CHANCE : 0;
+}
+
 const rareMult = (state) => (herbSpecialization(state) === 'explorer' ? 1.5 : 1);
 const sickleRareBonus = (state) => ({ silver_herb_sickle: 0.02, mithril_sickle: 0.03, star_sickle: 0.03 }[bestSickle(state)?.id] ?? 0);
 
@@ -248,6 +254,7 @@ export function harvestHerbSite(state, site, { random = Math.random, now = Date.
       add(site.side, 1);
       herbs.add(site.side);
     }
+    if (random() < herbMushroomChance(site)) add('forest_mushrooms', 1);
   }
 
   const rare = [];

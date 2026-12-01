@@ -7,7 +7,7 @@ import { cardText, cardButton, uiWindow, uiTitle, uiSection } from '../ui/fantas
 import { tr } from '../i18n/lang.js';
 import { getItem } from '../data/items.js';
 import { ENCHANT_STATS, ENCHANT_TIERS } from '../data/enchanting.js';
-import { hasEnchanting, enchantingRank, enchantTargets, canEnchant, applyEnchant } from '../systems/EnchantSystem.js';
+import { hasEnchanting, enchantingRank, enchantTargets, canEnchant, applyEnchant, SLOT_LIMIT_REASON } from '../systems/EnchantSystem.js';
 import { getItemCount } from '../systems/InventorySystem.js';
 
 // Kniha kouzel (karta hrdiny → tlačítko Kniha kouzel, nebo klik na školu magie): kouzla školy
@@ -222,7 +222,7 @@ export default class SpellbookScene extends Phaser.Scene {
       for (const o of cardButton(this, null, left + width / 2 + 80, py, 120, 54, '▶', () => { e.page = (e.page + 1) % pages; this.refresh(); }, { size: 22 }).objects) this.layer.add(o);
     }
     // Proč nejde očarovat / výsledek.
-    const reason = e.message || (targets.length ? canEnchant(this.state, e.stat, e.tier).reason ?? '' : '');
+    const reason = e.message || (targets.length ? canEnchant(this.state, e.stat, e.tier).reason ?? SLOT_LIMIT_REASON[e.stat] ?? '' : '');
     if (reason) this.text(left + 10, Y + H - 116, tr(reason), { size: 19, bold: Boolean(e.message), color: e.message ? e.color : '#ffb3a0', maxWidth: width - 300 });
   }
 

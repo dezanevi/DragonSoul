@@ -374,12 +374,7 @@ function buildPartyCard(scene) {
     const y = STATS.rowsY[i];
     icon(scene, ctx, id, 592, y - 18, 36);
     text(ctx, label, 640, y, { size: 22, color: '#f3e4bd', bold: false });
-    for (let d = 0; d < 5; d++) {
-      const cx = STATS.diamondX + d * STATS.diamondStep;
-      const h = STATS.diamondHalf;
-      ctx.save(); ctx.fillStyle = 'rgba(150,170,190,0.55)';
-      ctx.beginPath(); ctx.moveTo(cx, y - h); ctx.lineTo(cx + h, y); ctx.lineTo(cx, y + h); ctx.lineTo(cx - h, y); ctx.closePath(); ctx.fill(); ctx.restore();
-    }
+    // (Dřív 5 kosočtverečků postupu k dalšímu +1 – trénink je teď 1 bod = +1, PartyScene ukáže přidělené body.)
     if (i < stats.length - 1) divider(ctx, 590, 990, y + 19, 0.25);
   });
 

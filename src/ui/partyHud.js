@@ -85,8 +85,9 @@ function signature(state) {
 }
 
 // onHero() – klik na hrdinu, onTalents() – klik na volné body talentů,
-// onMonster(monster) – klik na monstrum (karta Party s tímto monstrem).
-export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTalents = null, onMonster = null } = {}) {
+// onMonster(monster) – klik na monstrum (karta Party s tímto monstrem),
+// onRefill({ kind: 'hp', monster, index } | { kind: 'mana' }) – klik na bar HP / many (doplnit).
+export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTalents = null, onMonster = null, onRefill = null } = {}) {
   const container = scene.add.container(0, 0).setDepth(depth).setScrollFactor(0);
   let last = null;
   let location = ""; // „Greenvale – Lom Greenvale“ – horní řádek tabulky panelu (setLocation)
@@ -143,6 +144,21 @@ export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTa
     container.add(g);
     container.add(cardText(scene, bx + bw / 2, by + bh / 2, label, { size, bold: true, color: '#ffffff', originX: 0.5, originY: 0.5, strokeThickness: 4 }));
   };
+  // Bar HP / many jako tlačítko „doplnit“: na konci zlaté „+“, pod myší zlatý okraj a popisek
+  // nad rámečkem. Zóna leží nad klikací plochou rámečku (klik na bar neotevře kartu).
+  const refillBar = (bx, by, bw, bh, tipText, slotTop, onClick) => {
+    if (!onClick) return;
+    const plus = cardText(scene, bx + bw - 6, by + bh / 2, '+', { size: 22, bold: true, color: '#ffd76a', originX: 1, originY: 0.5, strokeThickness: 4 });
+    const glow = scene.add.graphics().setVisible(false);
+    glow.lineStyle(2.5, 0xffd76a, 1).strokeRoundedRect(bx - 2, by - 2, bw + 4, bh + 4, 8);
+    // Popisek nad celou tabulkou panelu (ne přes řádek s lokací a hodinami).
+    const tip = cardText(scene, bx + bw / 2, tableTop - 8, tipText, { size: 18, bold: true, color: '#f3e4bd', originX: 0.5, originY: 1, strokeThickness: 4 }).setVisible(false);
+    const zone = scene.add.zone(bx - 4, by - 4, bw + 8, bh + 8).setOrigin(0).setInteractive({ useHandCursor: true });
+    zone.on('pointerover', () => { glow.setVisible(true); tip.setVisible(true); plus.setColor('#fff2c8'); });
+    zone.on('pointerout', () => { glow.setVisible(false); tip.setVisible(false); plus.setColor('#ffd76a'); });
+    zone.on('pointerdown', (pointer, lx, ly, event) => { event?.stopPropagation?.(); onClick(); });
+    container.add([plus, glow, tip, zone]);
+  };
   // Tenký zlatý ukazatel zkušeností pod hlavním barem.
   const xpBar = (bx, by, bw, exp, next) => bar(bx, by, bw, 18, next ? Math.min(1, exp / next) : 1, 0xd99a22, next ? `XP ${exp} / ${next}` : 'XP max.', 15);
 
@@ -169,6 +185,7 @@ export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTa
     const max = Math.max(0, Math.round(Number(state.maxMp) || 0));
     const mp = Math.max(0, Math.min(max, Math.round(Number(state.mp) || 0)));
     bar(tx, y + 36, HERO_W - 118, 22, max ? mp / max : 0, 0x4a7fe0, `MP ${mp} / ${max}`);
+    if (mp < max) refillBar(tx, y + 36, HERO_W - 118, 22, tr('Klik = doplnit manu'), y, onRefill ? () => onRefill({ kind: 'mana' }) : null);
     const level = Math.max(1, Number(state.level) || 1);
     xpBar(tx, y + 64, HERO_W - 118, Math.max(0, Math.round(Number(state.exp) || 0)), heroXpToNext(level));
     const free = talentPoints(state);
@@ -278,6 +295,7 @@ export function createPartyHud(scene, state, { depth = 1000, onHero = null, onTa
       // HP bar.
       const ratio = hp / max;
       bar(tx, y + 36, SLOT.w - 118, 22, ratio, ratio > 0.5 ? 0x4fbf5a : ratio > 0.25 ? 0xd9a93a : 0xc8463c, `${hp} / ${max}`);
+      if (!fainted && hp < max) refillBar(tx, y + 36, SLOT.w - 118, 22, tr('Klik = doplnit HP'), y, onRefill ? () => onRefill({ kind: 'hp', monster, index: i }) : null);
 
       xpBar(tx, y + 64, SLOT.w - 118, Math.max(0, Math.round(Number(monster.experience) || 0)), experienceToNextLevel(monster));
 

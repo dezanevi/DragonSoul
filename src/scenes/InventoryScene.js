@@ -14,6 +14,7 @@ import {
   unequipToSlot,
   dropSlot,
   useSlot,
+  itemRestoreEffect,
   equipSlot,
   canUse,
   canEquip,
@@ -734,7 +735,57 @@ export default class InventoryScene extends Phaser.Scene {
   // ------------------------------------------------------------ detail
 
   clearInfo() {
+    this.closeDescExpand(true);
     this.info.removeAll(true);
+  }
+
+  // Celý popis: šedý poloprůhledný rámeček se rozvine od místa popisu dolů přes kartu a doplní
+  // zbytek textu. Stávající popis zůstane na místě (rozvinutý text začíná na stejném řádku).
+  // Klik na rámeček nebo znovu na „Celý popis“ ho sbalí.
+  openDescExpand(desc, fullText, toggle) {
+    if (this.descExpand) { this.closeDescExpand(); return; }
+    const pad = 10;
+    const x = desc.x - pad;
+    const y = desc.y - pad;
+    const w = INFO.w - 180 + pad * 2;
+    const layer = this.add.container(0, 0);
+    this.card.add(layer);
+    this.card.bringToTop(layer);
+    const box = this.add.graphics();
+    const text = cardText(this, desc.x, desc.y, fullText, { size: 18, color: '#e8eef5', wrap: INFO.w - 180 });
+    const fullH = text.height + pad * 2;
+    layer.add([box, text]);
+    const startH = Math.min(fullH, desc.height + pad * 2);
+    // Text se doplňuje po celých řádcích, jak se rámeček rozvíjí (setCrop u textu s vyšším
+    // rozlišením v Phaseru text zvětší).
+    const lines = text.getWrappedText(fullText);
+    const lineH = text.height / Math.max(1, lines.length);
+    let shown = -1;
+    const draw = (h) => {
+      box.clear();
+      box.fillStyle(0x2a2f36, 0.94).fillRoundedRect(x, y, w, h, 10);
+      box.lineStyle(2, 0x8a93a0, 0.9).strokeRoundedRect(x, y, w, h, 10);
+      const n = Math.max(1, Math.min(lines.length, Math.floor((h - pad) / lineH + 0.15)));
+      if (n !== shown) { shown = n; text.setText(lines.slice(0, n).join('\n')); }
+    };
+    draw(startH);
+    const zone = this.add.zone(x, y, w, fullH).setOrigin(0).setInteractive({ useHandCursor: true });
+    zone.on('pointerup', () => this.closeDescExpand());
+    layer.add(zone);
+    const anim = { h: startH };
+    this.descExpand = { layer, draw, anim, startH, toggle };
+    toggle?.setText(tr('Skrýt popis ▴'));
+    this.tweens.add({ targets: anim, h: fullH, duration: 220, ease: 'Sine.easeOut', onUpdate: () => draw(anim.h) });
+  }
+
+  closeDescExpand(instant = false) {
+    const open = this.descExpand;
+    if (!open) return;
+    this.descExpand = null;
+    if (open.toggle?.active) open.toggle.setText(tr('Celý popis ▸'));
+    this.tweens.killTweensOf(open.anim);
+    if (instant) { open.layer.destroy(); return; }
+    this.tweens.add({ targets: open.anim, h: open.startH, duration: 160, ease: 'Sine.easeIn', onUpdate: () => open.draw(open.anim.h), onComplete: () => open.layer.destroy() });
   }
 
   renderInfo() {
@@ -771,18 +822,32 @@ export default class InventoryScene extends Phaser.Scene {
     this.info.add(cardText(this, INFO.x + 150, INFO.y + 84, priceLine, { size: 16, bold: true, color: value ? '#ffd76a' : '#8f9aa6' }));
     // Nástroj: výdrž jako první řádek popisu.
     const durability = isTool(item) ? toolDurabilityText(this.state, item.id) : '';
-    const desc = cardText(this, INFO.x + 150, INFO.y + 110, [durability, item.description ?? ''].filter(Boolean).join('\n'), { size: 16, color: '#e8eef5', wrap: INFO.w - 180 });
+    const fullText = [durability, tr(item.description ?? '')].filter(Boolean).join('\n');
+    const desc = cardText(this, INFO.x + 150, INFO.y + 110, fullText, { size: 18, color: '#e8eef5', wrap: INFO.w - 180 });
     this.info.add(desc);
-    // Spodní řádek (nápověda) se zalomí uvnitř rámečku; popis se v případě potřeby zmenší, aby nic
-    // nepřetékalo přes rám (dřív dlouhá nápověda u nástrojů vylezla ven).
+    // Spodní řádek (nápověda) se zalomí uvnitř rámečku. Popis se nezmenšuje: co se nevejde, se
+    // zkrátí na celé řádky s „…“ a klik na popis (nebo „Celý popis“) ho ukáže celý v okně.
     let bottom = INFO.y + INFO.h - 22;
+    let footShort = !footer;
     if (footer) {
       const foot = cardText(this, INFO.x + 30, bottom, footer, { size: 17, color: '#8fd3ff', originY: 1, wrap: INFO.w - 60 });
       this.info.add(foot);
+      footShort = foot.height < 30 && foot.width < INFO.w - 260; // krátká nápověda (mana): „Celý popis“ vedle ní
       bottom -= foot.height + 6;
     }
     const room = bottom - desc.y;
-    if (desc.height > room && room > 20) desc.setScale(Math.max(0.75, room / desc.height));
+    if (desc.height > room && room > 20) {
+      const lines = desc.getWrappedText(fullText);
+      const lineH = desc.height / Math.max(1, lines.length);
+      const keep = Math.max(1, Math.floor((room - (footShort ? 0 : 26)) / lineH));
+      desc.setText(`${lines.slice(0, keep).join('\n').replace(/[\s.,;:]+$/, '')}…`);
+      const more = footShort
+        ? cardText(this, INFO.x + INFO.w - 30, INFO.y + INFO.h - 22, 'Celý popis ▸', { size: 18, bold: true, color: '#ffd76a', originX: 1, originY: 1 })
+        : cardText(this, desc.x, desc.y + desc.height + 2, 'Celý popis ▸', { size: 18, bold: true, color: '#ffd76a' });
+      this.info.add(more);
+      const open = () => this.openDescExpand(desc, fullText, more);
+      for (const t of [desc, more]) t.setInteractive({ useHandCursor: true }).on('pointerup', open);
+    }
   }
 
   showEquipInfo(slot) {
@@ -886,11 +951,11 @@ export default class InventoryScene extends Phaser.Scene {
       }
       // Výztuha (Kovářství): trvale na vybraný kus výbavy (nasazený nebo v inventáři).
       if (item.use?.type === 'reinforce') { this.openReinforcePicker(item); return; }
-      const result = useSlot(this.state, index);
-      if (result.ok) this.changed();
-      if (!this.state.inventory.slots[index]) this.selected = null;
-      this.render();
-      this.flash(result.message, result.ok ? '#8fd3ff' : '#ffb3a0');
+      // Léčení jednoho monstra: výběr, které monstrum, s náhledem HP po vyléčení.
+      const effect = itemRestoreEffect(this.state, item);
+      const injured = (this.state.party ?? []).filter((m) => m.stats && m.currentHp > 0 && m.currentHp < m.stats.vitality);
+      if (effect?.heal > 0 && injured.length) { this.openHealPicker(index, item, effect); return; }
+      this.useItem(index, null);
     } else if (action === 'equip') {
       if (isTool(item)) { this.afterTool(equipTool(this.state, index)); return; }
       const result = equipSlot(this.state, index, this.game.events);
@@ -969,6 +1034,68 @@ export default class InventoryScene extends Phaser.Scene {
   closeModal() {
     this.modal?.destroy();
     this.modal = null;
+  }
+
+  // Použití předmětu (targetIndex = monstrum v partě pro léčení). Hláška ukáže i stav po použití:
+  // HP vyléčeného monstra a manu hrdiny (kolik ještě chybí do plna).
+  useItem(index, targetIndex) {
+    const item = getItem(this.state.inventory.slots[index]?.id);
+    const effect = itemRestoreEffect(this.state, item);
+    const party = this.state.party ?? [];
+    const hpBefore = party.map((m) => m.currentHp);
+    const result = useSlot(this.state, index, targetIndex);
+    let message = result.message;
+    if (result.ok) {
+      this.changed();
+      const extra = [];
+      party.forEach((m, i) => {
+        if (!m.stats || m.currentHp === hpBefore[i] || effect?.healAll) return;
+        const left = m.stats.vitality - m.currentHp;
+        extra.push(tr('{name} {hp}/{max} HP', { name: m.name, hp: m.currentHp, max: m.stats.vitality }) + (left > 0 ? tr(' (chybí {left})', { left }) : tr(' (plné)')));
+      });
+      if (effect?.mana > 0 && item?.use?.type !== 'restoreMana') { // lektvar many hlásí manu sám
+        const left = Math.max(0, (Number(this.state.maxMp) || 0) - (Number(this.state.mp) || 0));
+        extra.push(tr('Mana {mp}/{max}', { mp: this.state.mp ?? 0, max: this.state.maxMp ?? 0 }) + (left > 0 ? tr(' (chybí {left})', { left }) : tr(' (plné)')));
+      }
+      if (extra.length) message = `${tr(message)} ${extra.join(' · ')}`;
+    }
+    if (!this.state.inventory.slots[index]) this.selected = null;
+    this.render();
+    this.flash(message, result.ok ? '#8fd3ff' : '#ffb3a0');
+  }
+
+  // Které monstrum vyléčit: řádek na každé monstrum v partě – HP teď → po vyléčení a kolik ještě
+  // chybí do plna. Zdravé a monstra bez vědomí vybrat nejde. Nahoře mana hrdiny (u jídla s manou).
+  openHealPicker(index, item, effect) {
+    const party = this.state.party ?? [];
+    const rows = party.map((m, i) => {
+      if (!m.stats) return null;
+      const max = m.stats.vitality;
+      const hp = m.currentHp;
+      if (hp <= 0) return { label: tr('{name}: bez vědomí – vyléčí léčitelka nebo odpočinek', { name: m.name }), disabled: true, run: () => {} };
+      if (hp >= max) return { label: tr('{name}: {hp}/{max} HP – plné zdraví', { name: m.name, hp, max }), disabled: true, run: () => {} };
+      const after = Math.min(max, hp + effect.heal);
+      const left = max - after;
+      return {
+        label: tr('{name}: {hp}/{max} HP → {after}/{max} (+{gain})', { name: m.name, hp, max, after, gain: after - hp })
+          + (left > 0 ? tr(' · chybí ještě {left}', { left }) : tr(' · plné')),
+        run: (close) => { close(); this.useItem(index, i); }
+      };
+    }).filter(Boolean);
+    const mp = Number(this.state.mp) || 0;
+    const maxMp = Number(this.state.maxMp) || 0;
+    const manaAfter = Math.min(maxMp, mp + (effect.mana || 0));
+    const subtitle = effect.mana > 0
+      ? tr('Mana hrdiny: {mp}/{max} → {after}/{max} · chybí ještě {left}. Vyber monstrum, které vyléčíš.', { mp, max: maxMp, after: manaAfter, left: maxMp - manaAfter })
+      : tr('Vyber monstrum, které {item} vyléčí (+{heal} HP).', { item: tr(item.name), heal: effect.heal });
+    const list = openListModal(this, {
+      title: tr('{name} – koho vyléčit?', { name: tr(item.name) }),
+      subtitle,
+      empty: tr('V partě nemáš žádné monstrum.'),
+      rows,
+      onClose: () => { this.modal = null; }
+    });
+    this.modal = { destroy: () => list.close() };
   }
 
   // Výběr kusu výbavy pro výztuhu: nasazené kusy první. Kus s jinou výztuhou ji vymění.

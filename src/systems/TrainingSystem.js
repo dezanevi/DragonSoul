@@ -18,7 +18,8 @@ const STAT_NAMES = [
 ];
 
 const MAX_PER_STAT = 255;
-const MAX_TOTAL = 510;
+// Celkový strop 510 zrušen: bodů je tolik, kolik úrovní monstrum získalo (+ Výcvikové závaží).
+const MAX_TOTAL = Infinity;
 
 export function getTotalTrainingPoints(monster) {
   if (!monster?.trainingPoints) return 0;

@@ -1,6 +1,8 @@
 import {
   createMonster,
-  migrateMonsterStats
+  migrateMonsterStats,
+  calculateStats,
+  getMonsterSpecies
 } from './MonsterSystem.js';
 import {
   createInitialUnlockedRegions,
@@ -61,9 +63,33 @@ function normalizePlayerName(value) {
   return name || 'Arion';
 }
 
+// Tréninkové body verze 2 (1 bod = +1, 1 bod za úroveň, bez stropu 510): přidělené body se vydělí
+// 5 (statistiky zůstanou stejné, dřív 5 bodů = +1) a volných bodů je tolik, kolik chybí do
+// „úroveň − 1“ (nejméně 0).
+function migrateTrainingPoints(monster) {
+  if (!monster || monster.trainingVersion === 2) return false;
+  monster.trainingPoints ??= {};
+  let spent = 0;
+  for (const stat of Object.keys(monster.trainingPoints)) {
+    monster.trainingPoints[stat] = Math.floor((Number(monster.trainingPoints[stat]) || 0) / 5);
+    spent += monster.trainingPoints[stat];
+  }
+  monster.unspentTrainingPoints = Math.max(0, Math.max(1, Number(monster.level) || 1) - 1 - spent);
+  monster.trainingVersion = 2;
+  const species = getMonsterSpecies(monster.speciesId);
+  if (species) {
+    const ratio = monster.stats?.vitality ? (Number(monster.currentHp) || 0) / monster.stats.vitality : 1;
+    monster.stats = calculateStats(species, monster.level, monster.geneticPotential, monster.trainingPoints);
+    monster.currentHp = (Number(monster.currentHp) || 0) <= 0 ? 0 : Math.max(1, Math.round(monster.stats.vitality * ratio));
+  }
+  monster.history ??= [];
+  monster.history.push('Tréninkové body převedeny: 1 bod = +1, nový bod za každou úroveň.');
+  return true;
+}
+
 // První lovecký společník nové hry: Dire Wolf 5. úrovně, důvěra (bond) 0.
 function createStarterDireWolf() {
-  const monster = createMonster('dire_wolf', 5);
+  const monster = createMonster('dire_wolf', 5, { own: true });
   monster.bond = 0;
   return monster;
 }
@@ -196,6 +222,7 @@ data.unlockedRegions = normalizeUnlockedRegions(
         data.monsterStorage.push(...extraMonsters);
       }
 
+      let trainingMigrated = false;
       for (const monster of [...data.party, ...data.monsterStorage]) {
         migrateMonsterStats(monster);
         // Schopnosti podle tabulky: podpisová od startu (verze 3), bez dřívějšího výběru 1 ze 4.
@@ -203,14 +230,13 @@ data.unlockedRegions = normalizeUnlockedRegions(
         // Výběr milníků 20/40/80 od současné úrovně (dřívější milníky zůstávají podle tabulky).
         openSkillChoices(monster);
 
-        // Nejvýš 510 (celkový strop tréninku; testovací hra dává vlkovi všech 510).
-        monster.unspentTrainingPoints = Math.max(
-          0,
-          Math.min(
-            510,
-            Math.floor(Number(monster.unspentTrainingPoints) || 0)
-          )
-        );
+        if (migrateTrainingPoints(monster)) trainingMigrated = true;
+      }
+      // Rozpracovaný úkol Trénink (přidělit bod): výchozí stav podle převedených bodů.
+      if (trainingMigrated && data.flags?.trainingAccepted && !data.flags?.trainingDone && !data.flags?.trainingSpent) {
+        data.questBase ??= {};
+        data.questBase.greenvale_training = [...data.party, ...data.monsterStorage]
+          .reduce((sum, m) => sum + Object.values(m?.trainingPoints ?? {}).reduce((a, v) => a + (Number(v) || 0), 0), 0);
       }
 
       if (!Array.isArray(data.spellbook)) {

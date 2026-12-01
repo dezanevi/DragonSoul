@@ -10,7 +10,7 @@ export const EN_HERO = {
   "v aktivní partě": "in the active party",
   "v úschovně": "in storage",
   "{speciesName} · {elementName} · Úroveň {level} · {where}": "{speciesName} · {elementName} · Level {level} · {where}",
-  "Bond {v} ({getBondLevel}) · {label} · Training Points: volné {free}/{MAX_FREE_TRAINING}, použité {total}/{MAX_TRAINING_TOTAL}": "Bond {v} ({getBondLevel}) · {label} · Training Points: free {free}/{MAX_FREE_TRAINING}, used {total}/{MAX_TRAINING_TOTAL}",
+  "Bond {v} ({getBondLevel}) · {label} · Volné tréninkové body: {free}": "Bond {v} ({getBondLevel}) · {label} · Free training points: {free}",
   "Volné body k rozdělení: {free}": "Free points to distribute: {free}",
   "Žádné naučené schopnosti.": "No learned skills.",
   "síla {power}": "power {power}",

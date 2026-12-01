@@ -165,7 +165,11 @@ export const VERDANT_FOREST_MAP = {
     ['oreRock', 32, 56, 'N33'],
     ['oreRock', 28, 56, 'N27'],
     ['oreRock', 26, 98, 'N16'],
-    ['oreRock', 22, 98, 'N04']
+    ['oreRock', 22, 98, 'N04'],
+    // Uhlí a železo (na ocel) ve všech lomech.
+    ['oreRock', 30, 58, 'N02'],
+    ['oreRock', 24, 96, 'N33'],
+    ['oreRock', 24, 100, 'N02']
   ],
   points: [],
   // Louky setkání úr. 17–25: úroveň roste se vzdáleností od brány z Greenvale.
@@ -197,7 +201,11 @@ export const VERDANT_FOREST_MAP = {
     ...oreGroup('N33', 32, 56),
     ...oreGroup('N27', 28, 56),
     ...oreGroup('N16', 26, 98),
-    ...oreGroup('N04', 22, 98)
+    ...oreGroup('N04', 22, 98),
+    // Uhlí a železo (na ocel) ve všech lomech: Severní lom železo, Jižní lom uhlí i železo.
+    ...oreGroup('N02', 30, 58),
+    ...oreGroup('N33', 24, 96),
+    ...oreGroup('N02', 24, 100)
   ],
   // Byliny: Lesní cesta (8), Hluboký les (8), Hustý bylinný porost (10), Štíty (16), Slunná louka (22).
   herbSpots: [

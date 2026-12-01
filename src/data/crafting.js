@@ -359,7 +359,7 @@ export function describeCrafting(e) {
     return `Použij mimo souboj: ${parts.join(', ')} (${e.minutes ? `${e.minutes} min` : `${e.battles} ${e.battles === 1 ? 'souboj' : 'soubojů'}`}).`;
   }
   if (e.crystal) return `Soul Crystal pro ochočení – násobitel šance ${CRYSTAL[e.crystal]}. V souboji se použije nejlepší krystal.`;
-  if (e.use === 'training') return 'Použij: monstrum v partě s nejméně volnými body dostane +3 tréninkové body.';
+  if (e.use === 'training') return 'Použij: monstrum v partě s nejméně volnými body dostane +1 tréninkový bod.';
   if (e.tool) return `Nástroj (z inventáře): ${e.tool}`;
   return '';
 }

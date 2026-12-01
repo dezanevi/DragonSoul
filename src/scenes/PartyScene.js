@@ -41,10 +41,8 @@ const SKILL_CHOICE_Y = 722;
 // a úschovnou lze jen u Liory v domě léčitelky a u sudu ve sklepě hostince (data.storageAccess).
 
 const PARTY_LIMIT = 4;
-const MAX_FREE_TRAINING = 510; // stejný strop jako při načtení hry (SaveSystem)
-const TRAINING_PER_STAT_UP = 5;
+// Tréninkové body: 1 bod = +1 do statistiky, 1 bod za každou úroveň (strop 510 zrušen).
 const MAX_TRAINING_PER_STAT = 255;
-const MAX_TRAINING_TOTAL = 510;
 const STORAGE_COLUMNS = 2;
 const STORAGE_ROWS = 3;
 
@@ -396,10 +394,10 @@ export default class PartyScene extends Phaser.Scene {
       size: 16, color: '#c9b98f', strokeThickness: 2, originY: 0.5
     });
 
-    const free = Math.max(0, Math.min(MAX_FREE_TRAINING, Number(monster.unspentTrainingPoints) || 0));
+    const free = Math.max(0, Number(monster.unspentTrainingPoints) || 0);
     const total = getTotalTrainingPoints(monster);
     this.text(DETAIL.textX, DETAIL.line2Y,
-      tr("Bond {v} ({getBondLevel}) · {label} · Training Points: volné {free}/{MAX_FREE_TRAINING}, použité {total}/{MAX_TRAINING_TOTAL}", { v: tr(monster.bond ?? 0), getBondLevel: tr(getBondLevel(monster.bond)), label: tr(ready.label), free: tr(free), MAX_FREE_TRAINING: tr(MAX_FREE_TRAINING), total: tr(total), MAX_TRAINING_TOTAL: tr(MAX_TRAINING_TOTAL) }),
+      tr("Bond {v} ({getBondLevel}) · {label} · Volné tréninkové body: {free}", { v: tr(monster.bond ?? 0), getBondLevel: tr(getBondLevel(monster.bond)), label: tr(ready.label), free: tr(free) }),
       { size: 14, color: '#dbe6f3', strokeThickness: 2, originY: 0.5 });
 
     const bar = DETAIL.hpBar;
@@ -426,20 +424,14 @@ export default class PartyScene extends Phaser.Scene {
       const y = STATS.rowsY[index];
       const value = Number(monster.stats?.[stat]) || 0;
       const invested = Number(training[stat]) || 0;
-      const progress = invested % TRAINING_PER_STAT_UP;
       // Přesnost má strop 98 – po něm další body nic nedají, tlačítko „+“ se zablokuje.
-      const canSpend = free > 0 && invested < MAX_TRAINING_PER_STAT && total < MAX_TRAINING_TOTAL && !precisionMaxed(monster, stat);
+      const canSpend = free > 0 && invested < MAX_TRAINING_PER_STAT && !precisionMaxed(monster, stat);
       const extra = bonuses[stat]?.bonus > 0 ? bonuses[stat] : null;
 
       this.text(extra ? STATS.valueX - 30 : STATS.valueX, y, String(value), { size: 22, bold: true, color: '#fff2c4', originX: 1, originY: 0.5 });
       if (extra) {
         const plus = this.text(STATS.valueX - 27, y, `+${extra.bonus}`, { size: 18, bold: true, color: '#7fe08a', originY: 0.5 });
         if (plus.width > 46) plus.setScale(46 / plus.width);
-      }
-      for (let i = 0; i < progress; i++) {
-        const cx = STATS.diamondX + i * STATS.diamondStep;
-        const h = STATS.diamondHalf;
-        g.fillStyle(0xffd23a, 1).fillPoints([{ x: cx, y: y - h }, { x: cx + h, y }, { x: cx, y: y + h }, { x: cx - h, y }], true);
       }
 
       const bonusLine = extra ? tr("\nV souboji {value} (+{bonus}): {v}.", { value: tr(extra.value), bonus: tr(extra.bonus), v: tr(extra.parts.join(', ')) }) : '';
@@ -672,7 +664,7 @@ export default class PartyScene extends Phaser.Scene {
       tempo: tr('Rychlost: pořadí v kole a pohyb – v boji ujde {n} pole za tah (od Rychlosti {fast} 3 pole, jinak 2).', { n: moveRange(value), fast: FAST_MOVE_TEMPO }),
       precision: 'Přesnost: šance zasáhnout fyzickými útoky a dosah kouzel.'
     }[stat] ?? '';
-    const training = tr('Trénink: každých 5 přidělených bodů = +1. Přiděleno {points} ({bonus}).', { points: invested, bonus: `+${Math.floor(invested / TRAINING_PER_STAT_UP)}` });
+    const training = tr('Trénink: každý přidělený bod = +1.');
     return `${tr(effect)}\n${training}`;
   }
 

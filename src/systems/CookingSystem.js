@@ -137,15 +137,22 @@ export const activeMeal = (state, now = Date.now()) => {
   return meal;
 };
 
-// Snědení pokrmu. Vrací { ok, message, replaced }.
-export function eatMeal(state, recipeId, now = Date.now()) {
+// Cíl léčení: vybrané monstrum v partě (targetIndex, jen zraněné a živé), jinak nejvíc zraněné.
+const healTarget = (party, targetIndex) => {
+  const chosen = targetIndex != null ? party[targetIndex] : null;
+  if (chosen?.stats && chosen.currentHp > 0 && chosen.currentHp < chosen.stats.vitality) return chosen;
+  return injuredFirst(party)[0];
+};
+
+// Snědení pokrmu. Vrací { ok, message, replaced }. targetIndex = monstrum v partě pro léčení (heal).
+export function eatMeal(state, recipeId, now = Date.now(), targetIndex = null) {
   const recipe = COOKING_BY_ID[recipeId];
   const e = recipe?.effect;
   if (!e) return { ok: false, message: 'Tento předmět nejde sníst.' };
   const party = state.party ?? [];
   const parts = [];
   if (e.heal) {
-    const target = injuredFirst(party)[0];
+    const target = healTarget(party, targetIndex);
     if (target) parts.push(`${target.name} +${healMonster(target, e.heal)} HP`);
   }
   if (e.healAll) {
@@ -177,6 +184,7 @@ export function eatMeal(state, recipeId, now = Date.now()) {
       explore: e.explore ?? 0
     };
     parts.push('najedený');
+    countQuestEvent(state, 'eat:fed'); // úkol Vaření III – krok Sněz pokrm s účinkem
   }
   if (!parts.length) return { ok: false, message: 'Monstra jsou zdravá a mana plná – jídlo by přišlo nazmar.' };
   return { ok: true, replaced, message: `${recipe.name}: ${parts.join(', ')}.` };

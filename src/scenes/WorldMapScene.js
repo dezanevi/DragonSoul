@@ -4,12 +4,20 @@ import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { REGIONS, isRegionUnlocked, ALL_REGIONS_OPEN_FOR_TESTING } from '../systems/RegionSystem.js';
 import { loadWorldMap } from '../data/maps/index.js';
 import { TILE_SIZE } from '../data/tiles.js';
-import { CARD_PANEL, cardText, drawCardFrame, cardCloseButton, uiTitle } from '../ui/fantasyCard.js';
-import { currentMeteor, specialization } from '../systems/MiningSystem.js';
+import { CARD_PANEL, cardText, cardButton, drawCardFrame, cardCloseButton, uiTitle } from '../ui/fantasyCard.js';
+import { currentMeteor, specialization, depositById } from '../systems/MiningSystem.js';
+import { herbSiteById } from '../systems/HerbalismSystem.js';
+import { locationById } from '../systems/FishingSystem.js';
+import { HERB_BY_ID } from '../data/herbalism.js';
 import { createCardTabBar, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
 import { tr } from '../i18n/lang.js';
 
-// Karta Mapa (klávesa M, záložka Mapa): všech deset regionů Aurie ze skutečného terénu.
+// Karta Mapa (klávesa M, záložka Mapa). Po otevření náhled oblasti, kde hrdina je: terén z dlaždic,
+// brány, sběrná místa (byliny, těžba, rybolov – popis při najetí myší) a šipka hrdiny podle směru,
+// která se pohybuje v reálném čase (hrdina chodí i pod otevřenou kartou). Tlačítko „Mapa světa“
+// přepne na mapu celé Aurie (a zpět „Oblast“).
+//
+// Mapa světa: všech deset regionů Aurie ze skutečného terénu.
 // Každý region je vykreslený z dlaždic své mapy (barva dlaždice = pixel) a umístěný
 // v mřížce mapy světa (RegionSystem.grid, layoutRegions). Spojnice = propojení regionů,
 // zlaté body = brány, bílý rámeček = město, tečky = připravená místa NPC, modrá = hráč.
@@ -17,6 +25,11 @@ import { tr } from '../i18n/lang.js';
 // Mapa pod jednotnou hlavičkou karty (nadpis s ikonou nesmí zasahovat do rámečku mapy).
 const AREA = { x: CARD_PANEL.x + 60, y: CARD_PANEL.y + 96, w: CARD_PANEL.w - 120, h: CARD_PANEL.h - 196 };
 const MAX_PX_PER_TILE = 3;
+// Směr hrdiny (WorldHero.facing) jako vektor na obrazovce (x doprava, y dolů; úhlopříčky 2 : 1).
+const FACING_VECTOR = {
+  north: [0, -1], northeast: [2, -1], east: [1, 0], southeast: [2, 1],
+  south: [0, 1], southwest: [-2, 1], west: [-1, 0], northwest: [-2, -1]
+};
 const SEA = 0x0d2a44;
 
 // Okraj mapy, u kterého brána leží (nejbližší ze čtyř).
@@ -132,11 +145,15 @@ export default class WorldMapScene extends Phaser.Scene {
     g.lineStyle(2, 0x3b6e96, 0.8).strokeRoundedRect(AREA.x, AREA.y, AREA.w, AREA.h, 14);
 
     const current = this.state.region || 'Greenvale';
-    // Nadpis a text vpravo mimo zlaté rohy rámu (jako ostatní karty).
+    // Nadpis vlevo, vpravo přepínač Oblast / Mapa světa (mimo zlaté rohy rámu).
     uiTitle(this, CARD_PANEL.x + 150, CARD_PANEL.y + 38, 'Mapa Aurie', { icon: 'map', size: 34 });
-    (cardText(this, CARD_PANEL.x + CARD_PANEL.w - 150, CARD_PANEL.y + 36,
-      tr("Jsi v oblasti {current}{v}", { current: tr(current), v: tr(ALL_REGIONS_OPEN_FOR_TESTING ? ' · test: všechny regiony průchozí' : '') }),
-      { size: 18, color: '#c9d3dd', originX: 1 }));
+    this.modeButton = cardButton(this, null, CARD_PANEL.x + CARD_PANEL.w - 150 - 280, CARD_PANEL.y + 14, 280, 56, 'Mapa světa ▸',
+      () => this.setMode(this.mode === 'region' ? 'world' : 'region'), { size: 22 });
+    this.markers = [];
+    this.regionArrow = null;
+    this.worldDot = null;
+
+    const before = new Set(this.children.list);
 
     // Regiony poskládané k sobě podle bran (layoutRegions, v polích), celé zmenšené do rámečku.
     const layout = layoutRegions(REGIONS);
@@ -208,13 +225,6 @@ export default class WorldMapScene extends Phaser.Scene {
         marks.fillStyle(0x2a1d05, 1).fillCircle(mx, my, 7);
         marks.fillStyle(0xffcf5a, 1).fillCircle(mx, my, 5);
       }
-      if (isHere && Number.isFinite(this.state.x) && Number.isFinite(this.state.y)) {
-        const px = p.x + (this.state.x / TILE_SIZE) * PX_PER_TILE;
-        const py = p.y + (this.state.y / TILE_SIZE) * PX_PER_TILE;
-        marks.fillStyle(0x0b1a2e, 1).fillCircle(px, py, 8);
-        marks.fillStyle(0x6fc8ff, 1).fillCircle(px, py, 6);
-        this.tweens.add({ targets: marks, alpha: 0.75, duration: 700, yoyo: true, repeat: -1 });
-      }
 
       labels.push([p, unlocked, isHere]);
     }
@@ -224,6 +234,16 @@ export default class WorldMapScene extends Phaser.Scene {
       (cardText(this, p.x + p.w / 2, p.y + 6, unlocked ? id : tr("{id} (zamčeno)", { id: tr(id) }), {
         size: 17, bold: true, color: isHere ? '#8fd3ff' : unlocked ? '#ffe7ae' : '#9aa4ae', originX: 0.5, strokeThickness: 4
       }));
+    }
+
+    // Hráč na mapě světa: modrý bod, posouvá se v reálném čase (update).
+    if (byId[current]) {
+      const p = byId[current];
+      const dot = this.add.graphics();
+      dot.fillStyle(0x0b1a2e, 1).fillCircle(0, 0, 8);
+      dot.fillStyle(0x6fc8ff, 1).fillCircle(0, 0, 6);
+      this.tweens.add({ targets: dot, alpha: 0.75, duration: 700, yoyo: true, repeat: -1 });
+      this.worldDot = { g: dot, x: p.x, y: p.y, scale: PX_PER_TILE };
     }
 
     // Legenda.
@@ -238,6 +258,16 @@ export default class WorldMapScene extends Phaser.Scene {
       legend.fillStyle(color, 1).fillCircle(x, ly + 12, 7);
       (cardText(this, x + 16, ly + 2, label, { size: 17, color: '#dbe6f3' }));
     });
+    if (ALL_REGIONS_OPEN_FOR_TESTING) cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'test: všechny regiony průchozí', { size: 17, color: '#9aa4ae', originX: 1, originY: 1 });
+    this.worldLayer = this.add.container(0, 0, this.children.list.filter((o) => !before.has(o)));
+
+    // Náhled oblasti (výchozí pohled).
+    this.regionLayer = this.add.container(0, 0);
+    this.drawRegion(current);
+    this.tooltip = cardText(this, 0, 0, '', { size: 19, bold: true, color: '#fff2c8', strokeThickness: 5, originX: 0.5, originY: 1 }).setDepth(50).setVisible(false);
+    this.input.on('pointermove', (pointer) => this.updateTooltip(pointer));
+    this.setMode('region');
+    this.update();
 
     cardCloseButton(this, () => this.closeCard());
     const tabBar = createCardTabBar(this, 'map', {
@@ -258,6 +288,129 @@ export default class WorldMapScene extends Phaser.Scene {
     };
     this.input.keyboard.on('keydown', this.onKey);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.keyboard.off('keydown', this.onKey));
+  }
+
+  // Náhled oblasti: terén z dlaždic přes celý rámeček, brány, sběrná místa a šipka hrdiny.
+  drawRegion(regionId) {
+    const map = loadWorldMap(regionId);
+    const layer = this.regionLayer;
+    const scale = Math.min((AREA.w - 24) / map.width, (AREA.h - 24) / map.height);
+    const x0 = AREA.x + (AREA.w - map.width * scale) / 2;
+    const y0 = AREA.y + (AREA.h - map.height * scale) / 2;
+    const at = (tx, ty) => ({ x: x0 + (tx + 0.5) * scale, y: y0 + (ty + 0.5) * scale });
+    layer.add(this.add.image(x0, y0, regionTexture(this, map)).setOrigin(0).setScale(scale));
+    const frame = this.add.graphics();
+    frame.lineStyle(3, 0x6fc8ff, 1).strokeRect(x0 + 1, y0 + 1, map.width * scale - 2, map.height * scale - 2);
+    layer.add(frame);
+    layer.add(cardText(this, x0 + (map.width * scale) / 2, y0 + 8, regionId, { size: 22, bold: true, color: '#8fd3ff', originX: 0.5, strokeThickness: 5 }));
+
+    const g = this.add.graphics();
+    layer.add(g);
+    const r = Math.max(5, Math.min(8, scale * 1.1));
+    // Sběrná místa jen ta, která hráč už viděl na obrazovce (WorldScene.discoverMapSpots).
+    const seen = this.state.mapSeen?.[regionId] ?? {};
+    const known = (prefix, spot) => Boolean(seen[`${prefix}:${spot.x},${spot.y}`]);
+    let hidden = 0;
+    const mark = (tx, ty, fill, text, shape = 'circle') => {
+      const p = at(tx, ty);
+      g.fillStyle(0x05080c, 0.9);
+      if (shape === 'square') g.fillRect(p.x - r - 2, p.y - r - 2, (r + 2) * 2, (r + 2) * 2);
+      else if (shape === 'diamond') g.fillPoints([{ x: p.x, y: p.y - r - 3 }, { x: p.x + r + 3, y: p.y }, { x: p.x, y: p.y + r + 3 }, { x: p.x - r - 3, y: p.y }], true);
+      else g.fillCircle(p.x, p.y, r + 2);
+      g.fillStyle(fill, 1);
+      if (shape === 'square') g.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+      else if (shape === 'diamond') g.fillPoints([{ x: p.x, y: p.y - r - 1 }, { x: p.x + r + 1, y: p.y }, { x: p.x, y: p.y + r + 1 }, { x: p.x - r - 1, y: p.y }], true);
+      else g.fillCircle(p.x, p.y, r);
+      this.markers.push({ x: p.x, y: p.y, text });
+    };
+    for (const exit of map.exits ?? []) mark(exit.x, exit.y, 0xffd76a, tr('Cesta do oblasti {to}', { to: tr(exit.to) }));
+    for (const spot of map.herbSpots ?? []) {
+      const info = herbSiteById(spot.site);
+      if (!info || info.special === 'hidden') continue;
+      if (!known('h', spot)) { hidden += 1; continue; }
+      const herb = HERB_BY_ID[info.main];
+      mark(spot.x, spot.y, 0x6fdc6a, tr('Byliny: {name} – {herb} (úr. {level})', { name: tr(info.name), herb: tr(herb?.name ?? ''), level: info.minLevel ?? 1 }));
+    }
+    for (const spot of map.miningSpots ?? []) {
+      const info = depositById(spot.deposit);
+      if (!info) continue;
+      if (!known('m', spot)) { hidden += 1; continue; }
+      mark(spot.x, spot.y, 0xd8925a, tr('Těžba: {name} (úr. {level})', { name: tr(info.name), level: info.minLevel ?? 1 }), 'diamond');
+    }
+    for (const spot of map.fishingSpots ?? []) {
+      const info = locationById(spot.location);
+      if (!info) continue;
+      if (!known('f', spot)) { hidden += 1; continue; }
+      mark(spot.x, spot.y, 0x4fa8ff, tr('Rybolov: {name} (úr. {level})', { name: tr(info.name), level: info.minLevel ?? 1 }), 'square');
+    }
+
+    // Šipka hrdiny (míří doprava, otáčí se podle směru chůze; update ji posouvá).
+    const arrow = this.add.graphics();
+    const s = Math.max(11, Math.min(16, scale * 2.2));
+    arrow.fillStyle(0x05080c, 1).fillTriangle(s + 4, 0, -s * 0.7 - 3, -s * 0.8 - 3, -s * 0.7 - 3, s * 0.8 + 3);
+    arrow.fillStyle(0x6fc8ff, 1).fillTriangle(s, 0, -s * 0.7, -s * 0.8, -s * 0.7, s * 0.8);
+    layer.add(arrow);
+    this.regionArrow = { g: arrow, x0, y0, scale };
+
+    // Legenda náhledu.
+    const ly = AREA.y + AREA.h + 18;
+    const legend = this.add.graphics();
+    layer.add(legend);
+    [[0x6fc8ff, 'Ty (šipka = směr)'], [0xffd76a, 'Cesta do jiné oblasti'], [0x6fdc6a, 'Byliny'], [0xd8925a, 'Těžba'], [0x4fa8ff, 'Rybolov']].forEach(([color, label], i) => {
+      const x = AREA.x + 110 + i * 250;
+      legend.fillStyle(color, 1).fillCircle(x, ly + 12, 7);
+      layer.add(cardText(this, x + 16, ly + 2, label, { size: 17, color: '#dbe6f3' }));
+    });
+    layer.add(cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'Najeď myší na značku – ukáže se popis.', { size: 18, color: '#c9d3dd', originX: 1, originY: 1, strokeThickness: 4 }));
+    // Kolik sběrných míst v oblasti hráč ještě neobjevil (na mapu se zapíšou, až je uvidí).
+    if (hidden > 0) {
+      layer.add(cardText(this, AREA.x + 24, AREA.y + AREA.h - 14, tr('Neobjevená sběrná místa: {n}', { n: hidden }), { size: 18, color: '#c9d3dd', originY: 1, strokeThickness: 4 }));
+    }
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.regionLayer?.setVisible(mode === 'region');
+    this.worldLayer?.setVisible(mode === 'world');
+    this.modeButton?.setLabel?.(mode === 'region' ? 'Mapa světa ▸' : '◂ Oblast');
+    this.tooltip?.setVisible(false);
+  }
+
+  // Popis značky pod myší (jen náhled oblasti).
+  updateTooltip(pointer) {
+    if (!this.tooltip) return;
+    let best = null;
+    if (this.mode === 'region') {
+      for (const m of this.markers) {
+        const d = Math.hypot(m.x - pointer.x, m.y - pointer.y);
+        if (d < 14 && (!best || d < best.d)) best = { ...m, d };
+      }
+    }
+    if (!best) {
+      this.tooltip.setVisible(false);
+      return;
+    }
+    this.tooltip.setText(best.text);
+    const half = this.tooltip.width / 2;
+    this.tooltip.setPosition(Phaser.Math.Clamp(best.x, AREA.x + half + 10, AREA.x + AREA.w - half - 10), best.y - 14).setVisible(true);
+  }
+
+  // Poloha a směr hrdiny v reálném čase (state.x / state.y mění chůze i pod kartou).
+  update() {
+    const x = Number(this.state?.x);
+    const y = Number(this.state?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    const tx = x / TILE_SIZE;
+    const ty = y / TILE_SIZE;
+    if (this.regionArrow) {
+      const a = this.regionArrow;
+      a.g.setPosition(a.x0 + tx * a.scale, a.y0 + ty * a.scale);
+      // Směr na obrazovce (izometrie, pole 2 : 1) → směr v mapě shora (x doprava, y dolů).
+      const facing = this.scene.get(this.returnScene)?.player?.facing ?? 'south';
+      const [sx, sy] = FACING_VECTOR[facing] ?? FACING_VECTOR.south;
+      a.g.setRotation(Math.atan2(sy - sx / 2, sy + sx / 2));
+    }
+    if (this.worldDot) this.worldDot.g.setPosition(this.worldDot.x + tx * this.worldDot.scale, this.worldDot.y + ty * this.worldDot.scale);
   }
 
   closeCard() {

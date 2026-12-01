@@ -156,11 +156,17 @@ export const ALL_REGIONS_OPEN_FOR_TESTING = true;
 // Verdant Forest se otevře až po poražení Orčího válečníka v jeskyni Greenvale.
 export const REGION_REQUIREMENTS = {
   // seenFlag: hráč hlášku viděl – starosta pak mluví o povolení (InteriorScene.talkToMayorQuest).
-  'Verdant Forest': { flag: 'greenvaleCaveBossDefeated', seenFlag: 'verdantGateClosedSeen', text: 'Starosta uzavřel oblast, zajdi na radnici a zařiď si povolení.' }
+  // then: po porážce orka ještě rozhovor s Mágem (úkol Slova umírajícího) – platí, jen když je úkol přijatý.
+  'Verdant Forest': { flag: 'greenvaleCaveBossDefeated', seenFlag: 'verdantGateClosedSeen', text: 'Starosta uzavřel oblast, zajdi na radnici a zařiď si povolení.',
+    then: { flag: 'mageHistoryDone', ifFlag: 'mageHistoryAccepted', text: 'Starosta tě z Greenvale nepustí, dokud nepromluvíš s Mágem v Hvězdárně.' } }
 };
 export const regionRequirementMissing = (state, regionId) => {
   const req = REGION_REQUIREMENTS[regionId];
-  return req && !state?.flags?.[req.flag] ? req : null;
+  const flags = state?.flags ?? {};
+  if (!req) return null;
+  if (!flags[req.flag]) return req;
+  if (req.then && flags[req.then.ifFlag] && !flags[req.then.flag]) return req.then;
+  return null;
 };
 
 export function canTravelToRegion(state, destinationId) {

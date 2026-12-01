@@ -6,7 +6,7 @@ import { RARITY } from '../data/fishing.js';
 import { HERB_BY_ID, HERB_RARITY, HERB_SPECIALIZATIONS, HERB_TIER_LABEL, BIOMES, herbClass } from '../data/herbalism.js';
 import {
   normalizeHerbalism, herbSiteById, checkHerbSite, herbSiteStatus, bestSickle, herbSeconds, herbYieldRange, herbExtraChance,
-  herbSideChance, herbRareChances, harvestHerbSite, formatHerbWait, herbSpecialization, siteMain, seedBed
+  herbSideChance, herbMushroomChance, herbRareChances, harvestHerbSite, formatHerbWait, herbSpecialization, siteMain, seedBed
 } from '../systems/HerbalismSystem.js';
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
 import { cardText, cardButton, uiWindow, uiTitle, uiProgressBar } from '../ui/fantasyCard.js';
@@ -135,6 +135,12 @@ export default class HerbalismScene extends Phaser.Scene {
         this.line(X + 36, y, 'Vedlejší rostlina:', { bold: true });
         this.line(X + 250, y, chance > 0 ? `${side.name} – ${pct(chance)}` : tr("{name} – až od úrovně {level} a srpu {v}", { name: tr(side.name), level: tr(side.level), v: tr(HERB_TIER_LABEL[side.tier]) }),
           { color: chance > 0 ? '#cfd6de' : '#8d8378' });
+        y += 40;
+      }
+      const mushrooms = herbMushroomChance(s);
+      if (mushrooms > 0) {
+        this.line(X + 36, y, 'Houby:', { bold: true });
+        this.line(X + 250, y, `${itemName('forest_mushrooms')} – ${pct(mushrooms)}`, { color: '#cfd6de' });
         y += 40;
       }
       if (s.cultivated) {

@@ -230,9 +230,9 @@ export const CRAFT_QUESTS = {
     giver: 'Trhovkyně',
     description: 'Trhovkyně chystá snídaně pro hosty hostince a potřebuje pomoc. Suroviny prodává sama, uvařit je můžeš v Hostinské kuchyni nebo na sporáku.',
     returnTo: 'Odevzdej 3× Cestovní jídlo Trhovkyni (Tržiště – potraviny).',
-    reward: '10 zlata a 200 XP Vaření.',
+    reward: '15 zlata a 200 XP Vaření.',
     requires: ['greenvale_visit_healer'],
-    rewardGold: 10,
+    rewardGold: 15,
     rewardXp: { prof: 'cooking', amount: 200 },
     steps: [
       { kind: 'buy', item: 'flour', qty: 3, text: 'Kup 3× Mouku u Trhovkyně (Tržiště – potraviny).', target: { ...MARKET, interaction: true } },
@@ -290,7 +290,11 @@ export const CRAFT_QUESTS = {
     requires: ['greenvale_cook_fish'],
     rewardGold: 35,
     rewardXp: { prof: 'cooking', amount: 400 },
-    goals: [{ key: 'win:fed', need: 1, text: 'Sněz pokrm s účinkem (inventář, Použít) a vyhraj souboj, dokud účinek trvá', target: { type: 'meadow', label: 'Louka' } }],
+    goals: [
+      // Krok 1: sníst pokrm s trvajícím účinkem (pokrm, který jen léčí, nestačí). Aktivní pokrm při přijetí se počítá.
+      { key: 'eat:fed', need: 1, doneWith: 'win:fed', text: 'Sněz pokrm s účinkem – regenerace nebo bonus (Inventář → pokrm → Použít)' },
+      { key: 'win:fed', need: 1, text: 'Vyhraj souboj, dokud účinek jídla trvá', target: { type: 'meadow', label: 'Louka' } }
+    ],
     giverTarget: TAVERN,
     flags: flags('cookBattle'),
     dialog: {
@@ -473,7 +477,9 @@ export const CRAFT_QUESTS = {
     requires: ['greenvale_craft_jewel'],
     rewardGold: 35,
     rewardXp: { prof: 'crafting', amount: 400 },
-    goals: [{ key: 'craft:crafting:E01', need: 1, text: 'Vyrob Basic Soul Crystal na Soul Crystal Workbench v Hvězdárně', target: B('greenvale_observatory', 'Hvězdárna'), craftItem: 'basic_crystal',
+    // craftedOnly: počítá se jen krystal vyrobený po přijetí úkolu – Soul Crystaly v inventáři
+    // (5 od Mága za úvodní úkol, kořist) se nezapočítají (jako jediný úkol).
+    goals: [{ key: 'craft:crafting:E01', need: 1, text: 'Vyrob Basic Soul Crystal na Soul Crystal Workbench v Hvězdárně', target: B('greenvale_observatory', 'Hvězdárna'), craftItem: 'basic_crystal', craftedOnly: true,
       needs: [
         { item: 'mat_kristalovy_strep', qty: 1, text: 'Získej Křišťálový střep (lom – Krystalová puklina, Těžba 10, nebo kořist z monster)', target: quarry('N27', 'Lom – Krystalová puklina') },
         { item: 'fiber', qty: 1, kind: 'buy', text: 'Kup Vlákno u Obchodníka s látkami (Tržiště – zboží)', target: { ...WARES, interaction: true } }

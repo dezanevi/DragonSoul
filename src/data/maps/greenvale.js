@@ -93,10 +93,10 @@ export const GREENVALE_MAP = {
     '~^STTSSTTS^^^^:::::....TT,,,,,,,,,TSTSSSSSST....______##._#######_................_______..^~~~~~~~~~^^^^^^~~~~~~~',
     '~^SSTSSSST^ST.::::::::.ST,,,,,,,,,TSTRRTSTSS...._____###.#########.................______..^~~~~~~~~~~^^^^~~~~~~~~',
     '^^SSTTTST^^ST.::::::::....,,,,,,,,TSTTSTTSST....______##_##########################_____...^~~~~~~~~~~~~~~~~~~~~~~',
-    '^TT,,,,T^^TTT..::...::::::,,,,,,,,.......STT..T._____###_##########################_____.#DDDDDD~~~~~~~~~~~~~~~~~~',
-    '^T,,,,,^^TSTT..:..S.:::::::,,,,,,,______........______#############..._____#......###.#..#DDDDDD~~~~~~~~~~~~~~~~~~',
-    '^T,,,,,,TSSS..:..TS...::::::,,,,,,______::########################...._____#.......#######..^~~~~~~~~~~~~~~~~~~~~~',
-    '^S,,,,,,TTT..::.SSSTS.::::::,,,,,._____:::^^^###########_#########._________..........#.....^^~~~~~~~~~~~~~~~~~~~~',
+    '^TT,,..T^^TTT..::...::::::,,,,,,,,.......STT..T._____###_##########################_____.#DDDDDD~~~~~~~~~~~~~~~~~~',
+    '^T,,,..^^TSTT..:..S.:::::::,,,,,,,______........______#############..._____#......###.#..#DDDDDD~~~~~~~~~~~~~~~~~~',
+    '^T,,,...TSSS..:..TS...::::::,,,,,,______::########################...._____#.......#######..^~~~~~~~~~~~~~~~~~~~~~',
+    '^S,,,...TTT..::.SSSTS.::::::,,,,,._____:::^^^###########_#########._________..........#.....^^~~~~~~~~~~~~~~~~~~~~',
     '^,,,,,,,TS..::..SSSSS.....::,,,,..______::^FF..........__########.._________...............~~~~~~~~~~~~~~~~~~~~~~~',
     '^,,,,,,,..:::..TSSTTTTSTS.::::::.._____#::R~~.._______.___######..._____.......T........~~~~~~~~~~~~~~~~~~~~~~~~~~',
     '^,,,:::::::...TSSSTSSTSTT.:::.:::::_____::~~~.._______.....###.....____:...............~~~~~~^^~~~~~~~~~~~~~~~~~~~',
@@ -168,7 +168,10 @@ export const GREENVALE_MAP = {
   // width × height = půdorys, přes který se nedá projít.
   // door = pole, na kterém hráč stojí, když vchází dovnitř (klávesa E).
   buildings: [
-    {id: 'greenvale_town_hall', name: 'Radnice', x: 58, y: 45, width: 3, height: 2, collisionAspect: [2, 3], door: {x: 61, y: 45}},
+    {id: 'greenvale_town_hall', name: 'Radnice', x: 58, y: 45, width: 3, height: 2, door: {x: 61, y: 45},
+      // Ruční kolize podle spodního obrysu obrázku: hlavní budova (průčelí s dveřmi k JV na x 60,7)
+      // a levé křídlo (průčelí k JZ na y 48,5). Za radnicí (SZ a SV) se dá projít.
+      collisionRects: [{x: 56.4, y: 41.3, w: 4.1, h: 4.7}, {x: 56.4, y: 46.0, w: 3.1, h: 2.3}]},
     {id: 'greenvale_notice_board', name: 'Nástěnka', x: 60, y: 47, width: 1, height: 1},
     {id: 'greenvale_observatory', name: 'Hvězdárna', x: 65, y: 27, width: 4, height: 4, door: {x: 70, y: 30}},
     {id: 'greenvale_house_n2', name: 'Dům', x: 73, y: 38, width: 4, height: 4},
@@ -183,13 +186,13 @@ export const GREENVALE_MAP = {
     {id: 'greenvale_house_e1', name: 'Řemeslná dílna', x: 59, y: 33, width: 4, height: 4, door: {x: 62, y: 38}},
     {id: 'greenvale_tavern', name: 'Hostinec', x: 66, y: 45, width: 5, height: 4, door: {x: 72, y: 48}},
     {id: 'greenvale_alchemist', name: 'Alchymistický obchod', x: 53, y: 72, width: 5, height: 4, door: {x: 59, y: 74}},
-    {id: 'greenvale_house_green', name: 'Dům', x: 71, y: 57, width: 4, height: 3},
+    {id: 'greenvale_house_green', name: 'Dům', x: 71, y: 57, width: 4, height: 3, collisionAspect: [3, 4]}, // obrázek je otočený – kolize podle něj
     {id: 'greenvale_home_3', name: 'Dům léčitelky', x: 49, y: 47, width: 4, height: 3, door: {x: 54, y: 49}},
-    {id: 'greenvale_home_1', name: 'Dům', x: 49, y: 53, width: 4, height: 4, door: {x: 53, y: 56}},
+    {id: 'greenvale_home_1', name: 'Dům Bylinkářky', x: 49, y: 53, width: 4, height: 4, door: {x: 53, y: 56}},
     {id: 'greenvale_hunter_lodge', name: 'Lovecká chata', x: 35, y: 58, width: 4, height: 4, door: {x: 39, y: 61}},
     {id: 'greenvale_home_2', name: 'Dům', x: 41, y: 43, width: 4, height: 4, door: {x: 45, y: 46}},
     {id: 'greenvale_fishing_hut', name: 'Rybářská chata', x: 83, y: 53, width: 5, height: 4, door: {x: 87, y: 58}},
-    {id: 'greenvale_house_w1', name: 'Zelený dům', x: 68, y: 60, width: 3, height: 4, door: {x: 68, y: 64}},
+    {id: 'greenvale_house_w1', name: 'Zelený dům', x: 68, y: 60, width: 3, height: 4, collisionAspect: [4, 3], door: {x: 68, y: 64}}, // obrázek zrcadlený – kolize podle něj
     {id: 'greenvale_church', name: 'Kostel', x: 48, y: 62, width: 5, height: 5},
     {id: 'greenvale_house_e2', name: 'Statek', x: 74, y: 79, width: 4, height: 4},
     {id: 'greenvale_windmill', name: 'Větrný mlýn', x: 82, y: 76, width: 3, height: 3},
@@ -258,7 +261,7 @@ export const GREENVALE_MAP = {
     // Skály nalezišť v lomu (pole x, y; obarvené podle suroviny) – kolem každé 4 naleziště.
     ['oreRock',71,91,'N01'], ['oreRock',76,90,'N33'], ['oreRock',67,91,'N37'], ['oreRock',71,94,'N34'], ['oreRock',75,94,'N36'],
     ['oreRock',67,94,'N02'], ['oreRock',63,91,'N39'], ['oreRock',59,91,'N03'], ['oreRock',60,93,'N27'],
-    ['oreRock',5,118,'N16'], // Opuštěný lom
+    ['oreRock',5,118,'N16'], ['oreRock',8,117,'N33'], // Opuštěný lom
     ['plant',86.8,55.6,2], ['signpost',64.5,63.5,0],
     ['signpost',54.5,59.5,0], ['signpost',67.5,54.5,0]
   ],
@@ -299,6 +302,7 @@ export const GREENVALE_MAP = {
     // Opuštěný lom na jihozápadě: žíla vyřazená z hlavního lomu (nad úr. 10) a jediné
     // vzácné naleziště od úrovně 90 (jen jedno pole, bez skály).
     ...oreGroup('N16', 5, 118), // Ametystová dutina, úr. 18
+    ...oreGroup('N33', 8, 117), // Uhelná sloj, úr. 1 (uhlí do všech lomů)
     {deposit: 'N11', x: 2, y: 116, rare: true} // Žíla dračího železa, úr. 92 – vzácné, jedno naleziště
   ],
 

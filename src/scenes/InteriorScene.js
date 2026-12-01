@@ -4,6 +4,7 @@ import { tr } from '../i18n/lang.js';
 import { getSkill, chooseSkill, RESPEC_COST, SKILL_CHOICES_ENABLED, milestoneSkillId, restoreCost, restoreForgottenSkill } from '../systems/MonsterSkillSystem.js';
 import { openRespecPicker, openRestorePicker } from '../ui/skillChoice.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
+import { hunterTalk } from '../systems/HuntingSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { unlockRegion } from '../systems/RegionSystem.js';
 import { addItem, getItemCount, repairCost, repairTools } from '../systems/InventorySystem.js';
@@ -132,7 +133,7 @@ function questCraftNeeds(state) {
 }
 
 // Úkoly Mága po úvodní zkoušce (nabídka rozhovoru u Mága).
-const MAGE_QUESTS = ['greenvale_new_companion', 'greenvale_spell_song', 'greenvale_second_school'];
+const MAGE_QUESTS = ['greenvale_mage_history', 'verdant_follower_camp', 'greenvale_new_companion', 'greenvale_spell_song', 'greenvale_second_school'];
 // Řemeslné linie (data/craftQuests.js): úkoly postav v pořadí linie.
 const FISHER_QUESTS = ['greenvale_fish_dock', 'greenvale_fish_demand', 'greenvale_fish_rare'];
 const MINER_QUESTS = ['greenvale_mine_stone', 'greenvale_mine_iron', 'greenvale_mine_tin', 'greenvale_smith_ingot', 'greenvale_smith_weapon'];
@@ -278,7 +279,11 @@ const INTERIOR_DEFINITIONS = {
       { label: 'Šperkařský stůl', verb: 'vyrábět', rect: [110, 365, 280, 110], action: 'craft', station: 2 }
     ]
   },
-  greenvale_hunter_lodge: { title: 'Lovecká chata', image: IMAGES.cottage, spots: cottageSpots('Poutník') },
+  // Lovec: denní lovecké úkoly (HuntingSystem) – jeden za herní den.
+  greenvale_hunter_lodge: { title: 'Lovecká chata', image: IMAGES.cottage, spots: [
+    { label: 'Lovec', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'hunter' },
+    cottageSpots('Lovec')[1]
+  ] },
   // Bylinkářka (Sběr bylin): startovní srp, obchod s omezenou zásobou bylin, výkup, specializace.
   greenvale_home_1: {
     title: 'Dům Bylinkářky',
@@ -508,7 +513,7 @@ export default class InteriorScene extends Phaser.Scene {
       const r = toScreen(spot.rect);
       const zone = this.add.zone(r.x, r.y, r.w, r.h).setOrigin(0).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => {
-        if (this.dialogLines) return;
+        if (this.dialogLines || this.choiceObjects) return;
         highlight.clear();
         highlight.fillStyle(0xfff2c4, 0.1).fillRoundedRect(r.x, r.y, r.w, r.h, 14);
         highlight.lineStyle(4, 0xffd76a, 0.95).strokeRoundedRect(r.x, r.y, r.w, r.h, 14);
@@ -520,8 +525,13 @@ export default class InteriorScene extends Phaser.Scene {
         highlight.clear();
         this.hideSpotLabel();
       });
+      // Klik platí, jen když stisk i puštění byly na postavě / předmětu. Puštění myši po kliknutí
+      // na tlačítko nabídky (např. Odejít nad Bylinkářkou) nabídku znovu neotevře.
+      zone.on('pointerdown', () => { this.spotPressed = this.dialogLines || this.choiceObjects ? null : spot; });
       zone.on('pointerup', () => {
-        if (this.dialogLines || this.closing) return;
+        const pressed = this.spotPressed === spot;
+        this.spotPressed = null;
+        if (!pressed || this.dialogLines || this.choiceObjects || this.closing) return;
         highlight.clear();
         this.hideSpotLabel();
         this.useSpot(spot);
@@ -603,6 +613,10 @@ export default class InteriorScene extends Phaser.Scene {
       case 'mage': this.talkToMage(spot); break;
       case 'questGiver': this.talkQuestGiver(spot); break;
       case 'bard': this.talkToBard(spot); break;
+      case 'hunter':
+        this.showDialog('Lovec', hunterTalk(this.state));
+        SaveSystem.save(this.state);
+        break;
       default:
         // Obchodník: po rozhovoru se otevře jeho obchod (data/merchants.js).
         if (spot.shop) this.afterDialog = () => this.openMerchantShop(spot.shop);
@@ -650,7 +664,7 @@ export default class InteriorScene extends Phaser.Scene {
         }
       });
       this.showDialog(speaker, [
-        tr('Vítej ve Hvězdárně, {name}. Lovec z lesů a jeho věrný Dire Wolf – hvězdy mi o vás řekly.', { name }),
+        tr('Vítej ve Hvězdárně, {name}. Lovec z lesů a jeho věrný Dire Wolf – co mi neseš?', { name }),
         'Jak se tvůj vlk jmenuje?'
       ]);
       return;
@@ -670,10 +684,11 @@ export default class InteriorScene extends Phaser.Scene {
     this.afterDialog = () => this.afterQuestAccepted(INTRO_QUEST);
     this.showDialog(speaker, [
       ...(wolf && wolf.name !== 'Dire Wolf' ? [tr('{wolf} – dobré jméno pro věrného společníka.', { wolf: wolf.name })] : []),
-      'Tvůj vlk je dobrý lovecký pes. Skutečný krotitel ale umí víc: se Soul Crystalem si získá i divokou bytost.',
-      'Cítím v tobě jiskru magie – vítr tě poslouchá. Kouzla Vzduchu najdeš v souboji pod tlačítkem Kouzla (Q).',
-      'Na louce za Loveckou chatou krouží Air Elemental. Vlk ho musí zasáhnout, ty vyzkoušíš kouzlo a oslabený ti pak uvěří – ochočíš ho.',
-      'Tady máš Soul Crystal. V souboji tě povedu krok za krokem.',
+      // Hrdina přinesl střep, který našel při lovu v lese; Mág tuší, co to je.
+      'Ukaž mi, co jsi našel v lese… Tenhle střep není obyčejný kámen. Takové jsem viděl jen v nejstarších spisech.',
+      'Jestli je to, co si myslím, dokážeš s ním ochočit i divokou bytost. Jeho sílu vložíme do Soul Crystalu – tady jeden máš.',
+      'Cítím v tobě i jiskru magie – vítr tě poslouchá. Kouzla Vzduchu najdeš v souboji pod tlačítkem Kouzla (Q).',
+      'Na louce za Loveckou chatou krouží Air Elemental. Vlk ho musí zasáhnout, ty vyzkoušíš kouzlo a oslabený ti pak uvěří – ochočíš ho. V souboji tě povedu krok za krokem.',
       tr('Nový úkol: {title}.', { title: tr(QUESTS[INTRO_QUEST].title) })
     ]);
   }
@@ -684,6 +699,8 @@ export default class InteriorScene extends Phaser.Scene {
     SaveSystem.save(this.state);
     this.showDialog(speaker, [
       'Vítej zpátky – přenesl jsem tě sem, sotva krystal zazářil. Air Elemental je teď tvůj společník.',
+      'Takže je to pravda… střep tě poslouchá. Nečekal jsem, že to ještě někdy uvidím.',
+      'Musím zpátky ke spisům a ke hvězdám – potřebuju zjistit víc. Ty se zatím zabydli ve vesnici a o střepu nikomu neříkej.',
       'Monstra v partě uvidíš v kartě Party (P). Po souboji jsou ale unavená – zajdi za Liorou do Domu léčitelky u náměstí, vyléčí je.',
       'Ve vesnici tě čekají lidé s prací: Alchymista, Učednice v kovárně a Bylinkářka. Starosta Edric na radnici má vážnější úkol – ale až si získáš důvěru vesnice.',
       'Za odvahu ti dávám pět Soul Crystalů – ať můžeš krotit dál.',
@@ -770,8 +787,12 @@ export default class InteriorScene extends Phaser.Scene {
     } else if (status === QUEST_STATUS.active) {
       lines = [...quest.dialog.active, tr('Teď: {step}', { step: questStep(this.state, questId) })];
     } else if (status === QUEST_STATUS.ready) {
+      const trackedBefore = this.state.trackedQuest;
       completeQuest(this.state, questId);
       lines = [...quest.dialog.ready, tr('Úkol dokončen: {title}. Odměna: {reward}', { title: tr(quest.title), reward: tr(quest.reward) })];
+      // Úkol, který se po odevzdání zadal sám (např. Tábor ve Verdant Forest po Mágově vyprávění).
+      const next = this.state.trackedQuest;
+      if (next && next !== trackedBefore && QUESTS[next]) lines.push(tr('Nový úkol: {title} – {brief}', { title: tr(QUESTS[next].title), brief: tr(QUESTS[next].brief) }));
       // Druhá škola: hned po odevzdání volba živlu.
       if (this.state.flags?.secondSchoolPending) this.afterDialog = () => this.showSchoolChoice();
     } else {
@@ -1002,8 +1023,10 @@ export default class InteriorScene extends Phaser.Scene {
       SaveSystem.save(this.state);
       this.showDialog(speaker, [
         'Orčí válečník je poražen? Greenvale ti dluží díky.',
-        'Prokázal jsi, že jsi skutečný lovec. Cesta do Verdant Forest je pro tebe otevřená – brána do lesa je v jihovýchodním cípu Greenvale.',
-        tr('Úkol dokončen: Orčí hrozba. Odměna: {reward}', { reward: tr(QUESTS[CAVE_QUEST].reward) })
+        'Říkáš, že než zemřel, mluvil o nějakém Pánovi a o světle? A že chtěl tvůj kámen? To se mi vůbec nelíbí.',
+        'Takovým věcem rozumí jen Mág. Zajdi za ním do Hvězdárny – hned. Dokud s ním nepromluvíš, z Greenvale tě nepustím.',
+        tr('Úkol dokončen: Orčí hrozba. Odměna: {reward}', { reward: tr(QUESTS[CAVE_QUEST].reward) }),
+        tr('Nový úkol: {title} – {brief}', { title: tr(QUESTS.greenvale_mage_history.title), brief: tr(QUESTS.greenvale_mage_history.brief) })
       ]);
       this.refreshQuestMarker();
       return;
@@ -1011,7 +1034,9 @@ export default class InteriorScene extends Phaser.Scene {
 
     if (status === QUEST_STATUS.done) {
       this.showDialog(speaker, [
-        'Greenvale je díky tobě v bezpečí. Cesta do Verdant Forest je volná.'
+        getQuestStatus(this.state, 'greenvale_mage_history') === QUEST_STATUS.done
+          ? 'Greenvale je díky tobě v bezpečí. Cesta do Verdant Forest je volná.'
+          : 'Byl jsi už u Mága? Dokud s ním nepromluvíš, z Greenvale tě nepustím.'
       ]);
       return;
     }
@@ -1095,7 +1120,7 @@ export default class InteriorScene extends Phaser.Scene {
       ]);
       return;
     }
-    // Zatmavení → „Spíš v místní taverně…“ → rozednění; čas skočí na ráno, až je obrazovka černá.
+    // Zatmavení → „Spíš v místní taverně…“ → rozjasnění; čas skočí na ráno, až je obrazovka černá.
     let breakfast = null;
     this.playSleepTransition(() => {
       sleepUntilDawn(this.state);
@@ -1112,49 +1137,31 @@ export default class InteriorScene extends Phaser.Scene {
     });
   }
 
-  // Noc v hostinci: obrazovka potemní, objeví se text, pak svítání (teplé světlo a vycházející slunce).
-  // onDark běží v úplné tmě (posun času, uložení), onDone po rozednění. Vstup je mezitím blokovaný.
+  // Noc v hostinci: obrazovka potemní, objeví se text a pak se obrazovka zase rozjasní.
+  // onDark běží v úplné tmě (posun času, uložení), onDone po rozjasnění. Vstup je mezitím blokovaný.
   playSleepTransition(onDark, onDone) {
     this.sleepAnim = true;
     const depth = 7000;
-    const objects = [];
-    const add = (o) => { objects.push(o.setScrollFactor(0).setDepth(depth + objects.length)); return o; };
-    add(this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0).setOrigin(0).setInteractive());
-    const night = objects[0];
-    const dawn = add(this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0xff9a55, 0).setOrigin(0));
-    // Slunce se září (soustředné kruhy) vychází zpod spodního okraje.
-    const sun = add(this.add.container(GAME_WIDTH / 2, GAME_HEIGHT + 160));
-    [[260, 0.10], [190, 0.16], [130, 0.26], [80, 1]].forEach(([r, a]) => sun.add(this.add.circle(0, 0, r, r === 80 ? 0xffe2a0 : 0xffc070, a)));
-    sun.setAlpha(0);
-    const text = add(cardText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Spíš v místní taverně…', {
+    const night = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000, 0).setOrigin(0).setInteractive()
+      .setScrollFactor(0).setDepth(depth);
+    const text = cardText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Spíš v místní taverně…', {
       size: 44, color: '#ffe7ae', originX: 0.5, originY: 0.5, strokeThickness: 6
-    })).setAlpha(0);
+    }).setScrollFactor(0).setDepth(depth + 1).setAlpha(0);
     const finish = () => {
-      objects.forEach((o) => o.destroy());
+      night.destroy();
+      text.destroy();
       this.sleepAnim = false;
       this.input.keyboard.resetKeys();
       this.ignoreKeysUntil = performance.now() + 250;
       onDone?.();
     };
-    const sunFrom = sun.y;
-    const sunTo = GAME_HEIGHT * 0.66;
     this.tweens.chain({
       tweens: [
         { targets: night, fillAlpha: 1, duration: 900, ease: 'Sine.easeIn' },
         { targets: text, alpha: 1, duration: 600, onComplete: () => onDark?.() },
         { targets: text, alpha: 0, duration: 600, delay: 1700 },
-        // Svítání: tma řídne do teplé oranžové a slunce vychází.
-        { targets: { t: 0 }, t: 1, duration: 1500, ease: 'Sine.easeOut', onUpdate: (tw, o) => {
-          night.fillAlpha = 1 - 0.65 * o.t;
-          dawn.fillAlpha = 0.45 * o.t;
-          sun.setAlpha(o.t).setY(sunFrom + (sunTo - sunFrom) * o.t);
-        } },
-        // Den: světlo se rozplyne.
-        { targets: { t: 1 }, t: 0, duration: 900, delay: 300, onUpdate: (tw, o) => {
-          night.fillAlpha = 0.35 * o.t;
-          dawn.fillAlpha = 0.45 * o.t;
-          sun.setAlpha(o.t);
-        }, onComplete: finish }
+        // Ráno: tma se rozplyne.
+        { targets: night, fillAlpha: 0, duration: 1400, ease: 'Sine.easeOut', onComplete: finish }
       ]
     });
   }

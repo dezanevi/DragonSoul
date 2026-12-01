@@ -9,7 +9,8 @@
 //   fish, fish:better (neobvyklá a lepší ryba), mine:<surovina>, herb:<rostlina>, herb:farm (statek),
 //   craft:<profese>:<recept>, craft:crafting:jewel (prsten / amulet), use:<profese>:<recept>,
 //   sold:<předmět>, sell:<obchod>, sell:jewel, sell:fishDemand (denní poptávka Rybáře),
-//   equip (nasazená výbava), win:fed (vyhraný souboj s aktivním jídlem)
+//   equip (nasazená výbava), eat:fed (snědený pokrm s trvajícím účinkem),
+//   win:fed (vyhraný souboj s aktivním jídlem)
 
 export function countQuestEvent(state, key, qty = 1) {
   const n = Number(qty) || 0;

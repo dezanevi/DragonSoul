@@ -17,7 +17,7 @@ import { getItemCount, removeItem, addItem, INVENTORY_PAGE_SIZE, isToolEquipped,
 import { professionXpMultiplier, craftXpFactor } from './AlchemySystem.js';
 
 const MAX_LEVEL = 100;
-const MAX_FREE_TRAINING = 510;
+const MAX_FREE_TRAINING = 99; // volné body z Výcvikového závaží nejvýš do 99
 
 // Kvůli testování se znají všechny recepty (řemeslnice a úkoly zatím nejsou).
 export const ALL_CRAFTING_KNOWN_FOR_TESTING = true;
@@ -144,8 +144,8 @@ export function useCraftedItem(state, recipeId, now = Date.now()) {
     const party = (state.party ?? []).filter((m) => (Number(m.unspentTrainingPoints) || 0) < MAX_FREE_TRAINING);
     if (!party.length) return { ok: false, message: 'Monstra v partě mají plno volných tréninkových bodů.' };
     const target = party.sort((a, b) => (Number(a.unspentTrainingPoints) || 0) - (Number(b.unspentTrainingPoints) || 0))[0];
-    target.unspentTrainingPoints = Math.min(MAX_FREE_TRAINING, (Number(target.unspentTrainingPoints) || 0) + 3);
-    return { ok: true, message: `${target.name}: +3 tréninkové body (volné ${target.unspentTrainingPoints}).` };
+    target.unspentTrainingPoints = Math.min(MAX_FREE_TRAINING, (Number(target.unspentTrainingPoints) || 0) + 1);
+    return { ok: true, message: `${target.name}: +1 tréninkový bod (volné ${target.unspentTrainingPoints}).` };
   }
 
   return { ok: false, message: 'Tento předmět se nasazuje jako výbava nebo leží v inventáři jako nástroj.' };

@@ -7,8 +7,10 @@
 // hero = ploché body hrdiny (Intelekt, Spell Power, Charisma, Štěstí, Rychlost),
 // pct = velitelský bonus všem monstrům v partě v % (Magický útok, Magická odolnost).
 export const ENCHANT_STATS = [
-  { id: 'intellect', label: 'Intelekt', values: [1, 2, 3, 4, 5] },
-  { id: 'spellPower', label: 'Spell Power', values: [1, 2, 3, 4, 5] },
+  // Intelekt (přičítá se do Spell Power 1 : 1) jen na prsten, helmu a zbroj, Spell Power jen na zbraň,
+  // štít a amulet (vyvážení: na všech 8 kusech by daly až +40 SP a kouzlo hrdiny ×2).
+  { id: 'intellect', label: 'Intelekt', values: [1, 2, 3, 4, 5], slots: ['ring', 'helmet', 'armor'] },
+  { id: 'spellPower', label: 'Spell Power', values: [1, 2, 3, 4, 5], slots: ['weapon', 'shield', 'amulet'] },
   { id: 'aether', label: 'Magický útok', values: [2, 4, 6, 8, 10], pct: true },
   { id: 'resolve', label: 'Magická odolnost', values: [2, 4, 6, 8, 10], pct: true },
   { id: 'charisma', label: 'Charisma', values: [1, 2, 3, 4, 5] },

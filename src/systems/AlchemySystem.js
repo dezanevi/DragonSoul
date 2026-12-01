@@ -149,6 +149,13 @@ const injuredFirst = (party) =>
   party.filter((m) => m.stats && m.currentHp > 0 && m.currentHp < m.stats.vitality)
     .sort((a, b) => (b.stats.vitality - b.currentHp) - (a.stats.vitality - a.currentHp));
 
+// Cíl léčení: vybrané monstrum v partě (targetIndex, jen zraněné a živé), jinak nejvíc zraněné.
+const healTarget = (party, targetIndex) => {
+  const chosen = targetIndex != null ? party[targetIndex] : null;
+  if (chosen?.stats && chosen.currentHp > 0 && chosen.currentHp < chosen.stats.vitality) return chosen;
+  return injuredFirst(party)[0];
+};
+
 // Alchymická zručnost: číselné účinky lektvarů (léčení, mana, regenerace, posílení, odolnost,
 // poškození vrhacích směsí) × (1 + talent). Doba trvání se nemění.
 export function potionEffect(state, effect) {
@@ -191,7 +198,7 @@ function setLasting(state, recipe, e, now) {
 }
 
 // Použití mimo souboj (inventář). Vrací { ok, message }.
-export function useAlchemyOutside(state, recipeId, now = Date.now()) {
+export function useAlchemyOutside(state, recipeId, now = Date.now(), targetIndex = null) {
   normalizeAlchemy(state);
   const recipe = ALCHEMY_BY_ID[recipeId];
   const e = potionEffect(state, recipe?.effect);
@@ -199,7 +206,7 @@ export function useAlchemyOutside(state, recipeId, now = Date.now()) {
   const party = state.party ?? [];
   const parts = [];
   if (e.heal) {
-    const target = injuredFirst(party)[0];
+    const target = healTarget(party, targetIndex);
     if (target) parts.push(`${target.name} +${healMonster(target, e.heal)} HP`);
   }
   if (e.healAll) {
