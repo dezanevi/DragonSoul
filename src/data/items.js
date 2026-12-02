@@ -566,7 +566,7 @@ const ICONS11 = {
   herb_sickle: 58, silver_herb_sickle: 59,
   // kuchyňské suroviny a maso
   salt: 63, flour: 64, vegetables: 65,
-  meat_boar: 66, meat_beast: 67, meat_wolf: 68, meat_bird: 69, meat_venison: 70, meat_bear: 71, meat_reptile: 72,
+  meat_boar: 68, meat_beast: 67, meat_wolf: 66, meat_bird: 69, meat_venison: 70, meat_bear: 71, meat_reptile: 72,
   meat_aquatic: 73, meat_rare_flyer: 74, meat_wyvern: 75, kraken_tentacle: 76, meat_moon_venison: 77, behemoth_shoulder: 78,
   // mezivýrobky Vaření
   cm_fish_stock: 79, cm_meat_stock: 80, cm_dried_spice: 81, cm_preserved_fish: 82, cm_fire_extract: 83,

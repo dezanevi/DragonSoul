@@ -66,6 +66,22 @@ function rawSupply(region) {
   return supply;
 }
 
+// Dovednost, ze které předmět pochází (XP za objednávky): výrobek receptu → jeho řemeslo,
+// ryba → rybolov, ruda/kámen → těžba, bylina → sběr bylin. Jinak (drop monster, zboží obchodů) null.
+const professionCache = new Map();
+export function itemProfession(itemId) {
+  if (professionCache.has(itemId)) return professionCache.get(itemId);
+  let prof = null;
+  for (const [id, book] of Object.entries(RECIPE_BOOKS)) {
+    if (book.all.some((recipe) => book.outputId(recipe) === itemId)) { prof = id; break; }
+  }
+  if (!prof && LOCATIONS.some((loc) => itemId in (loc.table ?? {}))) prof = 'fishing';
+  if (!prof && [...DEPOSITS, ...SPECIAL_DEPOSITS].some((dep) => dep.main === itemId || (dep.sides ?? []).includes(itemId) || itemId in (dep.table ?? {}))) prof = 'mining';
+  if (!prof && [...HERB_SITES, ...SPECIAL_HERB_SITES].some((site) => [site.main, site.side, site.guaranteed].includes(itemId) || itemId in (site.table ?? {}))) prof = 'herbalism';
+  professionCache.set(itemId, prof);
+  return prof;
+}
+
 // Vše dosažitelné v regionu pro hráče (výrobky jen ze známých receptů):
 // Map itemId → { pace, recipe? } – recipe u výrobku (výtěžnost recipe.qty).
 export function regionSupply(state, region) {

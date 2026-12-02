@@ -5,12 +5,14 @@ import { GAME_WIDTH } from '../config.js';
 import { TAB_STRIP } from './cardTabBar.js';
 import { QUESTS, trackedQuest, questStep, questProgress, getQuestStatus, QUEST_STATUS } from '../systems/QuestSystem.js';
 import { trackedOrders } from '../systems/DiplomacySystem.js';
+import { trackedHunt } from '../systems/HuntingSystem.js';
 import { getItem } from '../data/items.js';
 
 // Sledovaný úkol v HUD (svět): vpravo nahoře pod lištou karet – název, co teď dělat a postup
 // (ukazatel „2 / 3“). Klik otevře kartu Úkoly. Pod ním (nebo sám, když se úkol nesleduje) panel
 // Objednávky obchodu: každá přijatá objednávka vlastního obchodu – zboží, kolik máš (sklad obchodu
-// + inventář) a zbývající dny. Je tam, dokud je nějaká objednávka aktivní. Bez obojího se schová.
+// + inventář) a zbývající dny. Je tam, dokud je nějaká objednávka aktivní. Nad objednávkami je
+// denní lovecký úkol Lovce (druh, min. úroveň, postup; platí do půlnoci). Bez všeho se schová.
 // Překresluje se jen při změně (refresh se volá s HUD party).
 
 const W = 430;
@@ -25,9 +27,19 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
   const dayWord = (n) => (n === 1 ? tr('zbývá 1 den') : n >= 2 && n <= 4 ? tr('zbývají {n} dny', { n }) : tr('zbývá {n} dní', { n }));
 
   // Panel objednávek od výšky top. Vrací spodní okraj.
-  const drawOrders = (orders, top) => {
+  const drawOrders = (orders, top, hunt = null) => {
     const rows = [];
     let h = 34;
+    if (hunt) {
+      const { quest, name: species, ready } = hunt;
+      const name = cardText(scene, X + 16, top + h, `${tr(species)} (${tr('úr. {level}+', { level: quest.minLevel })}) ${Math.min(quest.progress, quest.qty)} / ${quest.qty}`,
+        { size: 18, bold: true, color: ready ? '#7fd67a' : '#ffe7ae', wrap: W - 32 });
+      h += name.height + 2;
+      const info = cardText(scene, X + 16, top + h, `${tr('Lovec')} · ${ready ? tr('připraveno k odevzdání') : tr('platí do půlnoci')}`,
+        { size: 16, color: '#cfe2f5', wrap: W - 32 });
+      h += info.height + 8;
+      rows.push(name, info);
+    }
     for (const { order, have, daysLeft } of orders) {
       const ready = have >= order.qty;
       const name = cardText(scene, X + 16, top + h, `${tr(getItem(order.itemId)?.name ?? order.itemId)} ${Math.min(have, order.qty)} / ${order.qty}`,
@@ -42,14 +54,15 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
     const g = scene.add.graphics();
     roundBox(g, X, top, W, h, 0x08111d, 0.72, 0x8a6a30, 0.9, 2, 12);
     container.add(g);
-    container.add(cardText(scene, X + 16, top + 16, 'Objednávky obchodu', { size: 15, bold: true, color: '#cdbb8a', originY: 0.5 }));
+    const header = hunt && orders.length ? 'Lovecký úkol a objednávky' : hunt ? 'Denní lovecký úkol' : 'Objednávky obchodu';
+    container.add(cardText(scene, X + 16, top + 16, header, { size: 15, bold: true, color: '#cdbb8a', originY: 0.5 }));
     container.add(rows);
     return top + h;
   };
 
-  const draw = (questId, orders) => {
+  const draw = (questId, orders, hunt) => {
     container.removeAll(true);
-    if (!questId) { drawOrders(orders, Y); return; }
+    if (!questId) { drawOrders(orders, Y, hunt); return; }
     const quest = QUESTS[questId];
     const ready = getQuestStatus(state, questId) === QUEST_STATUS.ready;
     const progress = questProgress(state, questId);
@@ -85,7 +98,7 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
       zone.on('pointerdown', (pointer, lx, ly, event) => { event?.stopPropagation?.(); onClick(questId); });
       container.add([glow, zone]);
     }
-    if (orders.length) drawOrders(orders, Y + h + 10);
+    if (orders.length || hunt) drawOrders(orders, Y + h + 10, hunt);
   };
 
   const refresh = (force = false) => {
@@ -94,17 +107,19 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
     const status = quest ? getQuestStatus(state, questId) : null;
     if (!quest || status === QUEST_STATUS.done) questId = null;
     const orders = trackedOrders(state);
-    if (!questId && !orders.length) {
+    const hunt = trackedHunt(state);
+    if (!questId && !orders.length && !hunt) {
       if (last !== '') { container.removeAll(true); last = ''; }
       container.setVisible(false);
       return;
     }
     container.setVisible(!hidden);
     const questSig = questId ? `${questId}|${status}|${questStep(state, questId)}|${questProgress(state, questId)?.text ?? ''}` : '-';
-    const sig = `${questSig}#${orders.map((o) => `${o.order.id}:${o.have}:${o.daysLeft}`).join(',')}`;
+    const huntSig = hunt ? `${hunt.quest.day}:${hunt.quest.species}:${hunt.quest.progress}/${hunt.quest.qty}` : '-';
+    const sig = `${questSig}#${huntSig}#${orders.map((o) => `${o.order.id}:${o.have}:${o.daysLeft}`).join(',')}`;
     if (!force && sig === last) return;
     last = sig;
-    draw(questId, orders);
+    draw(questId, orders, hunt);
   };
 
   refresh(true);

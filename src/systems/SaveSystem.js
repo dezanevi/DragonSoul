@@ -231,6 +231,8 @@ data.unlockedRegions = normalizeUnlockedRegions(
         openSkillChoices(monster);
 
         if (migrateTrainingPoints(monster)) trainingMigrated = true;
+        // Stavy ze soubojů mimo souboj nepřetrvávají (starší hry: zaseknuté omráčení / otrava).
+        if (monster.statusEffects?.length) monster.statusEffects = [];
       }
       // Rozpracovaný úkol Trénink (přidělit bod): výchozí stav podle převedených bodů.
       if (trainingMigrated && data.flags?.trainingAccepted && !data.flags?.trainingDone && !data.flags?.trainingSpent) {

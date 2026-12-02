@@ -1,7 +1,7 @@
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { cardText, cardButton, nineImage } from './fantasyCard.js';
 import { goldText } from './goldText.js';
-import { getSkill, getSkillChoiceIds, RESPEC_COST, RESPEC_LEVELS, milestoneSkillId, skillOrigin, restoreCost } from '../systems/MonsterSkillSystem.js';
+import { getSkill, getSkillChoiceIds, RESPEC_COST, RESPEC_LEVELS, milestoneSkillId, skillOrigin, restoreCost, skillHealAmount } from '../systems/MonsterSkillSystem.js';
 import { elementName } from '../systems/ElementSystem.js';
 import { tr } from '../i18n/lang.js';
 
@@ -13,7 +13,7 @@ const CATEGORY = { physical: 'Fyzický útok', magical: 'Magický útok', healin
 // Odhad účinku mimo souboj (bez cíle): útok = síla + ½ Útoku / Magické síly × zásahy.
 export function skillEffectText(monster, skill) {
   if (!skill) return '';
-  if (skill.category === 'healing') return tr('léčí {v} HP', { v: tr(Math.max(1, skill.power ?? 0)) });
+  if (skill.category === 'healing') return tr('léčí {v} HP', { v: tr(skillHealAmount(skill, monster?.stats?.aether)) });
   if (skill.category === 'buff') {
     const amount = Number(skill.effect?.amount) || 0;
     return amount ? tr('posílení +{v} na {d} tahy', { v: tr(amount), d: tr(Math.max(1, Math.floor(Number(skill.effect?.duration) || 1))) }) : tr('posílení');
@@ -148,10 +148,10 @@ export function openForgetPicker(scene, { monster, newSkill, onPick, onClose }) 
 
 const ownedMonsters = (state) => [...(state.party ?? []), ...(state.monsterStorage ?? [])];
 
-// Přeučení u strážného: monstrum (úroveň 10+) → milník 10/20/40/80 → okno 1 ze 4.
+// Přeučení u strážného: jen monstrum z aktivní party (úroveň 10+), ne z úschovny → milník 10/20/40/80 → okno 1 ze 4.
 // onPick(monster, level, skillId, close).
 export function openRespecPicker(scene, { state, onPick, onClose }) {
-  const rows = ownedMonsters(state).filter((m) => (Number(m.level) || 1) >= 10).map((monster) => ({
+  const rows = (state.party ?? []).filter((m) => (Number(m.level) || 1) >= 10).map((monster) => ({
     label: tr('{name} (úr. {level})', { name: tr(monster.name), level: monster.level }),
     run: (close) => {
       close();
@@ -171,9 +171,9 @@ export function openRespecPicker(scene, { state, onPick, onClose }) {
   }));
   return openListModal(scene, {
     title: 'Přeučit schopnost monstra',
-    subtitle: 'Vyber monstrum. Přeučit jde schopnost úrovně 10, 20, 40 a 80 (50 / 100 / 200 / 400 zlata).',
-    empty: 'Žádné monstrum zatím nemá úroveň 10.',
-    rows, onClose
+    subtitle: 'Vyber monstrum z aktivní party. Přeučit jde schopnost úrovně 10, 20, 40 a 80 (50 / 100 / 200 / 400 zlata).',
+    empty: 'Žádné monstrum v aktivní partě zatím nemá úroveň 10. Monstra z úschovny přeučit nejde.',
+    rows, onClose, w: 1280
   });
 }
 

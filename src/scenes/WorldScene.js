@@ -36,7 +36,7 @@ const OBJECT_LABELS = {
   tree: 'Strom', spruce: 'Smrk', rock: 'Kámen', bush: 'Keř', plant: 'Rostlina',
   stump: 'Pařez', signpost: 'Rozcestník', fenceX: 'Plot', fenceY: 'Plot'
 };
-import { BUILDING_SPRITES, buildingTextureKey } from '../entities/buildingSprites.js';
+import { BUILDING_SPRITES, buildingTextureKey, v2TextureKey } from '../entities/buildingSprites.js';
 import { createIsoProjection, ISO_TILE_WIDTH, ISO_TILE_HEIGHT } from '../world/iso.js';
 import { pickTerrainVariant, terrainPlacement } from '../world/terrainTiles.js';
 import { OBJECT_VARIANTS, SHEET_SCALE, objectTextureKey } from '../entities/objectSprites.js';
@@ -1312,8 +1312,11 @@ export default class WorldScene extends Phaser.Scene {
         (building.y + building.height / 2) * TILE_SIZE
       );
 
-      const sprite = BUILDING_SPRITES[building.id];
-      const key = buildingTextureKey(building.id);
+      // Budova z editoru terénu (jiné regiony): sprite = { file, scale, flipX, offsetX, offsetY }.
+      const sprite = building.sprite
+        ? { pixelScale: building.sprite.scale, flipX: building.sprite.flipX, offsetX: building.sprite.offsetX ?? 0, offsetY: building.sprite.offsetY ?? 0 }
+        : BUILDING_SPRITES[building.id];
+      const key = building.sprite ? v2TextureKey(building.sprite.file) : buildingTextureKey(building.id);
 
       let image = null;
       if (sprite && this.textures.exists(key)) {
@@ -1667,6 +1670,18 @@ export default class WorldScene extends Phaser.Scene {
         this.showWorldMessage('Tvoje monstra jsou vyčerpaná. Nech je vyléčit u Liory v domě léčitelky (nebo si odpočiň v hostinci).');
         return;
       }
+      // Slabší parta než doporučená úroveň: první E jen varuje, vstoupit jde druhým E (do 8 s).
+      const recommended = story.caveBattle?.recommendedLevel ?? 0;
+      const strongest = Math.max(0, ...(this.state.party ?? []).filter((m) => m.currentHp > 0).map((m) => Number(m.level) || 1));
+      const now = this.time.now;
+      if (strongest < recommended && !(this.caveWarning?.quest === story.id && now - this.caveWarning.at < 8000)) {
+        this.caveWarning = { quest: story.id, at: now };
+        this.showWorldMessage(tr('Pozor! Stoupenci uvnitř mají úroveň {levels}, tvoje nejsilnější monstrum má úroveň {level}. Souboj bude velmi těžký. Zmáčkni E znovu, pokud chceš přesto vstoupit.', {
+          levels: story.caveBattle.levelLabel ?? String(recommended), level: strongest
+        }));
+        return;
+      }
+      this.caveWarning = null;
       this.startBattle({ type: 'story_cave', quest: story.id, backdrop: backdropForRegion(this.state.region || 'Greenvale') });
       return;
     }
@@ -1858,6 +1873,12 @@ export default class WorldScene extends Phaser.Scene {
         x: (arrivalGate.x + 0.5) * TILE_SIZE,
         y: (arrivalGate.y + 0.5) * TILE_SIZE
       };
+    }
+    // Brána bez zpáteční brány v cílové oblasti (např. Sandwraith Wastes → Stonehelm Range):
+    // výchozí bod mapy, ne uložená poloha z předchozí oblasti.
+    if (arrivalFrom) {
+      this.state.worldLayoutVersion = WORLD_LAYOUT_VERSION;
+      return spawn;
     }
 
     // Odchod z interiéru: hráč stojí na poli dveří budovy.

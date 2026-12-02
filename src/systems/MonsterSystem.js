@@ -523,6 +523,8 @@ export function tryCaptureMonster(
 }
 
 export function addMonsterToCollection(save, monster) {
+  // Stavy ze souboje (omráčení, otrava…) si ochočené monstrum neodnáší.
+  if (monster) monster.statusEffects = [];
   // Noční posílení divokého monstra (BattleScene) po ochočení neplatí – běžné statistiky.
   if (monster?.nightBuff) {
     const species = getMonsterSpecies(monster.speciesId);

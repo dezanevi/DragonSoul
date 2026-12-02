@@ -149,6 +149,7 @@ export const EN_UI = {
   "Ty (šipka = směr)": "You (arrow = direction)",
   "Cesta do jiné oblasti": "Way to another area",
   "Najeď myší na značku – ukáže se popis.": "Hover over a marker to see what it is.",
+  "Pravé tlačítko: zpět na mapu světa.": "Right click: back to the world map.",
   "Byliny: {name} – {herb} (úr. {level})": "Herbs: {name} – {herb} (lvl {level})",
   "Těžba: {name} (úr. {level})": "Mining: {name} (lvl {level})",
   "Rybolov: {name} (úr. {level})": "Fishing: {name} (lvl {level})",

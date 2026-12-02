@@ -27,6 +27,36 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 
 ### Opraveno a upraveno – úkoly z dokumentu (1. 12.)
 
+- Skyreach Citadel – město: 56 budov z editoru terénu (chrám, radnice, dva hostince, kovárny, alchymisté, hvězdárna, stáj, sklad, mlýn, domy, stánky, kašna, studny, nástěnky) je přímo v mapě. Budovy mají kolize podle obrázku, radnice ruční kolizi hlavní budovy i křídla jako v Greenvale. Zatím jsou bez dveří a interiérů. Dlažby ubylo asi o pětinu (2035 → 1623 polí): kolem domů zůstal chodník, hlavní ulice zůstaly a náměstí před radnicí je celé vydlážděné. Jinde jsou místo dlažby zahrady a parky se 65 stromy a podél dlažby a u domů keře a květiny. Budovy sady v2 sdílejí v jiných regionech jednu texturu na obrázek (building.sprite). Rozmístění z editoru je zálohované v tools/skyreach-terrain-editor.json a z editoru odebrané, aby se budovy nekreslily dvakrát. Skript: tools/skyreach-city.mjs.
+
+- Mapa světa: regiony nemají stálý rámeček, ohraničení ukáže jen najetí myší. Pravé tlačítko myši v náhledu oblasti vrátí na mapu světa (nápověda vpravo dole). Na mapě světa pravé tlačítko náhled neotevírá. V moři v okolí regionů je pár decentních ostrůvků: písečné pobřeží a tlumená mělčina, uvnitř louka a les. Ostrůvky se k regionům, daleko od nich i k okraji mapy plynule ztenčí a zmizí, takže nejsou useknuté. Jsou jen kulisa a vypadají při každém otevření stejně. CZ i EN.
+
+- Greenvale: modrý kvetoucí keř u východní stěny kostela stál uvnitř obrázku kostela a kreslil se přes jeho zeď. Keř je odstraněný.
+
+- Přeučení schopnosti monstra u strážného na radnici jde jen u monster z aktivní party, monstra z úschovny se v nabídce neukazují. Podtitul to uvádí, okno je širší, aby se text vešel na jeden řádek. Když nikdo v partě nemá úroveň 10, okno to napíše. Vrácení zapomenuté schopnosti funguje dál i pro úschovnu. CZ i EN.
+
+- Hvězdárna (Greenvale) má JZ variantu: obrázek je zrcadlený, takže hlavní vchod se znakem knihy je na jihozápadní straně. Vchod do budovy (pole dveří) se přesunul z východu (70, 30) na jihozápad (68, 32), na cestu pod hvězdárnou. Odchod z interiéru staví hrdinu na nové pole dveří.
+
+- Magický kámen i ve Verdant Forest (54, 51), u křižovatky cest uprostřed mapy.
+- Magická síla zesiluje léčení. Léčivá schopnost monstra léčí sílu schopnosti + ½ Magické síly, stejně jako magický útok (např. Léčivý puls 8 + ½ × 42 = 29 HP). Léčivé kouzlo hrdiny léčí svůj základ + ½ síly kouzel (Spell Power), stejně jako útočná kouzla. Odhady v souboji, v kartě Parta a ve výběru schopnosti ukazují novou hodnotu. Kniha kouzel u léčení ukazuje „(teď ~X)“. Popis Magické síly zmiňuje léčení. CZ i EN.
+
+- Magické kameny jsou v mapách podle editoru: Greenvale (100, 118), Frostlands (57, 63), Stonehelm Range (56, 51), Sandwraith Wastes (59, 31), Azure Coast (46, 58) a Skyreach Citadel (53, 59). E nebo klik zblízka kámen aktivuje, aktivovaný kámen nabídne teleport zdarma ke všem ostatním aktivovaným kamenům, i do jiné oblasti. Verdant Forest kámen zatím nemá.
+
+- Důvěra (bond) 100 – Soulbound je trvalá: monstrum, které dosáhne 100, už o důvěru nepřijde (prohraný souboj −2 ani omdlení −1 se neuplatní). Pod 100 se důvěra buduje i ztrácí jako dosud.
+
+- Kořist – „Udělat místo“: výběr věci k zahození už sám neotevírá potvrzení. Tlačítka reagují na stisk, takže puštění myši dopadlo na buňku pod kurzorem a nabídlo zahodit náhodný stack, a po „Zpět“ znovu. Buňka teď zahodí jen po celém kliknutí (stisk i puštění na stejné buňce).
+
+- Mapa světa: Mystic Isles a Dragon's Nest jsou o sloupec blíž k Sandwraith Wastes (mřížka [1, 2] a [2, 2]). Jejich automaticky generované mapy mají brány podle nové polohy. Pozadí mapy světa je moře (barva vodní dlaždice). Regiony jsou klikací: najetí myší zvýrazní rámeček, klik otevře náhled oblasti stejně jako u aktuální oblasti (terén, brány, objevená sběrná místa, nadpis „… – náhled“, bez šipky hrdiny). Tlačítko „◂ Oblast“ vrátí náhled oblasti, kde hrdina je. CZ i EN.
+
+- Nové oblasti z editoru map (2. 12.): Sandwraith Wastes, Azure Coast a Skyreach Citadel mají ručně kreslené mapy podle kostry z editoru (tools/*-sketch.txt, tools/region-from-sketch.mjs). Jsou to poušť s městem uprostřed a oázami, pobřeží s přístavním městem a molem a citadela na náhorních loukách s řekou. Louky setkání mají monstra podle schváleného plánu výskytu: Sandwraith Wastes úr. 30–40 (5 oáz), Azure Coast úr. 40–50 (8 pobřežních luk), Skyreach Citadel úr. 45–58 (6 nebeských luk). Úroveň roste se vzdáleností od vstupní brány, nejodlehlejší louka má vzácná monstra. Molo na jihovýchodě Azure Coast je plavba lodí na Mystic Isles. Oblasti jsou průchozí hned. CZ i EN názvy luk.
+- Verdant Forest: zapracované úpravy z editoru. Jižní a jihovýchodní moře je zasypané loukou, přibyla řeka na východ a nové cesty. Nová Jihovýchodní louka (úr. 22–24) má zónu setkání. Rybolov Horské jezero je přesunutý k nové řece (106, 59).
+- Stonehelm Range: zapracované úpravy z editoru. Západní moře je zasypané kamenitou sutí, molo a lodní brána do Sandwraith Wastes zmizely. Brána ze Sandwraith Wastes do Stonehelm (severovýchodní roh pouště) vede na výchozí bod Stonehelm.
+- Přechod branou do oblasti, která nemá zpáteční bránu, staví hráče na výchozí bod mapy (dřív na uloženou pozici z předchozí oblasti).
+
+- Lovecká chata: úkol První lov (lovecká zkouška) zadává Lovec v Lovecké chatě, už ne Lovec v hostinci. Ten teď do chaty posílá. Po odevzdání Prvního lovu dává Lovec denní lovecké úkoly, dřív je dával i bez zkoušky. Denní úkol platí do půlnoci. Splněný úkol nepropadá, dokud si hráč nevyzvedne odměnu. HUD ho ukazuje vpravo nahoře v panelu s objednávkami („Wild Boar (úr. 2+) 1 / 4 · Lovec · platí do půlnoci“). Odměna je nově i 25 XP Diplomacie.
+- Objednávky obchodu dávají kromě XP Diplomacie i XP dovednosti, ze které zboží pochází. Je to 4× XP Diplomacie objednávky, takže běžná objednávka dá 25 XP Diplomacie a 100 XP. Jídlo jde do Vaření, lektvary do Alchymie, kovové výrobky do Kovářství, kůže a šperky do Řemeslnictví, ryby do Rybolovu, rudy do Těžby a byliny do Sběru bylin. Zboží z obchodů a drop z monster dává jen Diplomacii. Nabídka i přijatá objednávka to ukazují („25 XP Diplomacie + 100 XP Vaření“).
+- Opravené ikony: Kančí maso a Vlčí maso měly ikony prohozené.
+
 - Pečená plotice stojí u Výčepní 10 zlata místo 15 (suroviny stojí 9).
 - Sběr bylin: na divokých lesních nalezištích je 20% šance na Lesní houby navíc. V okně naleziště je řádek „Houby:“ (EN „Mushrooms:“).
 - Výběr typu souboje (Bojovat / Bez mřížky / Simulovat / Útěk) jde jen myší. Klávesové zkratky Enter, R, S, F jsou pryč, i z popisků tlačítek.
@@ -47,6 +77,8 @@ Kategorie změn: **Přidáno**, **Změněno**, **Opraveno**, **Odstraněno**, **
 - Zisk XP Diplomacie v interiéru (rozhovor, úkol) se ukazoval dvakrát přes sebe – okno dovedností a vlastní hláška interiéru. Zůstalo jen okno dovedností.
 - Radnice zase zprůsvitní, když za ní hrdina stojí (po ruční kolizi se pro ni nepřipravila mapa průhlednosti obrázku).
 - Výroba (Vaření, Alchymie, Kovářství, Řemeslnictví) nejde, když se výrobek nevejde do inventáře. Místo, které by uvolnily spotřebované suroviny, se nepočítá. Tlačítka výroby jsou zablokovaná a pod receptem je „Inventář je plný – výrobek se nevejde…“; suroviny zůstanou (dřív se spotřebovaly a výrobek, který se nevešel, propadl).
+- Souboj: monstrum (typicky ochočený Air Elemental z tutoriálu) přicházelo o první tah v každém souboji. Stavy ze souboje (omráčení, otrava…) se ukládaly u monstra a nikdy nevypršely. Teď každý souboj začíná bez stavů, ochočené monstrum si je neodnáší a starší uložené hry se při načtení vyčistí.
+- Tábor ve Verdant Forest – varování před obtížností (předchozí úkoly jsou kolem úrovně 10, stoupenci 22–26): Mág na konci vyprávění i při zadání a připomínce úkolu radí nejdřív posílit partu, popis úkolu a text v trackeru uvádí úroveň 22–26. U vchodu do Jeskynního úkrytu se slabší partou (nejsilnější živé monstrum pod úrovní 22) první E jen varuje a ukáže úrovně, vstoupit jde druhým E.
 
 ### Přidáno – Příběh: Tábor ve Verdant Forest
 

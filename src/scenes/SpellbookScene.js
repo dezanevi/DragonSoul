@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import spellRows from '../data/spells.json';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
-import { getSpellManaCost, getEffectiveSpellPower, getSpellDamageMultiplier } from '../systems/TalentSystem.js';
+import { getSpellManaCost, getEffectiveSpellPower, getSpellDamageMultiplier, spellHealAmount } from '../systems/TalentSystem.js';
 import { cardText, cardButton, uiWindow, uiTitle, uiSection } from '../ui/fantasyCard.js';
 import { tr } from '../i18n/lang.js';
 import { getItem } from '../data/items.js';
@@ -248,7 +248,7 @@ export default class SpellbookScene extends Phaser.Scene {
     } else {
       const e = spell.effect ?? {};
       const who = spell.allies === 'all' ? 'celá parta' : '1 spojenec';
-      parts.push(e.type === 'heal' ? `+${e.amount} HP${e.cleanse ? tr(' a odstraní efekty') : ''}` : tr("+{amount} {v} na {duration} tahy", { amount: tr(e.amount), v: tr(STAT_NAMES[e.stat] ?? e.stat), duration: tr(e.duration) }));
+      parts.push(e.type === 'heal' ? `+${e.amount} HP${tr(' (teď ~{v})', { v: tr(spellHealAmount(this.state, e)) })}${e.cleanse ? tr(' a odstraní efekty') : ''}` : tr("+{amount} {v} na {duration} tahy", { amount: tr(e.amount), v: tr(STAT_NAMES[e.stat] ?? e.stat), duration: tr(e.duration) }));
       parts.push(who);
     }
     return parts.join(' · ');

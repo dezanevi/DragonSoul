@@ -25,6 +25,27 @@ const CONFIG = {
     interiorCliffsToRocks: true,
     zoneNoun: 'horská pastvina', rareZoneName: 'Pastvina obrů',
     note: 'Kamenitá suť (g), útesy (^), skalní hřbety (R), jezera na jihu.'
+  },
+  // Kostry z editoru (2. 12.): základ = automaticky vygenerovaná kostra + kresba z map-editor.html.
+  'sandwraith-wastes': {
+    id: 'Sandwraith Wastes', exportName: 'SANDWRAITH_WASTES_MAP', file: 'sandwraithWastes.js',
+    quarryDeposits: [],
+    zoneNoun: 'oáza', rareZoneName: 'Ztracená oáza',
+    note: 'Poušť (s), kamenitá suť (g), oázy s loukami (,), dlážděné město uprostřed (#), útesy po okraji (^).'
+  },
+  'azure-coast': {
+    id: 'Azure Coast', exportName: 'AZURE_COAST_MAP', file: 'azureCoast.js',
+    quarryDeposits: [],
+    // Brána na molu na jihovýchodě = plavba lodí na Mystic Isles (směrem by vyšla Sandwraith Wastes).
+    gateTargets: [{ x: 93, y: 83, to: 'Mystic Isles' }],
+    zoneNoun: 'pobřežní louka', rareZoneName: 'Louka ztroskotanců',
+    note: 'Pobřeží: písečné pláže (s), moře (~), louky (,), přístavní město (#), mola (D).'
+  },
+  'skyreach-citadel': {
+    id: 'Skyreach Citadel', exportName: 'SKYREACH_CITADEL_MAP', file: 'skyreachCitadel.js',
+    quarryDeposits: [],
+    zoneNoun: 'nebeská louka', rareZoneName: 'Louka gryfů',
+    note: 'Náhorní louky (,), citadela z dlažby (#), řeka k jižnímu moři (~), útesy po okraji (^).'
   }
 };
 const key = process.argv[2];
@@ -211,7 +232,9 @@ for (const g of gates) {
   const dx = Math.sign(Math.round((cx - (W - 1) / 2) / ((W - 1) / 2) * 1.4)), dy = Math.sign(Math.round((cy - (H - 1) / 2) / ((H - 1) / 2) * 1.4));
   const options = me.connections.map((id) => WORLD.find((w) => w.id === id)).filter(Boolean)
     .map((w) => ({ w, ox: w.grid[0] - me.grid[0], oy: w.grid[1] - me.grid[1] }));
-  const target = options.find((o) => o.ox === dx && o.oy === dy)
+  // Ruční přiřazení (cfg.gateTargets: pole brány → soused) má přednost před směrem.
+  const forced = cfg.gateTargets?.find((t) => g.some((p) => p.x === t.x && p.y === t.y));
+  const target = (forced && options.find((o) => o.w.id === forced.to)) ?? options.find((o) => o.ox === dx && o.oy === dy)
     ?? options.sort((a, b) => Math.hypot(a.ox - dx, a.oy - dy) - Math.hypot(b.ox - dx, b.oy - dy))[0];
   if (!target) { console.warn('brána bez souseda', g); continue; }
   // Brána na molu / u vody = plavba lodí (WorldScene – výzva „plout lodí“).

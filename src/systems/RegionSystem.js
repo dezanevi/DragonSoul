@@ -4,7 +4,7 @@
 //        sl. 0          sl. 1          sl. 2           sl. 3
 // ř. 0   Greenvale      Frostlands
 // ř. 1   Verdant F.     Stonehelm      Skyreach        Shadow Realm
-// ř. 2   Sandwraith                    Mystic Isles    Dragon's Nest
+// ř. 2   Sandwraith     Mystic Isles   Dragon's Nest
 // ř. 3   Azure Coast
 export const REGIONS = [
   {
@@ -44,8 +44,8 @@ export const REGIONS = [
   },
   {
     id: "Dragon's Nest",
-    grid: [3, 2],
-    mapX: 0.85,
+    grid: [2, 2],
+    mapX: 0.6,
     mapY: 0.6,
     connections: ['Shadow Realm', 'Mystic Isles']
   },
@@ -77,8 +77,8 @@ export const REGIONS = [
   },
   {
     id: 'Mystic Isles',
-    grid: [2, 2],
-    mapX: 0.6,
+    grid: [1, 2],
+    mapX: 0.35,
     mapY: 0.6,
     connections: ['Azure Coast', "Dragon's Nest"]
   }

@@ -303,6 +303,11 @@ function getSpeciesProfile(speciesId) {
 }
 
 
+// Léčivá schopnost: síla schopnosti + polovina Magické síly (aether), stejně jako u magických útoků.
+export function skillHealAmount(skill, aether) {
+  return Math.max(1, Math.floor((Number(skill?.power) || 0) + (Number(aether) || 0) * 0.5));
+}
+
 export function getSkill(skillId) {
   return SKILLS_BY_ID.get(skillId) ?? null;
 }

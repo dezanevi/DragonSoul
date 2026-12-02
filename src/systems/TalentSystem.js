@@ -357,6 +357,11 @@ export function getMasteryExpMultiplier(state, school) {
 }
 
 // Násobek poškození hrdinova kouzla (pasivní bonus, Dračí arkanista, zvolená škola).
+// Léčivé kouzlo hrdiny: základ kouzla + polovina Spell Power (stejně jako u útočných kouzel).
+export function spellHealAmount(state, effect) {
+  return Math.max(1, Math.floor((Number(effect?.amount) || 0) + getEffectiveSpellPower(state) / 2));
+}
+
 export function getSpellDamageMultiplier(state, school) {
   const bonus = getTalentBonuses(state);
   const focus = bonus.focusSchool === school ? bonus.focusSchoolDamage : 0;

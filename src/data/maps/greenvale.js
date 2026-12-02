@@ -155,7 +155,7 @@ export const GREENVALE_MAP = {
     '^^^^^~~::,,,,,,,^^~~~~~~~~~~~~~^^.,,,,,,,.:,,^^^~~~~~~~~~~~^^~~~~~~~~~~~~~~^^STTTTTTSSTSTSTSSSSST.###..,,,,,,,,TS^',
     '^ggg^^^:,,,,,,,,,^^~~~~~~~~~~~~~^.,,,,,,,,^^^^~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^SSSSTTSSTTTRSSTTSTTSS.##..ST,,,,,,STS^',
     '^gggggggg,,,,,,,,,^^~~~~~~~~~~~~^^,,,,,,,,^~~~~~~~~~~~~~~~~~~~~~~~~^^^^SSTTTSTTTSSSSSTTTTSSSTTSTT.##.TTTT,,,,TTTS^',
-    '^^ggggggg,,,,,,,,,,^^~~~~~~~~~~~~^,,,,,,,^^~~~~~~~~~~~~~~~~~~~~~~^^^TTTSSSSTSTSSSSSTTSSSSTTTSTSTT.##.STTTTTTSTTST^',
+    '^^ggggggg,,,,,,,,,,^^~~~~~~~~~~~~^,,,,,,,^^~~~~~~~~~~~~~~~~~~~~~~^^^TTTSSSSTSTSSSSSTTSSSSTTTSTSTT.##MSTTTTTTSTTST^',
     '~^ggggggg^,,,,,,,,,^^~~~~~~~~~~~~^^,,,,^^^~~~~~~~~~~~~~~~~~~~~~~^^TSSTSTSRSTTSSRSTRTSTTSSSRSRTTST.##.STSTSTSTRSST^',
     '^^gggggg^^^^,,,,,,^^~~~~~~~~~~~~~~^^,,^^~~~~~~~~~~~~~~~~~~~~~~^^^SSTTTSTSSTSTSTTSTTRSTSTSSRRSSST..##.STSTTTTTRTST^',
     '^^^^^^^^^~~^^^^^^^^~~~~~~~~~~~~~~~~^^^^~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^###^^^^^^^^^^^^^^'
@@ -173,7 +173,7 @@ export const GREENVALE_MAP = {
       // a levé křídlo (průčelí k JZ na y 48,5). Za radnicí (SZ a SV) se dá projít.
       collisionRects: [{x: 56.4, y: 41.3, w: 4.1, h: 4.7}, {x: 56.4, y: 46.0, w: 3.1, h: 2.3}]},
     {id: 'greenvale_notice_board', name: 'Nástěnka', x: 60, y: 47, width: 1, height: 1},
-    {id: 'greenvale_observatory', name: 'Hvězdárna', x: 65, y: 27, width: 4, height: 4, door: {x: 70, y: 30}},
+    {id: 'greenvale_observatory', name: 'Hvězdárna', x: 65, y: 27, width: 4, height: 4, door: {x: 68, y: 32}}, // JZ varianta – dveře na jihozápad
     {id: 'greenvale_house_n2', name: 'Dům', x: 73, y: 38, width: 4, height: 4},
     {id: 'greenvale_house_n3', name: 'Dům', x: 48, y: 40, width: 4, height: 4},
     {id: 'greenvale_fountain', name: 'Kašna', x: 59, y: 56, width: 3, height: 3},
@@ -241,7 +241,7 @@ export const GREENVALE_MAP = {
     ['plant',82.49,47.63,2], 
     ['stump',85.36,51.72,1], ['bush',69.61,54.47,1], ['bush',88.41,54.27,4], ['bush',90.52,55.67,2], 
     ['bush',44.56,57.61,0], ['bush',77.61,57.47,5], ['bush',51.53,60.48,0], ['bush',65.33,60.66,2],
-    ['bush',55.56,62.62,0], ['bush',53.27,63.63,4], ['bush',56.37,63.42,4], ['bush',57.56,63.7,2], ['bush',60.31,63.61,0], ['bush',72.53,64.67,2],
+    ['bush',55.56,62.62,0], ['bush',56.37,63.42,4], ['bush',57.56,63.7,2], ['bush',60.31,63.61,0], ['bush',72.53,64.67,2],
     ['bush',91.57,64.62,3], ['bush',61.53,65.68,2], ['bush',62.6,66.74,2], ['plant',47.66,69.3,0], ['bush',60.64,69.69,3], ['bush',91.73,70.66,1],
     ['bush',52.41,71.4,5], ['plant',85.64,71.29,1],
     ['plant',87.48,72.63,2], ['stump',45.56,75.7,0], ['plant',66.29,76.65,0],

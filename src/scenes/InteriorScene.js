@@ -36,8 +36,7 @@ import {
   currentGoalStep,
   questWantsShop,
   QUEST_MARK_GOLD,
-  QUEST_MARK_BLUE
-} from '../systems/QuestSystem.js';
+  QUEST_MARK_BLUE } from '../systems/QuestSystem.js';
 import { itemSources } from '../systems/ProfessionDatabase.js';
 const HEALER_QUEST = 'greenvale_visit_healer';
 const HEALER_HERBS_QUEST = 'greenvale_healer_herbs';
@@ -200,9 +199,8 @@ const INTERIOR_DEFINITIONS = {
       { label: 'Sklep – úschovna monster', verb: 'otevřít', rect: [0, 170, 140, 135], action: 'card', card: 'Party', storageAccess: true },
       { label: 'Bard', verb: 'mluvit', rect: [478, 172, 110, 140], action: 'bard',
         lines: ['Zahraju ti o lovci, který ochočil draka… nebo aspoň Dire Wolfa.', 'Na louce západně od vesnice se toulají divoká monstra. Kdo je umí zkrotit, nikdy nebude sám.'] },
-      { label: 'Lovec u stolu', verb: 'mluvit', rect: [840, 212, 112, 108], action: 'questGiver', quest: 'greenvale_first_hunt',
-        questMarker: { quest: 'greenvale_first_hunt', role: 'giver' },
-        lines: ['Než vyrazíš na louku, odpočiň si tu na pokoji – ráno k tomu dají masový vývar se zeleninou, ten tě drží po soubojích. Nebo zajdi za Liorou do domu léčitelky.', 'A dobrý pokrm z kuchyně ti v boji přidá sílu – ověřeno.'] }
+      { label: 'Lovec u stolu', verb: 'mluvit', rect: [840, 212, 112, 108], action: 'talk',
+        lines: ['Práci pro lovce rozdává Lovec v Lovecké chatě na jihu vesnice – já si tu jen odpočívám po lovu.', 'Než vyrazíš na louku, odpočiň si tu na pokoji – ráno k tomu dají masový vývar se zeleninou, ten tě drží po soubojích. Nebo zajdi za Liorou do domu léčitelky.', 'A dobrý pokrm z kuchyně ti v boji přidá sílu – ověřeno.'] }
     ]
   },
   greenvale_smithy: {
@@ -279,9 +277,10 @@ const INTERIOR_DEFINITIONS = {
       { label: 'Šperkařský stůl', verb: 'vyrábět', rect: [110, 365, 280, 110], action: 'craft', station: 2 }
     ]
   },
-  // Lovec: denní lovecké úkoly (HuntingSystem) – jeden za herní den.
+  // Lovec: úkol První lov (lovecká zkouška), po něm denní lovecké úkoly (HuntingSystem) – jeden za herní den.
   greenvale_hunter_lodge: { title: 'Lovecká chata', image: IMAGES.cottage, spots: [
-    { label: 'Lovec', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'hunter' },
+    { label: 'Lovec', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'hunter', quest: 'greenvale_first_hunt',
+      questMarker: { quest: 'greenvale_first_hunt', role: 'giver' } },
     cottageSpots('Lovec')[1]
   ] },
   // Bylinkářka (Sběr bylin): startovní srp, obchod s omezenou zásobou bylin, výkup, specializace.
@@ -607,10 +606,7 @@ export default class InteriorScene extends Phaser.Scene {
       case 'mage': this.talkToMage(spot); break;
       case 'questGiver': this.talkQuestGiver(spot); break;
       case 'bard': this.talkToBard(spot); break;
-      case 'hunter':
-        this.showDialog('Lovec', hunterTalk(this.state));
-        SaveSystem.save(this.state);
-        break;
+      case 'hunter': this.talkToHunter(spot); break;
       default:
         // Obchodník: po rozhovoru se otevře jeho obchod (data/merchants.js).
         if (spot.shop) this.afterDialog = () => this.openMerchantShop(spot.shop);
@@ -795,6 +791,23 @@ export default class InteriorScene extends Phaser.Scene {
     SaveSystem.save(this.state);
     this.refreshQuestMarker();
     this.showDialog(spot.label, lines);
+  }
+
+  // Lovec: nejdřív První lov (lovecká zkouška), po jeho odevzdání denní lovecké úkoly.
+  talkToHunter(spot) {
+    const status = getQuestStatus(this.state, spot.quest);
+    if (status !== QUEST_STATUS.done) {
+      const blocking = questsBlocking(this.state, spot.quest);
+      if (status === QUEST_STATUS.notStarted && blocking.length) {
+        this.showDialog(spot.label, ['Lovecké úkoly dávám jen krotitelům, kteří se v Greenvale trochu rozkoukali.',
+          tr('Nejdřív dokonči úkol {title}, pak se vrať.', { title: tr(blocking[0].title) })]);
+        return;
+      }
+      this.talkQuestGiver(spot);
+      return;
+    }
+    this.showDialog(spot.label, hunterTalk(this.state));
+    SaveSystem.save(this.state);
   }
 
   talkToBard(spot) {

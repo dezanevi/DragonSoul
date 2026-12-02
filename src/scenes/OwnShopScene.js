@@ -23,8 +23,7 @@ import {
 import {
   getShop, normalizeDiplomacy, diplomacyLevel, moveToStorage, moveToInventory, setSlot, setSlotPrice, setShopOpen, collectTill,
   storageQty, marketSaturation, estimateDailySales, customersPerDay, onShopSale, CUSTOMER_TYPES, PROPERTY_TYPES, PROPERTIES,
-  hasEmployee, dailyWages, hireEmployee, fireEmployee, updateOrders, acceptOrder, deliverOrder, orderHave, currentGameDay
-} from '../systems/DiplomacySystem.js';
+  hasEmployee, dailyWages, hireEmployee, fireEmployee, updateOrders, acceptOrder, deliverOrder, orderHave, currentGameDay, orderXpText } from '../systems/DiplomacySystem.js';
 
 // Vlastní obchod (Diplomacie): záložky Prodej (sloty, ceny, poptávka), Sklad (přesun z / do
 // inventáře), Statistiky a (2. etapa) Objednávky a Zaměstnanci.
@@ -522,7 +521,7 @@ export default class OwnShopScene extends Phaser.Scene {
     this.icon(o.itemId, x + 30, y + 40, 52);
     this.text(x + 66, y, tr('{who}: {item} ×{qty}', { who: tr(o.customer), item: tr(item?.name ?? o.itemId), qty: o.qty }), { size: 20, bold: true, color: '#f3e4bd', maxWidth: w - 300 });
     const tier = ORDER_TIERS[o.rarity] ?? ORDER_TIERS.common;
-    this.put(coinAmount(this, x + 66, y + 34, o.reward, { size: 18, color: '#ffd76a' }, { prefix: tr('{tier} · Odměna', { tier: tr(tier.label) }), rest: tr('· {xp} XP Diplomacie', { xp: o.xp }) }));
+    this.put(coinAmount(this, x + 66, y + 34, o.reward, { size: 18, color: '#ffd76a' }, { prefix: tr('{tier} · Odměna', { tier: tr(tier.label) }), rest: `· ${orderXpText(o)}` }));
     if (kind === 'offer') {
       this.text(x + 66, y + 62, tr('Lhůta {days} dní po přijetí · nabídka platí ještě {left} d.', { days: o.days, left: Math.max(1, o.offerUntil - day) }), { size: 16, color: '#9aa4ae', maxWidth: w - 300 });
       this.button(x + w - 210, y + 14, 210, 'Přijmout', () => {
@@ -538,7 +537,7 @@ export default class OwnShopScene extends Phaser.Scene {
       this.button(x + w - 210, y + 14, 210, 'Odevzdat', () => {
         const r = deliverOrder(this.state, this.shopId, o.id);
         SaveSystem.save(this.state);
-        this.say(r.ok ? tr('Objednávka splněna: +{gold}, +{xp} XP Diplomacie.', { gold: goldText(r.reward), xp: o.xp }) : r.reason);
+        this.say(r.ok ? tr('Objednávka splněna: +{gold}, +{xp}.', { gold: goldText(r.reward), xp: orderXpText(o) }) : r.reason);
         this.refresh();
       }, { disabled: have < o.qty });
     }

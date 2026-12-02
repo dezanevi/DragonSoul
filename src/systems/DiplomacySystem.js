@@ -16,7 +16,8 @@ import { countQuestEvent } from './QuestCounters.js';
 import { itemValue, boughtValue } from './ItemValueSystem.js';
 import { ENCHANT_SHOP_PREMIUM } from '../data/enchanting.js';
 import { addItem, removeItem, getItemCount } from './InventorySystem.js';
-import { regionSupply } from './RegionSupplySystem.js';
+import { regionSupply, itemProfession } from './RegionSupplySystem.js';
+import { grantSkillXp } from './QuestSystem.js';
 import {
   DIPLOMACY_MAX_LEVEL, xpToNextDiplomacyLevel, DIPLOMACY_XP, diplomacyItemXp, GAME_DAY_MS, TRADE_INTERVAL_MS,
   INTERVALS_PER_DAY, PROPERTY_TYPES, PROPERTIES, maxProperties, ECONOMIC_CATEGORIES, economicCategory, itemPopularity,
@@ -643,6 +644,24 @@ export function trackedOrders(state) {
     .sort((a, b) => a.order.deadline - b.order.deadline);
 }
 
+// XP za objednávku do dovednosti zboží (hostinský chce pečené maso → Vaření, kovář ingoty →
+// Kovářství…): 4× XP Diplomacie objednávky (běžná 25 → 100). null = zboží bez dovednosti.
+export const ORDER_SKILL_XP_FACTOR = 4;
+export const ORDER_SKILL_LABELS = {
+  cooking: 'Vaření', alchemy: 'Alchymie', smithing: 'Kovářství', crafting: 'Řemeslnictví',
+  fishing: 'Rybolov', mining: 'Těžba', herbalism: 'Sběr bylin'
+};
+export function orderSkillXp(order) {
+  const prof = itemProfession(order.itemId);
+  return prof && ORDER_SKILL_LABELS[prof] ? { prof, label: ORDER_SKILL_LABELS[prof], amount: (Number(order.xp) || 0) * ORDER_SKILL_XP_FACTOR } : null;
+}
+// Text XP za objednávku: „25 XP Diplomacie + 100 XP Vaření“.
+export function orderXpText(order) {
+  const skill = orderSkillXp(order);
+  const base = tr('{xp} XP Diplomacie', { xp: order.xp });
+  return skill ? `${base} + ${tr('{xp} XP {skill}', { xp: skill.amount, skill: tr(skill.label) })}` : base;
+}
+
 export function deliverOrder(state, shopId, orderId) {
   const shop = getShop(state, shopId);
   const orders = ordersOf(shop);
@@ -668,6 +687,8 @@ export function deliverOrder(state, shopId, orderId) {
   orders.done = [{ ...order, status: 'done', doneDay: currentGameDay(state) }, ...orders.done].slice(0, ORDER_LIMITS.history);
   changeReputation(state, shop, 2);
   addDiplomacyXp(state, order.xp, 'Objednávka');
+  const skill = orderSkillXp(order);
+  if (skill?.amount) grantSkillXp(state, skill.prof, skill.amount);
   return { ok: true, reward: order.reward };
 }
 

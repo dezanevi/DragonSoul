@@ -20,6 +20,8 @@ import { tr } from '../i18n/lang.js';
 // Odměna ve zkušenostech profese. Profesi nejdřív založit – hráč, který ještě nikdy
 // nebyl u výhně / stolu, ji v uložené hře nemá (dřív pád při odevzdání úkolu).
 const withProfession = (normalize, add) => (state, amount) => { normalize(state); return add(state, amount); };
+// Zkušenosti do dovednosti podle id (objednávky obchodu, DiplomacySystem.deliverOrder).
+export const grantSkillXp = (state, prof, amount) => XP_REWARD[prof]?.(state, amount);
 const XP_REWARD = {
   alchemy: withProfession(normalizeAlchemy, addAlchemyXp),
   smithing: withProfession(normalizeSmithing, addSmithingXp),
@@ -254,17 +256,18 @@ export const QUESTS = {
     progress: (state) => ({ have: speciesSeen(state), need: 5 }),
     flags: { accepted: 'tamerNotesAccepted', objective: 'tamerNotesSeen', completed: 'tamerNotesDone' }
   },
-  // 5 – Lovec v hostinci: porazit 3× Wild Boar na louce, kde žije.
+  // 5 – Lovec v Lovecké chatě: porazit 3× Wild Boar na louce, kde žije. Po splnění Lovec dává
+  // denní lovecké úkoly (HuntingSystem).
   greenvale_first_hunt: {
     id: 'greenvale_first_hunt',
     title: 'První lov',
-    brief: 'Poraz 3× Wild Boar na louce, kde žijí divočáci, a vrať se za Lovcem do hostince.',
-    giver: 'Lovec v hostinci',
-    description: 'Lovec u stolu v hostinci tě vezme na první opravdový lov: divočáci rozrývají pastviny kolem vesnice.',
+    brief: 'Poraz 3× Wild Boar na louce, kde žijí divočáci, a vrať se za Lovcem do Lovecké chaty.',
+    giver: 'Lovec v Lovecké chatě',
+    description: 'Lovec z Lovecké chaty tě vezme na první opravdový lov: divočáci rozrývají pastviny kolem vesnice. Kdo zkoušku zvládne, tomu pak Lovec dává denní lovecké úkoly.',
     objective: 'Poraz 3× Wild Boar.',
     objectiveText: (state) => tr('Poraz 3× Wild Boar (modré tečky vedou na louku s divočáky): {n}/3.', { n: Math.min(3, sinceBase(state, 'greenvale_first_hunt', defeatedOf(state, 'wild_boar'))) }),
-    returnTo: 'Vrať se za Lovcem do hostince.',
-    reward: '15 zlata a 30 XP hrdiny navíc.',
+    returnTo: 'Vrať se za Lovcem do Lovecké chaty.',
+    reward: '15 zlata a 30 XP hrdiny navíc. Lovec ti pak dává denní lovecké úkoly.',
     region: 'Greenvale',
     requires: ['greenvale_visit_healer'],
     rewardGold: 15,
@@ -272,13 +275,13 @@ export const QUESTS = {
     onAccept: (state) => setBase(state, 'greenvale_first_hunt', defeatedOf(state, 'wild_boar')),
     objectiveCheck: (state) => sinceBase(state, 'greenvale_first_hunt', defeatedOf(state, 'wild_boar')) >= 3,
     progress: (state) => ({ have: sinceBase(state, 'greenvale_first_hunt', defeatedOf(state, 'wild_boar')), need: 3 }),
-    giverTarget: { type: 'building', id: 'greenvale_tavern', label: 'Hostinec' },
+    giverTarget: { type: 'building', id: 'greenvale_hunter_lodge', label: 'Lovecká chata' },
     objectiveTarget: { type: 'meadow', species: 'wild_boar', label: 'Louka s divočáky' },
     flags: { accepted: 'firstHuntAccepted', objective: 'firstHuntDone3', completed: 'firstHuntDone' },
     dialog: {
       offer: ['Ty jsi ten nový krotitel? Na pastvinách kolem vesnice řádí divočáci, rozrývají pole. Poraz tři a ukážu ti, že lov není jen o síle.'],
       active: ['Divočáky najdeš na loukách kolem vesnice – modré tečky tě dovedou. Útoč na ně společně, ať se nerozptýlí.'],
-      ready: ['Tři divočáci? Dobrá práce. Z tebe bude lovec. Tady máš podíl z odměny od sedláků.'],
+      ready: ['Tři divočáci? Dobrá práce. Z tebe bude lovec. Tady máš podíl z odměny od sedláků.', 'Odteď pro tebe budu mít každý den lovecký úkol. Zastav se – vždycky se najde zvěř, které je na loukách moc.'],
       done: ['Než vyrazíš na louku, odpočiň si – a dobrý pokrm z kuchyně ti v boji přidá sílu.']
     }
   },
@@ -428,7 +431,8 @@ export const QUESTS = {
         'Staré proroctví říká, že než se temný drak znovu zrodí, objeví se člověk, který vyrovná síly světla. V hostinci to Bard zpívá jako pohádku.',
         'Jenže proč stoupenci jdou právě po tobě, to nevím. Kvůli jednomu střepu by tolik neriskovali. A to světlo, které se v tobě v jeskyni probudilo… to mi nedá spát.',
         'Hledám dál. Ty zatím jdi – do Verdant Forest tě pustím, Edric má moje slovo. Ale buď opatrný: kde je jeden stoupenec, budou další.',
-        'Ještě něco: ve Verdant Forest prý mizí lovci a od Jeskynního úkrytu na severovýchodě stoupá kouř. Jestli tam jsou stoupenci, přines mi všechno, co u nich najdeš.'
+        'Ještě něco: ve Verdant Forest prý mizí lovci a od Jeskynního úkrytu na severovýchodě stoupá kouř. Jestli tam jsou stoupenci, přines mi všechno, co u nich najdeš.',
+        'Ale nechoď tam hned. Tamní stoupenci jsou mnohem silnější než orčí válečník – nejdřív posil svou partu na loukách Verdant Forest.'
       ],
       done: ['Pořád hledám ve spisech, proč jdou právě po tobě. Až něco najdu, dám ti vědět.']
     }
@@ -440,9 +444,9 @@ export const QUESTS = {
   verdant_follower_camp: {
     id: 'verdant_follower_camp',
     title: 'Tábor ve Verdant Forest',
-    brief: 'V Jeskynním úkrytu ve Verdant Forest se usadili stoupenci. Poraz je a přines Mágovi, co u nich najdeš.',
+    brief: 'V Jeskynním úkrytu ve Verdant Forest se usadili stoupenci. Poraz je a přines Mágovi, co u nich najdeš. Pozor: stoupenci mají úroveň 22–26.',
     giver: 'Mág v Hvězdárně',
-    description: 'Ve Verdant Forest mizí lovci a od Jeskynního úkrytu na severovýchodě lesa stoupá kouř. Mág tuší stoupence temného draka.',
+    description: 'Ve Verdant Forest mizí lovci a od Jeskynního úkrytu na severovýchodě lesa stoupá kouř. Mág tuší stoupence temného draka. Je to těžký souboj: stoupenci mají úroveň 22–26 (velitel 26) – než do úkrytu vstoupíš, posil partu na loukách Verdant Forest.',
     objective: 'Poraz stoupence v Jeskynním úkrytu (Verdant Forest, severovýchod).',
     returnTo: 'Přines Rozkaz stoupenců Mágovi do Hvězdárny.',
     reward: '60 zlata a 80 XP hrdiny navíc.',
@@ -456,14 +460,16 @@ export const QUESTS = {
     // Stoupenci v jeskyni: [druh, úroveň, jméno, boss]. Bez simulace a ochočení (jako Orčí válečník).
     caveBattle: {
       region: 'Verdant Forest', x: 109, y: 24,
+      // Doporučená úroveň party: slabší parta dostane u vchodu varování (WorldScene.enterCave).
+      recommendedLevel: 22, levelLabel: '22–26',
       monsters: [['hobgoblin', 26, 'Velitel tábora', true], ['orc_shaman', 24], ['goblin', 22], ['goblin', 22]],
       item: 'follower_orders',
       notes: ['Velitel tábora v posledním dechu: „Pán… už ví… krev světla nepřežije…“', 'U velitele jsi našel Rozkaz stoupenců s pečetí temného plamene. Přines ho Mágovi do Hvězdárny.']
     },
     flags: { accepted: 'verdantCampAccepted', objective: 'verdantCampWon', completed: 'verdantCampDone' },
     dialog: {
-      offer: ['Jeskynní úkryt je na severovýchodě Verdant Forest. Buď opatrný – stoupenci tam nebudou sami.'],
-      active: ['Jeskynní úkryt je na severovýchodě Verdant Forest. Buď opatrný – stoupenci tam nebudou sami.'],
+      offer: ['Jeskynní úkryt je na severovýchodě Verdant Forest. Buď opatrný – stoupenci tam nebudou sami.', 'A nepodceňuj je: jsou to zkušení bojovníci, mnohem silnější než orčí válečník (úroveň kolem 22–26). Než tam půjdeš, posil svou partu v lese.'],
+      active: ['Jeskynní úkryt je na severovýchodě Verdant Forest. Buď opatrný – stoupenci tam nebudou sami.', 'Pamatuj: stoupenci mají úroveň kolem 22–26. Bez silné party do úkrytu nechoď.'],
       ready: [
         'Ukaž… „Nositel střepu je v Greenvale. Světlo se vrátilo. Zjistěte, z jaké krve pochází.“',
         'Z jaké krve… Nehledají jen střep. Hledají tvůj rod. To světlo v tobě nebude náhoda.',

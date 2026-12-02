@@ -38,7 +38,7 @@ export const BUILDING_SPRITES = {
   greenvale_home_3: v2('house-blue', { offsetX: 44 }),
   // Budovy a doplňky bez interiéru (zatím jen ve světě).
   greenvale_alchemist: v2('alchemist'),
-  greenvale_observatory: v2('observatory'),
+  greenvale_observatory: v2('observatory', { flipX: true }), // JZ varianta (dveře na jihozápad)
   greenvale_warehouse: v2('warehouse'),
   greenvale_stable: v2('stable'),
   greenvale_windmill: v2('windmill'),
@@ -65,22 +65,38 @@ function rawKey(buildingId) {
   return `building-raw-${buildingId}`;
 }
 
+// Budovy sady v2 vložené v editoru terénu do jiných regionů (Skyreach Citadel): obrázek se v mapě
+// zadá jen jménem souboru (building.sprite.file) a sdílí jednu texturu na soubor.
+export const V2_FILES = [
+  'town-hall', 'tavern', 'smithy', 'alchemist', 'church', 'observatory', 'warehouse', 'stable', 'windmill',
+  'fishing-hut', 'hunter-lodge', 'house-red', 'house-blue', 'house-green', 'house-thatch', 'stall-fruit',
+  'stall-pots', 'stall-fish', 'stall-flowers', 'fountain', 'well', 'notice-board'
+];
+export const v2TextureKey = (file) => `building-v2-${file}`;
+
 export function loadBuildingTextures(scene) {
   for (const [id, sprite] of Object.entries(BUILDING_SPRITES)) {
     if (!scene.textures.exists(buildingTextureKey(id))) {
       scene.load.image(rawKey(id), sprite.path);
     }
   }
+  for (const file of V2_FILES) {
+    if (!scene.textures.exists(v2TextureKey(file))) scene.load.image(rawKey(`v2-${file}`), `${V2}${file}.png`);
+  }
 }
 
 // Vytvoří z načtených obrázků textury bez bílého pozadí.
 export function prepareBuildingTextures(scene) {
-  for (const id of Object.keys(BUILDING_SPRITES)) {
+  const jobs = [
+    ...Object.keys(BUILDING_SPRITES).map((id) => [id, BUILDING_SPRITES[id].openings]),
+    ...V2_FILES.map((file) => [`v2-${file}`, file.startsWith('stall-') ? STALL_OPENINGS : null])
+  ];
+  for (const [id, openings] of jobs) {
     const key = buildingTextureKey(id);
     if (scene.textures.exists(key) || !scene.textures.exists(rawKey(id))) continue;
 
     const source = scene.textures.get(rawKey(id)).getSourceImage();
-    const canvas = removeWhiteBackground(source, 232, BUILDING_SPRITES[id].openings);
+    const canvas = removeWhiteBackground(source, 232, openings);
     scene.textures.addCanvas(key, canvas);
     scene.textures.remove(rawKey(id));
   }

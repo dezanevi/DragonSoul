@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
-import { getMonsterSkills, pendingSkillChoices, chooseSkill, bookSkillOptions, skillBookId, learnFromBook, hasFreeSkillSlot, getSkill } from '../systems/MonsterSkillSystem.js';
+import { getMonsterSkills, pendingSkillChoices, chooseSkill, bookSkillOptions, skillBookId, learnFromBook, hasFreeSkillSlot, getSkill, skillHealAmount } from '../systems/MonsterSkillSystem.js';
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
 import { openSkillChoice, openSkillPick, openForgetPicker } from '../ui/skillChoice.js';
 import { addTrainingPoints, precisionMaxed, getTotalTrainingPoints } from '../systems/TrainingSystem.js';
@@ -457,7 +457,7 @@ export default class PartyScene extends Phaser.Scene {
   // Odhad účinku schopnosti místo „síly“ (mimo souboj bez cíle): útok = síla schopnosti + polovina
   // Útoku (magie: Magické síly), před obranou cíle, × počet zásahů; léčení = HP; posílení = účinek.
   skillEstimate(monster, skill) {
-    if (skill.category === 'healing') return skill.power ? tr('léčí {v} HP', { v: tr(Math.max(1, skill.power)) }) : '';
+    if (skill.category === 'healing') return skill.power ? tr('léčí {v} HP', { v: tr(skillHealAmount(skill, monster?.stats?.aether)) }) : '';
     if (skill.category === 'buff') {
       const amount = Number(skill.effect?.amount) || 0;
       return amount ? tr('posílení +{v} na {d} tahy', { v: tr(amount), d: tr(Math.max(1, Math.floor(Number(skill.effect?.duration) || 1))) }) : '';
@@ -659,7 +659,7 @@ export default class PartyScene extends Phaser.Scene {
       vitality: 'Životy: kolik toho monstrum v boji vydrží, než omdlí.',
       force: 'Síla: poškození fyzických útoků.',
       armor: 'Zbroj: snižuje poškození od fyzických útoků.',
-      aether: 'Magická síla: poškození magických útoků.',
+      aether: 'Magická síla: poškození magických útoků a síla léčení.',
       resolve: 'Magická obrana: snižuje poškození od magie.',
       tempo: tr('Rychlost: pořadí v kole a pohyb – v boji ujde {n} pole za tah (od Rychlosti {fast} 3 pole, jinak 2).', { n: moveRange(value), fast: FAST_MOVE_TEMPO }),
       precision: 'Přesnost: šance zasáhnout fyzickými útoky a dosah kouzel.'

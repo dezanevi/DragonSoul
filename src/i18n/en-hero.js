@@ -81,6 +81,7 @@ export const EN_HERO = {
   "zamčená škola": "locked school",
   "umíš": "known",
   "poškození {damage} (teď ~{power})": "damage {damage} (now ~{power})",
+  " (teď ~{v})": " (now ~{v})",
   "všichni nepřátelé": "all enemies",
   "{targets} cíle": "{targets} targets",
   "1 cíl": "1 target",

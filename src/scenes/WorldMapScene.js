@@ -3,7 +3,7 @@ import { SaveSystem } from '../systems/SaveSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { REGIONS, isRegionUnlocked, ALL_REGIONS_OPEN_FOR_TESTING } from '../systems/RegionSystem.js';
 import { loadWorldMap } from '../data/maps/index.js';
-import { TILE_SIZE } from '../data/tiles.js';
+import { TILE_SIZE, TILE_BY_CHAR } from '../data/tiles.js';
 import { CARD_PANEL, cardText, cardButton, drawCardFrame, cardCloseButton, uiTitle } from '../ui/fantasyCard.js';
 import { currentMeteor, specialization, depositById } from '../systems/MiningSystem.js';
 import { herbSiteById } from '../systems/HerbalismSystem.js';
@@ -21,6 +21,8 @@ import { tr } from '../i18n/lang.js';
 // Každý region je vykreslený z dlaždic své mapy (barva dlaždice = pixel) a umístěný
 // v mřížce mapy světa (RegionSystem.grid, layoutRegions). Spojnice = propojení regionů,
 // zlaté body = brány, bílý rámeček = město, tečky = připravená místa NPC, modrá = hráč.
+// Pozadí mapy světa je moře (barva vodní dlaždice). Klik na region = jeho náhled (jako náhled
+// aktuální oblasti, jen bez šipky hrdiny); „◂ Oblast“ vrátí náhled oblasti, kde hrdina je.
 
 // Mapa pod jednotnou hlavičkou karty (nadpis s ikonou nesmí zasahovat do rámečku mapy).
 const AREA = { x: CARD_PANEL.x + 60, y: CARD_PANEL.y + 96, w: CARD_PANEL.w - 120, h: CARD_PANEL.h - 196 };
@@ -31,6 +33,7 @@ const FACING_VECTOR = {
   south: [0, 1], southwest: [-2, 1], west: [-1, 0], northwest: [-2, -1]
 };
 const SEA = 0x0d2a44;
+const WATER = TILE_BY_CHAR.get('~')?.color ?? 0x3a6f9a;
 
 // Okraj mapy, u kterého brána leží (nejbližší ze čtyř).
 function gateSide(map, exit) {
@@ -124,6 +127,100 @@ export function regionTexture(scene, map) {
   return key;
 }
 
+// Ostrůvky v moři mapy světa (jen kulisa, nejde na ně): 1 pixel = 1 dlaždice jako u regionů.
+// Tvar z hladkého šumu se stálým semínkem (stejné při každém otevření), aspoň ISLAND_GAP polí
+// od regionů a od okraje mapy. Pobřeží písek a mělčina, uvnitř louka, les a skály.
+// Hranice nejsou ostré: práh pevniny plynule roste u regionů (do ISLAND_GAP + 8 polí), daleko od nich
+// (za ISLAND_REACH polí) i u okraje mapy, takže se ostrůvky ztenčí a zmizí, místo aby byly useknuté.
+const ISLAND_GAP = 5;
+const ISLAND_REACH = 14;
+function islandHash(x, y) {
+  let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function islandNoise(x, y, cell) {
+  const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+  const fx = x / cell - gx, fy = y / cell - gy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = islandHash(gx, gy), b = islandHash(gx + 1, gy), c = islandHash(gx, gy + 1), d = islandHash(gx + 1, gy + 1);
+  return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+}
+export function islandsTexture(scene, cols, rows, rects) {
+  const key = `worldmap-islands-${cols}x${rows}-${rects.map((r) => [r.x, r.y, r.w, r.h].join(',')).join(';')}`;
+  if (scene.textures.exists(key)) return key;
+  const color = (ch, fallback) => TILE_BY_CHAR.get(ch)?.color ?? fallback;
+  const SAND = color('s', 0xd8bd7a), GRASS = color('.', 0x6a9a50), FOREST = color('S', 0x4e7f3c), ROCK = color('^', 0x76695c);
+  const SHALLOW = 0x4a7fa8;
+  const land = new Uint8Array(cols * rows);
+  // Práh pevniny v poli (Infinity = nikdy): základ + plynulé přirážky u regionů, daleko od nich a u okraje.
+  const threshold = (x, y) => {
+    let nearest = Infinity;
+    for (const r of rects) {
+      const dx = Math.max(r.x - x, 0, x - (r.x + r.w - 1));
+      const dy = Math.max(r.y - y, 0, y - (r.y + r.h - 1));
+      nearest = Math.min(nearest, Math.hypot(dx, dy));
+    }
+    if (nearest < ISLAND_GAP) return Infinity;
+    const edge = Math.min(x, y, cols - 1 - x, rows - 1 - y);
+    return 0.68
+      + Math.max(0, ISLAND_GAP + 8 - nearest) * 0.03
+      + Math.max(0, nearest - ISLAND_REACH) * 0.012
+      + Math.max(0, 10 - edge) * 0.04;
+  };
+  const height = (x, y) => islandNoise(x, y, 34) * 0.65 + islandNoise(x + 911, y + 377, 11) * 0.35;
+  // Výška nad prahem: podle ní louka / les / skály, aby i malý ostrůvek měl zelený střed.
+  const above = new Float32Array(cols * rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const a = height(x, y) - threshold(x, y);
+    if (a > 0) { land[y * cols + x] = 1; above[y * cols + x] = a; }
+  }
+  // Drobné tečky (méně než 25 polí) pryč – jen skutečné ostrůvky.
+  const seen = new Uint8Array(cols * rows);
+  for (let start = 0; start < land.length; start++) {
+    if (!land[start] || seen[start]) continue;
+    const stack = [start];
+    const part = [];
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop();
+      part.push(i);
+      const x = i % cols, y = (i - x) / cols;
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        const j = ny * cols + nx;
+        if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && land[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
+      }
+    }
+    if (part.length < 25) for (const i of part) land[i] = 0;
+  }
+  const isLand = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows && land[y * cols + x] === 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = cols;
+  canvas.height = rows;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(cols, rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let c = null;
+    if (isLand(x, y)) {
+      const coast = !isLand(x - 1, y) || !isLand(x + 1, y) || !isLand(x, y - 1) || !isLand(x, y + 1);
+      const a = above[y * cols + x];
+      c = coast ? SAND : a > 0.12 ? ROCK : a > 0.06 || islandHash(x * 3, y * 7) > 0.92 ? FOREST : GRASS;
+    } else if (isLand(x - 1, y) || isLand(x + 1, y) || isLand(x, y - 1) || isLand(x, y + 1)) {
+      c = SHALLOW;
+    }
+    if (c === null) continue;
+    const i = (y * cols + x) * 4;
+    image.data[i] = (c >> 16) & 255;
+    image.data[i + 1] = (c >> 8) & 255;
+    image.data[i + 2] = c & 255;
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  scene.textures.addCanvas(key, canvas);
+  scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+  return key;
+}
+
 export default class WorldMapScene extends Phaser.Scene {
   constructor() {
     super('WorldMap');
@@ -148,12 +245,20 @@ export default class WorldMapScene extends Phaser.Scene {
     // Nadpis vlevo, vpravo přepínač Oblast / Mapa světa (mimo zlaté rohy rámu).
     uiTitle(this, CARD_PANEL.x + 150, CARD_PANEL.y + 38, 'Mapa Aurie', { icon: 'map', size: 34 });
     this.modeButton = cardButton(this, null, CARD_PANEL.x + CARD_PANEL.w - 150 - 280, CARD_PANEL.y + 14, 280, 56, 'Mapa světa ▸',
-      () => this.setMode(this.mode === 'region' ? 'world' : 'region'), { size: 22 });
+      () => {
+        if (this.mode === 'region') { this.setMode('world'); return; }
+        this.drawRegion(current);
+        this.setMode('region');
+      }, { size: 22 });
     this.markers = [];
     this.regionArrow = null;
     this.worldDot = null;
 
     const before = new Set(this.children.list);
+    // Pozadí mapy světa: moře (mezi regiony i kolem nich).
+    const sea = this.add.graphics();
+    sea.fillStyle(WATER, 1).fillRoundedRect(AREA.x, AREA.y, AREA.w, AREA.h, 14);
+    sea.lineStyle(2, 0x3b6e96, 0.8).strokeRoundedRect(AREA.x, AREA.y, AREA.w, AREA.h, 14);
 
     // Regiony poskládané k sobě podle bran (layoutRegions, v polích), celé zmenšené do rámečku.
     const layout = layoutRegions(REGIONS);
@@ -172,6 +277,14 @@ export default class WorldMapScene extends Phaser.Scene {
       h: map.height * PX_PER_TILE
     }));
     const byId = Object.fromEntries(placed.map((p) => [p.region.id, p]));
+
+    // Ostrůvky v moři kolem regionů (kulisa, ať mapa světa nepůsobí prázdně).
+    const cols = Math.floor(AREA.w / PX_PER_TILE);
+    const rows = Math.floor(AREA.h / PX_PER_TILE);
+    const rects = placed.map((p) => ({
+      x: Math.round((p.x - AREA.x) / PX_PER_TILE), y: Math.round((p.y - AREA.y) / PX_PER_TILE), w: p.map.width, h: p.map.height
+    }));
+    this.add.image(AREA.x, AREA.y, islandsTexture(this, cols, rows, rects)).setOrigin(0).setScale(PX_PER_TILE);
 
     // Spojnice mezi branami sousedních regionů.
     const lines = this.add.graphics();
@@ -202,10 +315,8 @@ export default class WorldMapScene extends Phaser.Scene {
       const unlocked = ALL_REGIONS_OPEN_FOR_TESTING || isRegionUnlocked(this.state, id);
       const image = this.add.image(p.x, p.y, regionTexture(this, p.map)).setOrigin(0).setScale(PX_PER_TILE);
       if (!unlocked) image.setTint(0x777777);
-      const frame = this.add.graphics();
       const isHere = id === current;
-      // Regiony na sebe navazují – tenký rámeček uvnitř, aktuální region výrazněji.
-      frame.lineStyle(isHere ? 3 : 1, isHere ? 0x6fc8ff : 0xd6a23a, isHere ? 1 : 0.7).strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+      // Bez rámečku regionu – ohraničení ukáže jen najetí myší (hover níž).
 
       // Brány, město a místa NPC.
       const marks = this.add.graphics();
@@ -236,6 +347,24 @@ export default class WorldMapScene extends Phaser.Scene {
       }));
     }
 
+    // Regiony jsou klikací: najetí zvýrazní rámeček, klik otevře náhled oblasti.
+    this.worldRegions = placed;
+    const hover = this.add.graphics();
+    this.worldHover = hover;
+    for (const p of placed) {
+      const zone = this.add.zone(p.x, p.y, p.w, p.h).setOrigin(0).setInteractive({ useHandCursor: true });
+      zone.on('pointerover', () => {
+        hover.clear().lineStyle(4, 0xfff2c8, 1).strokeRect(p.x + 2, p.y + 2, p.w - 4, p.h - 4);
+      });
+      zone.on('pointerout', () => hover.clear());
+      zone.on('pointerdown', (pointer) => {
+        if (this.mode !== 'world' || pointer.rightButtonDown()) return;
+        hover.clear();
+        this.drawRegion(p.region.id);
+        this.setMode('region');
+      });
+    }
+
     // Hráč na mapě světa: modrý bod, posouvá se v reálném čase (update).
     if (byId[current]) {
       const p = byId[current];
@@ -258,7 +387,8 @@ export default class WorldMapScene extends Phaser.Scene {
       legend.fillStyle(color, 1).fillCircle(x, ly + 12, 7);
       (cardText(this, x + 16, ly + 2, label, { size: 17, color: '#dbe6f3' }));
     });
-    if (ALL_REGIONS_OPEN_FOR_TESTING) cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'test: všechny regiony průchozí', { size: 17, color: '#9aa4ae', originX: 1, originY: 1 });
+    if (ALL_REGIONS_OPEN_FOR_TESTING) cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'test: všechny regiony průchozí', { size: 17, color: '#dbe6f3', originX: 1, originY: 1, strokeThickness: 4 });
+    cardText(this, AREA.x + 24, AREA.y + AREA.h - 14, 'Klikni na oblast – ukáže se její náhled.', { size: 18, color: '#fff2c8', originY: 1, strokeThickness: 4 });
     this.worldLayer = this.add.container(0, 0, this.children.list.filter((o) => !before.has(o)));
 
     // Náhled oblasti (výchozí pohled).
@@ -266,6 +396,11 @@ export default class WorldMapScene extends Phaser.Scene {
     this.drawRegion(current);
     this.tooltip = cardText(this, 0, 0, '', { size: 19, bold: true, color: '#fff2c8', strokeThickness: 5, originX: 0.5, originY: 1 }).setDepth(50).setVisible(false);
     this.input.on('pointermove', (pointer) => this.updateTooltip(pointer));
+    // Pravé tlačítko v náhledu oblasti = zpět na mapu světa.
+    this.input.mouse?.disableContextMenu();
+    this.input.on('pointerdown', (pointer) => {
+      if (pointer.rightButtonDown() && this.mode === 'region') this.setMode('world');
+    });
     this.setMode('region');
     this.update();
 
@@ -290,10 +425,15 @@ export default class WorldMapScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.input.keyboard.off('keydown', this.onKey));
   }
 
-  // Náhled oblasti: terén z dlaždic přes celý rámeček, brány, sběrná místa a šipka hrdiny.
+  // Náhled oblasti: terén z dlaždic přes celý rámeček, brány, sběrná místa a šipka hrdiny
+  // (šipka jen v oblasti, kde hrdina je). Volá se znovu při kliknutí na region v mapě světa.
   drawRegion(regionId) {
     const map = loadWorldMap(regionId);
     const layer = this.regionLayer;
+    layer.removeAll(true);
+    this.markers = [];
+    this.regionArrow = null;
+    const isHere = regionId === (this.state.region || 'Greenvale');
     const scale = Math.min((AREA.w - 24) / map.width, (AREA.h - 24) / map.height);
     const x0 = AREA.x + (AREA.w - map.width * scale) / 2;
     const y0 = AREA.y + (AREA.h - map.height * scale) / 2;
@@ -302,7 +442,7 @@ export default class WorldMapScene extends Phaser.Scene {
     const frame = this.add.graphics();
     frame.lineStyle(3, 0x6fc8ff, 1).strokeRect(x0 + 1, y0 + 1, map.width * scale - 2, map.height * scale - 2);
     layer.add(frame);
-    layer.add(cardText(this, x0 + (map.width * scale) / 2, y0 + 8, regionId, { size: 22, bold: true, color: '#8fd3ff', originX: 0.5, strokeThickness: 5 }));
+    layer.add(cardText(this, x0 + (map.width * scale) / 2, y0 + 8, isHere ? tr(regionId) : tr('{id} – náhled', { id: tr(regionId) }), { size: 22, bold: true, color: isHere ? '#8fd3ff' : '#ffe7ae', originX: 0.5, strokeThickness: 5 }));
 
     const g = this.add.graphics();
     layer.add(g);
@@ -345,23 +485,26 @@ export default class WorldMapScene extends Phaser.Scene {
     }
 
     // Šipka hrdiny (míří doprava, otáčí se podle směru chůze; update ji posouvá).
-    const arrow = this.add.graphics();
-    const s = Math.max(11, Math.min(16, scale * 2.2));
-    arrow.fillStyle(0x05080c, 1).fillTriangle(s + 4, 0, -s * 0.7 - 3, -s * 0.8 - 3, -s * 0.7 - 3, s * 0.8 + 3);
-    arrow.fillStyle(0x6fc8ff, 1).fillTriangle(s, 0, -s * 0.7, -s * 0.8, -s * 0.7, s * 0.8);
-    layer.add(arrow);
-    this.regionArrow = { g: arrow, x0, y0, scale };
+    if (isHere) {
+      const arrow = this.add.graphics();
+      const s = Math.max(11, Math.min(16, scale * 2.2));
+      arrow.fillStyle(0x05080c, 1).fillTriangle(s + 4, 0, -s * 0.7 - 3, -s * 0.8 - 3, -s * 0.7 - 3, s * 0.8 + 3);
+      arrow.fillStyle(0x6fc8ff, 1).fillTriangle(s, 0, -s * 0.7, -s * 0.8, -s * 0.7, s * 0.8);
+      layer.add(arrow);
+      this.regionArrow = { g: arrow, x0, y0, scale };
+    }
 
     // Legenda náhledu.
     const ly = AREA.y + AREA.h + 18;
     const legend = this.add.graphics();
     layer.add(legend);
-    [[0x6fc8ff, 'Ty (šipka = směr)'], [0xffd76a, 'Cesta do jiné oblasti'], [0x6fdc6a, 'Byliny'], [0xd8925a, 'Těžba'], [0x4fa8ff, 'Rybolov']].forEach(([color, label], i) => {
+    [...(isHere ? [[0x6fc8ff, 'Ty (šipka = směr)']] : []), [0xffd76a, 'Cesta do jiné oblasti'], [0x6fdc6a, 'Byliny'], [0xd8925a, 'Těžba'], [0x4fa8ff, 'Rybolov']].forEach(([color, label], i) => {
       const x = AREA.x + 110 + i * 250;
       legend.fillStyle(color, 1).fillCircle(x, ly + 12, 7);
       layer.add(cardText(this, x + 16, ly + 2, label, { size: 17, color: '#dbe6f3' }));
     });
-    layer.add(cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'Najeď myší na značku – ukáže se popis.', { size: 18, color: '#c9d3dd', originX: 1, originY: 1, strokeThickness: 4 }));
+    layer.add(cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 38, 'Najeď myší na značku – ukáže se popis.', { size: 18, color: '#c9d3dd', originX: 1, originY: 1, strokeThickness: 4 }));
+    layer.add(cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'Pravé tlačítko: zpět na mapu světa.', { size: 18, color: '#c9d3dd', originX: 1, originY: 1, strokeThickness: 4 }));
     // Kolik sběrných míst v oblasti hráč ještě neobjevil (na mapu se zapíšou, až je uvidí).
     if (hidden > 0) {
       layer.add(cardText(this, AREA.x + 24, AREA.y + AREA.h - 14, tr('Neobjevená sběrná místa: {n}', { n: hidden }), { size: 18, color: '#c9d3dd', originY: 1, strokeThickness: 4 }));

@@ -58,7 +58,8 @@ import {
   SIGNATURE_LEVEL,
   learnSkill,
   getMonsterSkills,
-  consumeSkillUse
+  consumeSkillUse,
+  skillHealAmount
 } from '../systems/MonsterSkillSystem.js';
 import {
   MONSTER_SPECIES,
@@ -78,7 +79,8 @@ import {
   getEffectiveSpellPower,
   getSpellManaCost,
   getMasteryExpMultiplier,
-  getSpellDamageMultiplier
+  getSpellDamageMultiplier,
+  spellHealAmount
 } from '../systems/TalentSystem.js';
 import { heroTexture, heroIdleFrame } from '../entities/heroSprite.js';
 import { objectTextureKey, SHEET_SCALE } from '../entities/objectSprites.js';
@@ -579,7 +581,10 @@ export default class BattleScene extends Phaser.Scene {
         guarding: false,
         movedThisTurn: false,
         monster,
-        statusEffects: monster.statusEffects ?? [],
+        // Stavové efekty mimo souboj nepřetrvávají: každý souboj začíná bez nich. (Dřív se bralo
+        // pole uložené u monstra – po prvním tahu se jednotce vyčistilo, ale u monstra zůstalo se
+        // zápornou dobou trvání, takže např. omráčení z ochočení přeskočilo první tah v každém souboji.)
+        statusEffects: [],
         // Ochrana z alchymie (imunity a odolnosti) na počet soubojů.
         statusImmunities: [...(guard?.immune ?? [])],
         resist: this.combinedResist(guard),
@@ -1178,7 +1183,7 @@ export default class BattleScene extends Phaser.Scene {
   // proti živým nepřátelům; daleko −70 %), léčení = obnovené HP, posílení = účinek.
   skillEstimate(skill, target = null, plan = null) {
     const unit = this.currentUnit;
-    if (skill.category === 'healing') return tr('léčí {v} HP', { v: tr(Math.max(1, skill.power ?? 0)) });
+    if (skill.category === 'healing') return tr('léčí {v} HP', { v: tr(skillHealAmount(skill, unit?.aether ?? unit?.monster?.stats?.aether)) });
     if (skill.category === 'buff') {
       const amount = Number(skill.effect?.amount) || 0;
       return amount ? tr('posílení +{v} na {d} tahy', { v: tr(amount), d: tr(Math.max(1, Math.floor(Number(skill.effect?.duration) || 1))) }) : tr('posílení');
@@ -2529,7 +2534,7 @@ export default class BattleScene extends Phaser.Scene {
         else if (result.resisted) message += ' Cíl efektu odolal.';
       }
     } else if (skill.category === 'healing') {
-      const healing = Math.max(1, skill.power);
+      const healing = skillHealAmount(skill, attacker.aether ?? monster.stats?.aether);
       target.hp = Math.min(target.maxHp, target.hp + healing);
       if (target.monster) target.monster.currentHp = target.hp;
       message = tr("{name}: {name2} obnovil {healing} HP.", { name: tr(monster.name), name2: tr(skill.name), healing: tr(healing) });
@@ -2718,7 +2723,7 @@ export default class BattleScene extends Phaser.Scene {
     const allies = spell.allies === 'all' ? this.units.filter((u) => u.side === 'player' && u.hp > 0) : [ally];
     const outcomes = allies.map((unit) => {
       if (effect.type === 'heal') {
-        const healing = Math.max(1, Number(effect.amount) || 1);
+        const healing = spellHealAmount(this.state, effect);
         const before = unit.hp;
         unit.hp = Math.min(unit.maxHp, unit.hp + healing);
         if (unit.monster) unit.monster.currentHp = unit.hp;

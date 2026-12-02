@@ -7,6 +7,11 @@
 // hráče pošle do Verdant Forest. Vzácně (HUNT_STAG_CHANCE) chce Thornroot Staga – jen jednoho
 // a poradí noční lov (vzácná setkání jsou v noci častější).
 //
+// Denní úkoly Lovec dává až po úkolu První lov (lovecká zkouška, flags.firstHuntDone).
+// Úkol platí do konce herního dne; splněný, ale nevyzvednutý zůstává, dokud si hráč nepřijde
+// pro odměnu. Přijatý úkol sleduje HUD v panelu s objednávkami obchodu (ui/questTracker.js).
+// Odměna: zlato, EXP hrdiny a HUNT_DIPLOMACY_XP do Diplomacie.
+//
 // Stav: state.hunterDaily = { day, species, qty, minLevel, progress, status: 'active' | 'claimed' }
 // Úlovek se počítá v BattleScene.faintUnit (poražené, ne ochočené monstrum, i v simulaci).
 // ======================================================================
@@ -16,11 +21,17 @@ import { getMonsterSpecies } from './MonsterSystem.js';
 import { addHeroExp } from './HeroProgressionSystem.js';
 import { normalizeTime } from './TimeSystem.js';
 import { tr } from '../i18n/lang.js';
+import { addDiplomacyXp } from './DiplomacySystem.js';
 
 export const HUNT_REGION = 'Greenvale';
 export const HUNT_STAG = 'thornroot_stag';
 export const HUNT_LEVEL_MARGIN = 3; // lovec chce úlovky aspoň na úrovni (průměr party − 3)
 export const HUNT_STAG_CHANCE = 0.15;
+export const HUNT_DIPLOMACY_XP = 25;
+
+// Denní úkoly až po Prvním lovu (lovecké zkoušce).
+export const huntUnlocked = (state) => Boolean(state?.flags?.firstHuntDone);
+const isDone = (quest) => quest.progress >= quest.qty;
 
 // Druhy luk Greenvale a nejvyšší úroveň, na které se dají potkat (vzácný jelen = louka + 1).
 function huntPool() {
@@ -60,6 +71,8 @@ export function hunterDaily(state) {
   const day = normalizeTime(state).day;
   const current = state.hunterDaily;
   if (current?.day === day) return current;
+  // Splněný úkol z dřívějška čeká na vyzvednutí odměny (nepropadá).
+  if (current?.status === 'active' && isDone(current)) return current;
   const minLevel = huntMinLevel(state);
   const pool = huntPool();
   const normal = [...pool].filter(([id, max]) => id !== HUNT_STAG && max >= minLevel).map(([id]) => id);
@@ -85,12 +98,23 @@ export const huntSpeciesName = (quest) => getMonsterSpecies(quest.species)?.name
 export function recordHuntKill(state, monster) {
   const quest = state?.hunterDaily;
   if (!quest || quest.status !== 'active' || quest.progress >= quest.qty) return null;
+  if (quest.day !== normalizeTime(state).day) return null; // úkol z minulého dne propadl
   if ((state.region || HUNT_REGION) !== HUNT_REGION) return null;
   if (monster?.speciesId !== quest.species || (Number(monster.level) || 0) < quest.minLevel) return null;
   quest.progress += 1;
   return quest.progress >= quest.qty
     ? tr('Lovecký úkol splněn ({progress}/{qty}) – vrať se za Lovcem do Lovecké chaty.', { progress: quest.progress, qty: quest.qty })
     : tr('Lovecký úkol: {name} {progress}/{qty}.', { name: tr(huntSpeciesName(quest)), progress: quest.progress, qty: quest.qty });
+}
+
+// Denní úkol pro HUD (panel vedle objednávek): { quest, name, ready } nebo null.
+// Ukazuje se přijatý úkol dneška a splněný nevyzvednutý. Stav hry nemění.
+export function trackedHunt(state) {
+  const quest = state?.hunterDaily;
+  if (!huntUnlocked(state) || !quest || quest.status !== 'active') return null;
+  const ready = isDone(quest);
+  if (!ready && quest.day !== normalizeTime(state).day) return null;
+  return { quest, name: huntSpeciesName(quest), ready };
 }
 
 // Rozhovor s Lovcem: vrací řádky dialogu (a případně vyplatí odměnu).
@@ -108,10 +132,11 @@ export function hunterTalk(state) {
     const reward = huntReward(quest);
     state.gold = (Math.floor(Number(state.gold) || 0)) + reward.gold;
     addHeroExp(state, reward.exp);
+    addDiplomacyXp(state, HUNT_DIPLOMACY_XP, 'Lovecký úkol');
     quest.status = 'claimed';
     return [
       tr('Výborně, {name} {qty}× – přesně, co jsem potřeboval.', { name, qty: quest.qty }),
-      tr('Tady máš odměnu: {gold} zlata a {exp} EXP. Zítra budu mít další práci.', { gold: reward.gold, exp: reward.exp })
+      tr('Tady máš odměnu: {gold} zlata, {exp} EXP a {xp} XP Diplomacie. Zítra budu mít další práci.', { gold: reward.gold, exp: reward.exp, xp: HUNT_DIPLOMACY_XP })
     ];
   }
   if (quest.species === HUNT_STAG) {
@@ -123,6 +148,7 @@ export function hunterTalk(state) {
   }
   return [
     tr('Na loukách se přemnožil {name}. Ulov jich {qty}, každého aspoň úrovně {level}.', { name, qty: quest.qty, level: quest.minLevel }),
-    tr('Zatím: {progress}/{qty}. Ochočené se nepočítají – lovec potřebuje úlovek.', { progress: quest.progress, qty: quest.qty })
+    tr('Zatím: {progress}/{qty}. Ochočené se nepočítají – lovec potřebuje úlovek.', { progress: quest.progress, qty: quest.qty }),
+    'Platí do půlnoci. Postup uvidíš vpravo nahoře u objednávek.'
   ];
 }

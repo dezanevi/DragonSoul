@@ -2,6 +2,9 @@ import { GREENVALE_MAP } from './greenvale.js';
 import { VERDANT_FOREST_MAP } from './verdantForest.js';
 import { FROSTLANDS_MAP } from './frostlands.js';
 import { STONEHELM_MAP } from './stonehelm.js';
+import { SANDWRAITH_WASTES_MAP } from './sandwraithWastes.js';
+import { AZURE_COAST_MAP } from './azureCoast.js';
+import { SKYREACH_CITADEL_MAP } from './skyreachCitadel.js';
 import { TILE_BY_CHAR } from '../tiles.js';
 import { generateRegionMap } from './auria.js';
 
@@ -15,7 +18,10 @@ const MAPS = {
   Greenvale: GREENVALE_MAP,
   'Verdant Forest': VERDANT_FOREST_MAP,
   Frostlands: FROSTLANDS_MAP,
-  'Stonehelm Range': STONEHELM_MAP
+  'Stonehelm Range': STONEHELM_MAP,
+  'Sandwraith Wastes': SANDWRAITH_WASTES_MAP,
+  'Azure Coast': AZURE_COAST_MAP,
+  'Skyreach Citadel': SKYREACH_CITADEL_MAP
 };
 
 // Ručně kreslené mapy (editor map, tools/*-sketch.txt) – ostatní regiony se generují.

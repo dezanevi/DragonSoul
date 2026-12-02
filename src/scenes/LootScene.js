@@ -138,6 +138,7 @@ export default class LootScene extends Phaser.Scene {
   // (8 × 5 jako v inventáři). Klíčové a úkolové předměty (kategorie keys) zahodit nejde.
   openPicker(row, page = 0) {
     this.closePicker();
+    this.pickerPress = null;
     const loot = getItem(row.id);
     const slots = this.state.inventory.slots;
     const cols = 8;
@@ -180,7 +181,18 @@ export default class LootScene extends Phaser.Scene {
       const zone = this.add.zone(cx - cell / 2 + 3, cy - cell / 2 + 3, cell - 6, cell - 6).setOrigin(0).setInteractive({ useHandCursor: !locked });
       zone.on('pointerover', () => hint.setText(locked ? tr('{name} – úkolový předmět, zahodit nejde', { name }) : name).setColor(locked ? '#ff9a8a' : '#f3e4bd'));
       zone.on('pointerout', () => hint.setText(tr('Najeď myší na věc – ukáže se, co to je.')).setColor('#c9b98f'));
-      if (!locked) zone.on('pointerup', () => this.confirmDrop(index, item, slot.qty));
+      // Výběr jen celým kliknutím na stejné políčko (stisk i puštění). Tlačítka (Udělat místo,
+      // ◀ ▶, Zpět v potvrzení) reagují na stisk – puštění téhož kliknutí by jinak vybralo
+      // hromádku, která je zrovna pod kurzorem.
+      if (!locked) {
+        zone.on('pointerdown', () => { this.pickerPress = this.modal ? null : index; });
+        zone.on('pointerup', () => {
+          const pressed = this.pickerPress === index;
+          this.pickerPress = null;
+          if (pressed) this.confirmDrop(index, item, slot.qty);
+        });
+        zone.on('pointerout', () => { if (this.pickerPress === index) this.pickerPress = null; });
+      }
       c.add(zone);
     }
     const by = y + h - 82;
