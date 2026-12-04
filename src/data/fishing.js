@@ -110,6 +110,10 @@ export const LOCATIONS = [
     table: { fish_roach: 26, fish_perch: 20, fish_carp: 20, fish_tench: 14, river_shell: 10, wood: 6, common_pearl: 3, fish_golden_carp: 0.9, fish_old_one: 0.1 } },
   { id: 'verdant_river', name: 'Lesní řeka', region: 'Verdant Forest', water: 'řeka', minLevel: 10, metal: 'hook',
     table: { fish_trout: 22, fish_perch: 20, fish_pike: 14, fish_roach: 12, fish_eel: 10, fish_catfish: 8, river_shell: 8, common_pearl: 3, wood: 3, tough_fish_scale: 8 } },
+  // Molo u Rybářského domu na severozápadě Verdant Forest: řeka se tu mísí s mořem (sladkovodní
+  // i mořské ryby; mořské se chytají až od jejich úrovně Rybolovu).
+  { id: 'verdant_bay', name: 'Zátoka u mola', region: 'Verdant Forest', water: 'zátoka', minLevel: 15, metal: 'hook',
+    table: { fish_perch: 18, fish_eel: 12, fish_pike: 10, fish_trout: 8, fish_sardine: 14, fish_mackerel: 12, fish_cod: 6, sea_shell: 8, river_shell: 5, wood: 4, common_pearl: 3 } },
   { id: 'stonehelm_lake', name: 'Horské jezero', region: 'Stonehelm Range', water: 'jezero', minLevel: 20, metal: 'hook',
     table: { fish_perch: 18, fish_carp: 18, fish_pike: 18, fish_catfish: 14, fish_trout: 12, river_shell: 9, common_pearl: 6, quality_pearl: 4, fish_golden_carp: 1, tough_fish_scale: 8 } },
   { id: 'frost_lake', name: 'Ledové jezero', region: 'Frostlands', water: 'jezero', minLevel: 25, metal: 'hook', element: 'led',
@@ -133,6 +137,13 @@ export const LOCATIONS = [
 ];
 // Rybářské místo se po SPOT_CATCHES úlovcích vyloví a obnoví se za SPOT_RESPAWN_MS (jako běžná
 // naleziště Těžby a bylin).
+// Příběhové nálezy při rybaření (FishingSystem.questFishFind): s přijatým úkolem (příznaky)
+// se na lokalitě s danou šancí za úlovek vyloví předmět úkolu (jen jeden).
+export const QUEST_FISH_FINDS = [
+  { location: 'verdant_bay', accepted: 'verdantCrateAccepted', completed: 'verdantCrateDone', item: 'smuggler_log', chance: 0.35,
+    note: 'Na háčku se zachytil provaz – vytáhl jsi z vody rozbitou bednu. Uvnitř je promočený Lodní deník.' }
+];
+
 export const SPOT_CATCHES = 5;
 export const SPOT_RESPAWN_MS = 12 * 60000;
 export const LOCATION_BY_ID = Object.fromEntries(LOCATIONS.map((l) => [l.id, l]));

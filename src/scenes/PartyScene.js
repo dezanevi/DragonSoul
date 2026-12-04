@@ -30,6 +30,7 @@ import {
   CLOSE_AREA
 } from '../ui/partyCardLayout.js';
 import { tr } from '../i18n/lang.js';
+import { openStorageWindow } from '../ui/storageWindow.js';
 
 // Tlačítko výběru schopnosti: pod panelem schopností (nad tlačítky Do úschovny / Propustit).
 const SKILL_CHOICE_Y = 722;
@@ -327,6 +328,20 @@ export default class PartyScene extends Phaser.Scene {
     this.storageOffset = Math.min(this.storageOffset, maxOffset);
 
     this.text(STORAGE.countX, STORAGE.headerY, `(${storage.length})`, { size: 22, bold: true, color: '#ffe7ae', originY: 0.5 });
+    // Nápis „Úschovna“ (namalovaný na kartě) + počet: klik otevře přehledné okno úschovny.
+    {
+      const zoneW = STORAGE.countX + 50 - STORAGE.area.x;
+      const underline = this.add.graphics().setVisible(false);
+      underline.lineStyle(3, 0xffd76a, 1).lineBetween(STORAGE.area.x + 6, STORAGE.headerY + 18, STORAGE.countX + 44, STORAGE.headerY + 18);
+      const hint = this.text(STORAGE.countX + 54, STORAGE.headerY, 'Otevřít přehled', { size: 17, color: '#ffd76a', originY: 0.5, strokeThickness: 3 }).setVisible(false);
+      this.layer.add(underline);
+      const zone = this.add.zone(STORAGE.area.x, STORAGE.headerY - 22, zoneW, 44).setOrigin(0).setInteractive({ useHandCursor: true });
+      zone.on('pointerover', () => { underline.setVisible(true); hint.setVisible(true); });
+      zone.on('pointerout', () => { underline.setVisible(false); hint.setVisible(false); });
+      zone.on('pointerdown', () => this.openStorageOverview());
+      this.layer.add(zone);
+      this.zones.push(zone);
+    }
     this.stateButton({
       rect: STORAGE.up, kind: 'arrowUp', disabled: this.storageOffset === 0,
       onClick: () => { this.storageOffset = Math.max(0, this.storageOffset - STORAGE_COLUMNS); this.render(); }
@@ -645,6 +660,31 @@ export default class PartyScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- akce
+
+  // Přehledné okno úschovny (ui/storageWindow.js): velké karty, řazení, filtr, stránky.
+  openStorageOverview() {
+    this.hideSkillTip();
+    this.closeModal();
+    this.modal = openStorageWindow(this, {
+      state: this.state,
+      storageAccess: this.storageAccess,
+      partyLimit: PARTY_LIMIT,
+      readiness: (monster) => this.readiness(monster),
+      onClose: () => this.closeModal(),
+      onDetail: (index) => {
+        this.closeModal();
+        this.selected = { type: 'storage', index };
+        this.picked = true;
+        // Malý seznam v kartě posunout, aby bylo vybrané monstrum vidět.
+        this.storageOffset = Math.floor(index / STORAGE_COLUMNS) * STORAGE_COLUMNS;
+        this.render();
+      },
+      onToParty: (index) => {
+        this.selected = { type: 'storage', index };
+        this.moveSelected();
+      }
+    });
+  }
 
   select(type, index) {
     this.selected = { type, index };

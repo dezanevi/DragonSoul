@@ -1,0 +1,9 @@
+{
+  "note": "SpriteCook test Frostlands 2026-11-30 – model gemini-nano-banana-2.1, 1K, edit_asset_id, 12 kreditů/obrázek. Nepoužito ve hře.",
+  "assets": [
+    { "label": "Greenvale house thatch (source)", "asset_id": "9f839c59-c0d7-4680-bcdf-d5456bee15a2", "file": "orig-greenvale-house-thatch.png" },
+    { "label": "Greenvale grass tile (source)", "asset_id": "17abc7e2-dbb3-4517-9ba9-64e8d7d3d2ca", "file": "orig-greenvale-grass-tile.png" },
+    { "label": "Frostlands house (edit of thatch)", "asset_id": "b53a4b5c-6016-493e-890a-3c6f1d97b717", "file": "frost-house-raw.png" },
+    { "label": "Frostlands snow tile (edit of grass)", "asset_id": "61a4d961-ca02-44b0-a372-75b16b972b10", "file": "frost-grass-tile-raw.png" }
+  ]
+}

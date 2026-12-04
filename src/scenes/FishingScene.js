@@ -230,6 +230,7 @@ ${spot.ready ? tr('Místo: ještě {left} / {max} úlovků', { left: spot.left, 
     if (result.levelsGained > 0) lines.push(tr("Rybolov postoupil na úroveň {level}!", { level: tr(result.level) }));
     if (result.qty > 1) lines.push('Rybářská trpělivost: bonusový kus!');
     if (result.wear) lines.push(result.wear); // výdrž prutu / háčku
+    if (result.questNote) lines.unshift(result.questNote); // příběhový nález (předmět je už v inventáři)
     if (result.spot && !result.spot.ready) lines.push(tr('Místo je vylovené – ryby se vrátí za {wait}.', { wait: formatSpotWait(result.spot.until - Date.now()) }));
     else if (result.spot) lines.push(tr('Na tomto místě ještě {left} / {max} úlovků.', { left: result.spot.left, max: SPOT_CATCHES }));
     openLoot(this, {

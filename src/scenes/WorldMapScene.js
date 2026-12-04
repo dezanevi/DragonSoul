@@ -102,6 +102,12 @@ export function layoutRegions(regions) {
   return regions.map((region) => ({ region, map: maps[region.id], tx: pos[region.id]?.x ?? 0, ty: pos[region.id]?.y ?? 0 }));
 }
 
+// Rozsah úrovní monster v regionu (louky setkání, map.encounterZones); null = žádné louky.
+export function regionMonsterLevels(map) {
+  const levels = (map.encounterZones ?? []).flatMap((z) => z.level ?? []).filter(Number.isFinite);
+  return levels.length ? [Math.min(...levels), Math.max(...levels)] : null;
+}
+
 // Textura regionu: 1 pixel = 1 dlaždice (vytvoří se jednou za hru).
 export function regionTexture(scene, map) {
   const key = `worldmap-${map.id}`;
@@ -353,13 +359,25 @@ export default class WorldMapScene extends Phaser.Scene {
     this.worldHover = hover;
     for (const p of placed) {
       const zone = this.add.zone(p.x, p.y, p.w, p.h).setOrigin(0).setInteractive({ useHandCursor: true });
-      zone.on('pointerover', () => {
+      // Popisek u myši: název regionu a úrovně monster na jeho loukách (updateTooltip).
+      const levels = regionMonsterLevels(p.map);
+      const info = levels
+        ? tr('{region}: monstra úr. {min}–{max}', { region: tr(p.region.id), min: levels[0], max: levels[1] })
+        : tr('{region}: bez divokých monster', { region: tr(p.region.id) });
+      zone.on('pointerover', (pointer) => {
         hover.clear().lineStyle(4, 0xfff2c8, 1).strokeRect(p.x + 2, p.y + 2, p.w - 4, p.h - 4);
+        this.worldHoverInfo = info;
+        this.updateTooltip(pointer);
       });
-      zone.on('pointerout', () => hover.clear());
+      zone.on('pointerout', () => {
+        hover.clear();
+        if (this.worldHoverInfo === info) this.worldHoverInfo = null;
+        this.tooltip?.setVisible(false);
+      });
       zone.on('pointerdown', (pointer) => {
         if (this.mode !== 'world' || pointer.rightButtonDown()) return;
         hover.clear();
+        this.worldHoverInfo = null;
         this.drawRegion(p.region.id);
         this.setMode('region');
       });
@@ -388,7 +406,7 @@ export default class WorldMapScene extends Phaser.Scene {
       (cardText(this, x + 16, ly + 2, label, { size: 17, color: '#dbe6f3' }));
     });
     if (ALL_REGIONS_OPEN_FOR_TESTING) cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'test: všechny regiony průchozí', { size: 17, color: '#dbe6f3', originX: 1, originY: 1, strokeThickness: 4 });
-    cardText(this, AREA.x + 24, AREA.y + AREA.h - 14, 'Klikni na oblast – ukáže se její náhled.', { size: 18, color: '#fff2c8', originY: 1, strokeThickness: 4 });
+    cardText(this, AREA.x + 24, AREA.y + AREA.h - 14, 'Najeď na oblast – úrovně monster. Klikni – náhled oblasti.', { size: 18, color: '#fff2c8', originY: 1, strokeThickness: 4 });
     this.worldLayer = this.add.container(0, 0, this.children.list.filter((o) => !before.has(o)));
 
     // Náhled oblasti (výchozí pohled).
@@ -519,9 +537,16 @@ export default class WorldMapScene extends Phaser.Scene {
     this.tooltip?.setVisible(false);
   }
 
-  // Popis značky pod myší (jen náhled oblasti).
+  // Popis značky pod myší (náhled oblasti), na mapě světa úrovně monster regionu pod myší.
   updateTooltip(pointer) {
     if (!this.tooltip) return;
+    if (this.mode === 'world') {
+      if (!this.worldHoverInfo) { this.tooltip.setVisible(false); return; }
+      this.tooltip.setText(this.worldHoverInfo);
+      const half = this.tooltip.width / 2;
+      this.tooltip.setPosition(Phaser.Math.Clamp(pointer.x, AREA.x + half + 10, AREA.x + AREA.w - half - 10), Math.max(AREA.y + 40, pointer.y - 18)).setVisible(true);
+      return;
+    }
     let best = null;
     if (this.mode === 'region') {
       for (const m of this.markers) {

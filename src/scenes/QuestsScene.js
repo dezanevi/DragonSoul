@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import {
-  QUEST_STATUS, QUEST_STATUS_LABEL, getQuestStatus, questStep, trackQuest, trackedQuest, journalQuests, boardQuests
+  QUEST_STATUS, QUEST_STATUS_LABEL, getQuestStatus, questStep, trackQuest, trackedQuest, journalQuests, boardQuests, isMainQuest
 } from '../systems/QuestSystem.js';
 import { tr } from '../i18n/lang.js';
+import { trackedHunt, huntReward, HUNT_STAG, HUNT_DIPLOMACY_XP } from '../systems/HuntingSystem.js';
+import { SKILL_XP_RATE } from '../data/skillXp.js';
 import { CARD_PANEL, cardText, cardButton, drawCardFrame, cardCloseButton, uiTitle, uiSection, uiSelectedRow, nineImage } from '../ui/fantasyCard.js';
 import { createCardTabBar, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
 import { TILE_SIZE } from '../data/tiles.js';
@@ -19,6 +21,11 @@ const ROW_H = 64;
 // Okno seznamu (posuvné): od horního okraje tabulky po spodní rám karty.
 const VIEW = { x: LIST.x - 24, y: LIST.y - 20, w: LIST.w + 48, h: P.y + P.h - 70 - (LIST.y - 20) };
 const STATUS_COLOR = { notStarted: '#c9b98f', active: '#8fd3ff', ready: '#7fd67a', done: '#9aa4ae' };
+// Hlavní příběh: oranžovozlatý nadpis skupiny, zlatý proužek u řádku a teplejší název úkolu.
+const MAIN_COLOR = '#ffb44a';
+const SIDE_COLOR = '#b9cde0';
+const DAILY_COLOR = '#9fe3a0'; // denní úkoly (lovec)
+const HUNT_KEY = 'hunter_daily'; // klíč rozbalení denního loveckého úkolu
 
 export default class QuestsScene extends Phaser.Scene {
   constructor() {
@@ -79,23 +86,26 @@ export default class QuestsScene extends Phaser.Scene {
     this.render();
   }
 
-  // Dokončené úkoly až na konci seznamu (jinak pořadí zůstává).
+  // Dokončené úkoly až na konci seznamu, hlavní příběh před vedlejšími (jinak pořadí zůstává).
   quests() {
     const list = this.board ? boardQuests(this.state, this.board) : journalQuests(this.state);
     const done = (q) => Number(getQuestStatus(this.state, q.id) === QUEST_STATUS.done);
-    return list.map((q, i) => [q, i]).sort((a, b) => done(a[0]) - done(b[0]) || a[1] - b[1]).map(([q]) => q);
+    const side = (q) => Number(!isMainQuest(q.id));
+    return list.map((q, i) => [q, i]).sort((a, b) => done(a[0]) - done(b[0]) || side(a[0]) - side(b[0]) || a[1] - b[1]).map(([q]) => q);
   }
 
   render() {
     this.layer.removeAll(true);
     const quests = this.quests();
     const tracked = trackedQuest(this.state);
+    // Denní lovecký úkol (HuntingSystem) – jen v deníku, ne na nástěnce.
+    const hunt = this.board ? null : trackedHunt(this.state);
     // Krátká hláška (Co dál?, Sledovat) zůstane v záhlaví chvíli i přes překreslení.
     if (this.time.now >= (this.noticeUntil ?? 0)) {
       this.hint.setText(tracked ? 'Sledovaný úkol vede hrdinu modrými tečkami ve světě.' : 'Klikni na úkol pro podrobnosti, Sledovat ukáže cestu.').setColor('#cfe2f5').setScale(1);
     }
 
-    if (!quests.length) {
+    if (!quests.length && !hunt) {
       this.contentH = 0;
       this.scrollBar.clear();
       this.layer.add(cardText(this, P.x + P.w / 2, LIST.y + 60, this.board
@@ -115,11 +125,27 @@ export default class QuestsScene extends Phaser.Scene {
     // Tabulka probíhajících úkolů (podklad roste s obsahem; nakreslí se až po změření).
     const tableTop = y - 16;
     const tableIndex = this.layer.list.length;
-    if (!active.length) {
+    if (!active.length && !hunt) {
       this.layer.add(cardText(this, P.x + P.w / 2, y + 14, 'Všechny úkoly jsou hotové.', { size: 20, color: '#9fb3c8', originX: 0.5 }));
       y += 56;
     }
-    for (const quest of active) y = this.renderQuest(quest, y, tracked, inView);
+    // Skupiny Hlavní příběh a Vedlejší úkoly (nadpis jen u neprázdné skupiny).
+    const groups = [
+      ['Hlavní příběh', MAIN_COLOR, active.filter((q) => isMainQuest(q.id))],
+      ['Vedlejší úkoly', SIDE_COLOR, active.filter((q) => !isMainQuest(q.id))]
+    ];
+    for (const [label, color, list] of groups) {
+      if (!list.length) continue;
+      this.layer.add(cardText(this, LIST.x, y + 2, tr('{label} ({n})', { label: tr(label), n: list.length }), { size: 22, bold: true, color, strokeThickness: 4 }));
+      y += 40;
+      for (const quest of list) y = this.renderQuest(quest, y, tracked, inView);
+      y += 10;
+    }
+    if (hunt) {
+      this.layer.add(cardText(this, LIST.x, y + 2, tr('{label} ({n})', { label: tr('Denní úkoly'), n: 1 }), { size: 22, bold: true, color: DAILY_COLOR, strokeThickness: 4 }));
+      y += 40;
+      y = this.renderHunt(hunt, y, inView) + 10;
+    }
     const tableBg = uiSection(this, LIST.x - 20, tableTop, LIST.w + 40, Math.max(40, y - tableTop + 8));
     this.layer.addAt(tableBg, tableIndex);
 
@@ -157,7 +183,14 @@ export default class QuestsScene extends Phaser.Scene {
     const isDone = status === QUEST_STATUS.done;
     const row = open ? uiSelectedRow(this, LIST.x, y, LIST.w, ROW_H) : nineImage(this, isDone ? 'nu-btnDisabled' : 'nu-btn', LIST.x, y, LIST.w, ROW_H, 0.4);
     if (row) this.layer.add(row.setAlpha(isDone && !open ? 0.75 : 1));
-    this.layer.add(cardText(this, LIST.x + 24, y + ROW_H / 2, `${open ? '▼' : '▶'}  ${tr(quest.title)}`, { size: 24, bold: true, color: isDone ? '#8f969e' : '#ffe7ae', originY: 0.5, strokeThickness: 4 }));
+    const main = isMainQuest(quest.id);
+    if (main) {
+      // Zlatý proužek vlevo u řádku hlavního příběhu (i mezi dokončenými).
+      const stripe = this.add.graphics();
+      stripe.fillStyle(0xffb44a, isDone ? 0.5 : 1).fillRoundedRect(LIST.x + 16, y + 14, 7, ROW_H - 28, 3);
+      this.layer.add(stripe);
+    }
+    this.layer.add(cardText(this, LIST.x + 32, y + ROW_H / 2, `${open ? '▼' : '▶'}  ${tr(quest.title)}`, { size: 24, bold: true, color: isDone ? '#8f969e' : main ? MAIN_COLOR : '#ffe7ae', originY: 0.5, strokeThickness: 4 }));
     this.layer.add(cardText(this, LIST.x + LIST.w - 24, y + ROW_H / 2, `${isTracked ? tr('Sledováno · ') : ''}${tr(QUEST_STATUS_LABEL[status])}`, {
       size: 20, bold: true, color: isTracked ? '#ffd76a' : STATUS_COLOR[status], originX: 1, originY: 0.5, strokeThickness: 4
     }));
@@ -183,7 +216,7 @@ export default class QuestsScene extends Phaser.Scene {
     };
     add(tr(quest.description), { size: 20, color: '#f3e4bd' });
     add(tr('Co dělat: {step}', { step: questStep(this.state, quest.id) }), { size: 20, color: isDone ? '#c9d3dd' : '#8fd3ff' });
-    add(tr('Zadavatel: {giver} · Oblast: {region}', { giver: tr(quest.giver), region: tr(quest.region) }), { size: 18, color: '#9fb3c8' });
+    add(tr('{kind} · Zadavatel: {giver} · Oblast: {region}', { kind: tr(main ? 'Hlavní příběh' : 'Vedlejší úkol'), giver: tr(quest.giver), region: tr(quest.region) }), { size: 18, color: '#9fb3c8' });
     if (!isDone) add(tr('Odměna: {reward}', { reward: tr(quest.reward) }), { size: 18, color: '#c9b98f' });
 
     if (!isDone && inView(top + 4, 58)) {
@@ -198,6 +231,52 @@ export default class QuestsScene extends Phaser.Scene {
       this.layer.add(button.objects);
     }
     return Math.max(y, top + 70) + 16;
+  }
+
+  // Denní lovecký úkol Lovce (bez sledování – vede ho panel vpravo nahoře ve světě).
+  renderHunt({ quest, name, ready }, y, inView) {
+    const open = this.expanded.has(HUNT_KEY);
+    const row = open ? uiSelectedRow(this, LIST.x, y, LIST.w, ROW_H) : nineImage(this, 'nu-btn', LIST.x, y, LIST.w, ROW_H, 0.4);
+    if (row) this.layer.add(row);
+    const stripe = this.add.graphics();
+    stripe.fillStyle(0x7fd67a, 1).fillRoundedRect(LIST.x + 16, y + 14, 7, ROW_H - 28, 3);
+    this.layer.add(stripe);
+    this.layer.add(cardText(this, LIST.x + 32, y + ROW_H / 2, `${open ? '▼' : '▶'}  ${tr('Denní lov: {name}', { name: tr(name) })}`, { size: 24, bold: true, color: '#ffe7ae', originY: 0.5, strokeThickness: 4 }));
+    const status = ready ? tr(QUEST_STATUS_LABEL.ready) : tr('Probíhá {progress}/{qty}', { progress: quest.progress, qty: quest.qty });
+    this.layer.add(cardText(this, LIST.x + LIST.w - 24, y + ROW_H / 2, status, {
+      size: 20, bold: true, color: ready ? STATUS_COLOR.ready : STATUS_COLOR.active, originX: 1, originY: 0.5, strokeThickness: 4
+    }));
+    if (inView(y, ROW_H)) {
+      const zone = this.add.zone(LIST.x, y, LIST.w, ROW_H).setOrigin(0).setInteractive({ useHandCursor: true });
+      zone.on('pointerdown', () => {
+        if (this.expanded.has(HUNT_KEY)) this.expanded.delete(HUNT_KEY);
+        else this.expanded.add(HUNT_KEY);
+        this.render();
+      });
+      this.layer.add(zone);
+    }
+    y += ROW_H + 8;
+    if (!open) return y;
+    const x = LIST.x + 40;
+    const w = LIST.w - 330;
+    const add = (text, options = {}) => {
+      const t = cardText(this, x, y, text, { size: 20, color: '#dbe6f3', wrap: w, ...options });
+      this.layer.add(t);
+      y += t.height + 8;
+    };
+    const stag = quest.species === HUNT_STAG;
+    add(stag
+      ? tr('Lovec chce jednoho Thornroot Staga aspoň úrovně {level}. Jeleni se ukazují málokdy a nejčastěji v noci.', { level: quest.minLevel })
+      : tr('Lovec chce ulovit {qty}× {name}, každého aspoň úrovně {level}, na loukách Greenvale. Ochočená monstra se nepočítají.', { qty: quest.qty, name: tr(name), level: quest.minLevel }),
+    { size: 20, color: '#f3e4bd' });
+    add(ready
+      ? tr('Co dělat: vrať se za Lovcem do Lovecké chaty pro odměnu.')
+      : tr('Co dělat: ulov {name} ({progress}/{qty}). Úkol platí do půlnoci herního dne.', { name: tr(name), progress: quest.progress, qty: quest.qty }),
+    { size: 20, color: '#8fd3ff' });
+    add(tr('Denní úkol · Zadavatel: Lovec v Lovecké chatě · Oblast: Greenvale'), { size: 18, color: '#9fb3c8' });
+    const reward = huntReward(quest);
+    add(tr('Odměna: {gold} zlata, {exp} EXP a {xp} XP Diplomacie', { gold: reward.gold, exp: reward.exp, xp: HUNT_DIPLOMACY_XP * SKILL_XP_RATE }), { size: 18, color: '#c9b98f' });
+    return y + 16;
   }
 
   // Šedé tlačítko „Co dál?“ (200 × 58, písmo 22) s rámečkem; pod myší zesvětlá.

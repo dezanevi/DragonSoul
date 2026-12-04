@@ -1,4 +1,5 @@
 import { getItem } from '../data/items.js';
+import { itemValue } from '../systems/ItemValueSystem.js';
 import { goldText } from './goldText.js';
 import { itemIconKey } from './inventorySprites.js';
 import { cardText, cardButton, coinAmount } from './fantasyCard.js';
@@ -162,19 +163,35 @@ export function shopItemHover(scene, layer, itemId, x, y, w, h) {
   return zone;
 }
 
+// Jen náhled (bez kliku do Databáze) na už existující zóně – např. prodejní slot vlastního obchodu,
+// kde klik vybírá slot. hint = text dole v okénku (null = bez nápovědy).
+export function attachItemTip(scene, zone, itemId, hint = null) {
+  zone.on('pointerover', (pointer) => showItemTip(scene, itemId, pointer.x + 18, pointer.y + 18, hint));
+  zone.on('pointermove', (pointer) => scene.itemTip?.setPosition(...tipPosition(scene, pointer.x + 18, pointer.y + 18)));
+  zone.on('pointerout', () => hideItemTip(scene));
+  zone.on('pointerdown', () => hideItemTip(scene));
+  zone.once('destroy', () => hideItemTip(scene));
+  return zone;
+}
+
 const TIP_W = 420;
 function tipPosition(scene, px, py) {
   const h = scene.itemTip?.tipHeight ?? 160;
   return [Math.min(px, scene.scale.width - TIP_W - 12), Math.min(py, scene.scale.height - h - 12)];
 }
 
-function showItemTip(scene, itemId, px, py) {
+function showItemTip(scene, itemId, px, py, hintText = 'Klik = Databáze (obchod zůstane otevřený)') {
   hideItemTip(scene);
   const item = getItem(itemId);
   if (!item) return;
   const tip = scene.add.container(0, 0).setDepth(9400);
   const parts = [cardText(scene, 16, 12, item.name, { size: 22, bold: true, color: RARITY[item.rarity]?.color ?? '#f3e4bd', wrap: TIP_W - 32 })];
   let ty = 12 + parts[0].height + 6;
+  // Běžná tržní cena (hodnota předmětu, stejná jako v inventáři a Databázi).
+  const value = itemValue(item.id);
+  if (value) parts.push(...coinAmount(scene, 16, ty, value, { size: 18, bold: true, color: '#ffd76a' }, { prefix: 'Tržní cena:', rest: '/ ks' }));
+  else parts.push(cardText(scene, 16, ty, 'Nedá se prodat', { size: 18, bold: true, color: '#8f9aa6' }));
+  ty += 30;
   const info = [];
   if (item.gear) info.push(`${describeGearBonus(item.gear)}${heroStatSuffix(item.gear.bonus)}`);
   if (isTool(item)) info.push(toolDurabilityText(scene.state, item.id)); // výdrž nástroje
@@ -184,9 +201,9 @@ function showItemTip(scene, itemId, px, py) {
     parts.push(t);
     ty += t.height + 6;
   }
-  const hint = cardText(scene, 16, ty + 4, 'Klik = Databáze (obchod zůstane otevřený)', { size: 15, color: '#ffd76a' });
-  parts.push(hint);
-  const h = ty + hint.height + 18;
+  const hint = hintText ? cardText(scene, 16, ty + 4, hintText, { size: 15, color: '#ffd76a' }) : null;
+  if (hint) parts.push(hint);
+  const h = ty + (hint ? hint.height + 4 : 0) + 14;
   const g = scene.add.graphics();
   g.fillStyle(0x08111d, 0.97).fillRoundedRect(0, 0, TIP_W, h, 10).lineStyle(2, 0xd6a23a, 0.9).strokeRoundedRect(0, 0, TIP_W, h, 10);
   tip.add([g, ...parts]);

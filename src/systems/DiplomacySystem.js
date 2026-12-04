@@ -7,6 +7,7 @@
 //   state.diplomacy              { dialogsSeen, questsRewarded, trades: { day, counts } }
 //   state.business               { clock, nextInterval, day, market: { region: { kategorie: nasycení } },
 //                                  properties: { id: obchod } }
+import { SKILL_XP_RATE } from '../data/skillXp.js';
 import { SaveSystem } from './SaveSystem.js';
 import { tr } from '../i18n/lang.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
@@ -20,7 +21,7 @@ import { regionSupply, itemProfession } from './RegionSupplySystem.js';
 import { grantSkillXp } from './QuestSystem.js';
 import {
   DIPLOMACY_MAX_LEVEL, xpToNextDiplomacyLevel, DIPLOMACY_XP, diplomacyItemXp, GAME_DAY_MS, TRADE_INTERVAL_MS,
-  INTERVALS_PER_DAY, PROPERTY_TYPES, PROPERTIES, maxProperties, ECONOMIC_CATEGORIES, economicCategory, itemPopularity,
+  INTERVALS_PER_DAY, PROPERTY_TYPES, PROPERTIES, propertyLevel, maxProperties, ECONOMIC_CATEGORIES, economicCategory, itemPopularity,
   CUSTOMER_TYPES, REGION_ECONOMY, saturationModifier, REPUTATION_START, reputationBand, REPUTATION_BANDS,
   CALIBRATION, MAX_BUY_CHANCE, EMPLOYEES, EMPLOYEE_EFFECTS, ORDER_TIERS, ORDER_LIMITS, ORDER_CUSTOMERS, TRADEABLE_ITEM_IDS
 } from '../data/diplomacy.js';
@@ -61,7 +62,7 @@ export function onDiplomacyXp(fn) {
 
 function addDiplomacyXpRaw(state, amount, reason = '') {
   normalizeDiplomacy(state);
-  const gained = Math.max(0, Math.round(amount));
+  const gained = Math.max(0, Math.round(amount * SKILL_XP_RATE)); // zdvojnásobené XP dovedností
   if (!gained) return { gained: 0, levelUps: 0 };
   const prof = state.professions.diplomacy;
   let levelUps = 0;
@@ -76,7 +77,7 @@ function addDiplomacyXpRaw(state, amount, reason = '') {
     prof.next = xpToNextDiplomacyLevel(prof.level);
   }
   // Charisma roste spolu s Diplomacií (vlastní úroveň 1–20, polovina XP).
-  const charisma = addCharismaXp(state, gained * CHARISMA_XP_SHARE);
+  const charisma = addCharismaXp(state, (gained / SKILL_XP_RATE) * CHARISMA_XP_SHARE); // Charisma beze změny
   const result = { gained, levelUps, level: prof.level, reason, charismaLevelUps: charisma.levelUps, charismaLevel: charisma.level };
   for (const fn of xpListeners) fn(result);
   return result;
@@ -86,7 +87,8 @@ function addDiplomacyXpRaw(state, amount, reason = '') {
 export function grantDialogXp(state, speaker, lines) {
   if (!speaker || !lines?.length) return null;
   normalizeDiplomacy(state);
-  const key = `${speaker}|${hashText(lines.join('\n'))}`;
+  // Repliky s emocí ({ emote, text }) se hashují podle obsahu (ostatní objekty beze změny jako dřív).
+  const key = `${speaker}|${hashText(lines.map((l) => (l && typeof l === 'object' && l.emote ? `${l.emote}|${l.text ?? ''}` : l)).join('\n'))}`;
   if (state.diplomacy.dialogsSeen[key]) return null;
   state.diplomacy.dialogsSeen[key] = 1;
   return addDiplomacyXp(state, DIPLOMACY_XP.newDialog, 'Nový rozhovor');
@@ -138,14 +140,17 @@ export const propertyFor = (buildingId) => PROPERTIES[buildingId] ?? null;
 export const getShop = (state, id) => normalizeDiplomacy(state).business.properties[id] ?? null;
 export const ownedShops = (state) => Object.values(normalizeDiplomacy(state).business.properties);
 
+const limitedShops = (state) => ownedShops(state).filter((shop) => !PROPERTIES[shop.id]?.extraSlot);
+
 export function canBuyProperty(state, id) {
   const prop = PROPERTIES[id];
   if (!prop) return { ok: false, reason: 'Tahle nemovitost není na prodej.' };
-  const type = PROPERTY_TYPES[prop.type];
+  const needed = propertyLevel(prop);
   const level = diplomacyLevel(state);
   if (getShop(state, id)) return { ok: false, reason: 'Tenhle dům už je tvůj.' };
-  if (level < type.level) return { ok: false, reason: `Potřebuješ Diplomacii ${type.level} (máš ${level}).` };
-  if (ownedShops(state).length >= maxProperties(level)) return { ok: false, reason: 'Na své úrovni Diplomacie už víc provozoven mít nemůžeš.' };
+  if (level < needed) return { ok: false, reason: `Potřebuješ Diplomacii ${needed} (máš ${level}).` };
+  // Nemovitosti s výjimkou (extraSlot, Martin dům) se do limitu provozoven nepočítají.
+  if (!prop.extraSlot && limitedShops(state).length >= maxProperties(level)) return { ok: false, reason: 'Na své úrovni Diplomacie už víc provozoven mít nemůžeš.' };
   if ((state.gold ?? 0) < prop.price) return { ok: false, reason: `Nemáš dost zlata (stojí ${prop.price}).` };
   return { ok: true };
 }
@@ -653,12 +658,12 @@ export const ORDER_SKILL_LABELS = {
 };
 export function orderSkillXp(order) {
   const prof = itemProfession(order.itemId);
-  return prof && ORDER_SKILL_LABELS[prof] ? { prof, label: ORDER_SKILL_LABELS[prof], amount: (Number(order.xp) || 0) * ORDER_SKILL_XP_FACTOR } : null;
+  return prof && ORDER_SKILL_LABELS[prof] ? { prof, label: ORDER_SKILL_LABELS[prof], amount: (Number(order.xp) || 0) * ORDER_SKILL_XP_FACTOR * SKILL_XP_RATE } : null;
 }
 // Text XP za objednávku: „25 XP Diplomacie + 100 XP Vaření“.
 export function orderXpText(order) {
   const skill = orderSkillXp(order);
-  const base = tr('{xp} XP Diplomacie', { xp: order.xp });
+  const base = tr('{xp} XP Diplomacie', { xp: order.xp * SKILL_XP_RATE });
   return skill ? `${base} + ${tr('{xp} XP {skill}', { xp: skill.amount, skill: tr(skill.label) })}` : base;
 }
 
@@ -688,11 +693,11 @@ export function deliverOrder(state, shopId, orderId) {
   changeReputation(state, shop, 2);
   addDiplomacyXp(state, order.xp, 'Objednávka');
   const skill = orderSkillXp(order);
-  if (skill?.amount) grantSkillXp(state, skill.prof, skill.amount);
+  if (skill?.amount) grantSkillXp(state, skill.prof, skill.amount); // amount už je vynásobený SKILL_XP_RATE
   return { ok: true, reward: order.reward };
 }
 
-export { PROPERTY_TYPES, PROPERTIES, CUSTOMER_TYPES, REGION_ECONOMY };
+export { PROPERTY_TYPES, PROPERTIES, propertyLevel, CUSTOMER_TYPES, REGION_ECONOMY };
 
 // Zisk XP → vyskakovací okno dovednosti (SkillXpEvents).
 export function addDiplomacyXp(state, amount, ...rest) {

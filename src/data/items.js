@@ -94,6 +94,14 @@ const KEY_ITEMS = [
   item('magic_stone', 'Magický kámen', 'keys', 'icons01_032', 'Příběhový předmět spojený s dračími silami.', { stack: 1, rarity: 'epic' }),
   // Příběh: Rozkaz stoupenců z tábora ve Verdant Forest (úkol Tábor ve Verdant Forest).
   item('follower_orders', 'Rozkaz stoupenců', 'keys', 'icons01_028', 'Zmuchlaný rozkaz s pečetí temného plamene z tábora stoupenců ve Verdant Forest. Mág ho musí vidět.', { stack: 1, rarity: 'rare' }),
+  // Questline Verdant Forest (data/verdantQuests.js).
+  item('marta_bag', 'Brašna Martina muže', 'keys', 'icons01_027', 'Roztržená lovecká brašna z Jeskynního úkrytu. Uvnitř útržek rozkazu se znakem temného plamene. Patří Martinu muži.', { stack: 1, rarity: 'rare' }),
+  item('hunter_tags', 'Lovecké známky', 'keys', 'icons01_029', 'Tři lovecké známky zmizelých lovců z Verdant Forest, nalezené v táboře stoupenců. Marta by je měla dostat.', { stack: 1, rarity: 'rare' }),
+  item('smuggler_log', 'Lodní deník', 'keys', 'icons01_028', 'Promočený deník z potopené bedny v zátoce. Zápisy o nákladu „kamenů“ a o přístavu na Azure Coast.', { stack: 1, rarity: 'rare' }),
+  // Příběh úr. 25–40: Stonehelm a Sandwraith Wastes (data/mountainQuests.js).
+  item('crystal_shard_pouch', 'Váček krystalových střepů', 'keys', 'icons01_039', 'Kožený váček stoupenců ze Starého dolu ve Stonehelmu. Uvnitř drobné krystalové střepy – zbytky rozptýlené magie.', { stack: 1, rarity: 'rare' }),
+  item('burnt_seal', 'Ohořelá pečeť', 'keys', 'icons01_031', 'Pečeť temného plamene z ruin spáleného města v Sandwraith Wastes. Vosk je ještě teplý – stoupenci tu byli nedávno.', { stack: 1, rarity: 'rare' }),
+  item('black_cloak_scrap', 'Cár černého pláště', 'keys', 'icons01_029', 'Roztržený kus pláště Rytíře smrti. Na okraji je vyšitý vybledlý zlatý lev.', { stack: 1, rarity: 'epic' }),
   item('dragon_seal', 'Dračí pečeť', 'keys', 'icons01_031', 'Otevře příběhovou bránu nebo přístup k dračímu místu.', { stack: 1, rarity: 'legendary' }),
   item('teleport_crystal', 'Krystal pro teleportaci', 'keys', 'icons01_039', 'Aktivuje či opravuje magický kámen pro budoucí rychlé cestování.', { rarity: 'rare' })
 ];

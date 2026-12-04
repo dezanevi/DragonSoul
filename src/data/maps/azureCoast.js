@@ -155,9 +155,15 @@ export const AZURE_COAST_MAP = {
   areas: [
 
   ],
-  buildings: [],
-  decor: [
-
+  buildings: [
+    // Vesnice na dlažbě – generuje tools/region-villages.mjs (dveře podle nakreslených dveří ve spritu).
+    { id: 'azure_tavern', name: 'Přístavní hostinec', x: 50, y: 53, width: 4, height: 3, door: { x: 54, y: 55 }, sprite: { file: 'tavern', scale: 1.5, flipX: false, offsetX: -31, offsetY: 5 } },
+    { id: 'azure_stall', name: 'Stánek s rybami', x: 60, y: 54, width: 3, height: 2, door: { x: 63, y: 55 }, sprite: { file: 'stall-fish', scale: 1.3, flipX: true, offsetX: 10, offsetY: -2 } },
+    { id: 'azure_fishing_hut', name: 'Přístavní rybárna', x: 62, y: 59, width: 3, height: 4, door: { x: 65, y: 61 }, sprite: { file: 'fishing-hut', scale: 1.5, flipX: true, offsetX: -6, offsetY: -31 } },
+    { id: 'azure_healer', name: 'Dům léčitelky', x: 50, y: 62, width: 3, height: 3, door: { x: 53, y: 64 }, sprite: { file: 'house-blue', scale: 1.5, flipX: false, offsetX: -56, offsetY: 1 } },
+    { id: 'azure_smithy', name: 'Lodní kovárna', x: 57, y: 64, width: 4, height: 4, door: { x: 61, y: 66 }, sprite: { file: 'smithy', scale: 1.4, flipX: false, offsetX: 32, offsetY: -13 } },
+    { id: 'azure_warehouse', name: 'Přístavní dílna', x: 56, y: 72, width: 4, height: 3, door: { x: 60, y: 74 }, sprite: { file: 'warehouse', scale: 1.5, flipX: true, offsetX: -26, offsetY: -10 } },
+    { id: 'azure_house', name: 'Dům starého kapitána', x: 50, y: 69, width: 3, height: 3, door: { x: 53, y: 70 }, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: -6, offsetY: -30 } }
   ],
   points: [],
   // Louky setkání podle plánu výskytu (src/data/regionEncounters.json), úroveň roste od vstupní brány.

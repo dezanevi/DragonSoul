@@ -4,7 +4,7 @@ import { tr } from '../i18n/lang.js';
 import { getSkill, chooseSkill, RESPEC_COST, SKILL_CHOICES_ENABLED, milestoneSkillId, restoreCost, restoreForgottenSkill } from '../systems/MonsterSkillSystem.js';
 import { openRespecPicker, openRestorePicker } from '../ui/skillChoice.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
-import { hunterTalk } from '../systems/HuntingSystem.js';
+import { hunterTalk, huntMark } from '../systems/HuntingSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { unlockRegion } from '../systems/RegionSystem.js';
 import { addItem, getItemCount, repairCost, repairTools } from '../systems/InventorySystem.js';
@@ -16,7 +16,7 @@ import { createCardTabBar, CARD_FOR_TAB, slideCardIn, slideCardOut } from '../ui
 import { nineImage, drawCardFrame, cardCloseButton, cardText, cardButton, uiToast, CARD_PANEL } from '../ui/fantasyCard.js';
 import {
   bindBusinessState, grantDialogXp, diplomacyLevel, canBuyProperty, buyProperty, getShop,
-  PROPERTIES, PROPERTY_TYPES
+  PROPERTIES, PROPERTY_TYPES, propertyLevel
 } from '../systems/DiplomacySystem.js';
 import {
   QUESTS,
@@ -38,6 +38,7 @@ import {
   QUEST_MARK_GOLD,
   QUEST_MARK_BLUE } from '../systems/QuestSystem.js';
 import { itemSources } from '../systems/ProfessionDatabase.js';
+import { playComic } from './ComicScene.js';
 const HEALER_QUEST = 'greenvale_visit_healer';
 const HEALER_HERBS_QUEST = 'greenvale_healer_herbs';
 const INTRO_QUEST = 'greenvale_mage_intro';
@@ -68,7 +69,11 @@ const IMAGES = {
   alchemist: 'Alchymistova bylinková dílna.png',
   mage: 'Kouzelnická pracovna plná magie.png',
   tannery: 'Fantasy Koželužnická Dílná s Řemeslnicí.png',
-  ownSmallShop: 'Diplomacy/Středověký obchod s kouzelnou atmosférou-1.png'
+  ownSmallShop: 'Diplomacy/Středověký obchod s kouzelnou atmosférou-1.png',
+  ownBigShop: 'Diplomacy/Útulný středověký obchod plný pokladů-2.png',
+  provisions: 'Fantasy Pixel-Art Marktstand mit Händler-2.png',
+  // Opuštěná chata ve Stonehelmu: úprava chalupy (SpriteCook, spritecook-assets.json) – bez lidí, vyhaslý krb, prach.
+  abandonedHut: 'Opuštěná chata.jpg'
 };
 
 const cottageSpots = (residentLabel) => [
@@ -76,6 +81,67 @@ const cottageSpots = (residentLabel) => [
     lines: ['Vítej. U krbu si můžeš uvařit, co sis přinesl.'] },
   { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [428, 150, 285, 290], action: 'kitchen', station: 2 }
 ];
+
+// Vesnice na dlažbě v dalších regionech: interiéry ze stejných obrázků jako v Greenvale.
+// Hostinec: Výčepní (pokoj, odpočinek, obchod), kuchyně, sklep s úschovnou, dva hosté.
+const villageTavern = (title, [guest1, guest2]) => ({
+  title,
+  image: IMAGES.tavern,
+  resident: 'Výčepní',
+  spots: [
+    { label: 'Výčepní', verb: 'pokoj', rect: [185, 140, 120, 165], action: 'innRoom', shop: 'tavern' },
+    { label: 'Hostinská kuchyně', verb: 'vařit', rect: [582, 160, 235, 145], action: 'kitchen', station: 4 },
+    { label: 'Sklep – úschovna monster', verb: 'otevřít', rect: [0, 170, 140, 135], action: 'card', card: 'Party', storageAccess: true },
+    { label: guest1.label, verb: 'mluvit', rect: [478, 172, 110, 140], action: 'talk', lines: guest1.lines },
+    { label: guest2.label, verb: 'mluvit', rect: [840, 212, 112, 108], action: 'talk', lines: guest2.lines }
+  ]
+});
+// Kovárna: kovář (rozhovor), výheň a kovadlina.
+const villageSmithy = (title, smith, lines) => ({
+  title,
+  image: IMAGES.smithy,
+  resident: smith,
+  spots: [
+    { label: smith, verb: 'mluvit', rect: [490, 118, 150, 350], action: 'talk', lines },
+    { label: 'Výheň (dočasně umí vše)', verb: 'kovat', rect: [690, 110, 290, 300], action: 'forge', station: 4 },
+    { label: 'Kovadlina', verb: 'kovat', rect: [443, 310, 165, 80], action: 'forge', station: 4 }
+  ]
+});
+// Stánek: trhovec s obchodem (MERCHANTS[shop]).
+const villageStall = (title, seller, shop, image, lines) => ({
+  title,
+  image,
+  spots: [{ label: seller, verb: 'mluvit', rect: image === IMAGES.provisions ? [430, 90, 215, 330] : [445, 65, 250, 330], action: 'talk', shop, lines }]
+});
+// Léčitel: vyléčí partu a u něj jde přesouvat monstra mezi partou a úschovnou (jako u Liory).
+const villageHealerHouse = (title, healer, lines) => ({
+  title,
+  image: IMAGES.hostess,
+  resident: healer,
+  storageAccess: true,
+  spots: [
+    { label: healer, verb: 'léčit', rect: [300, 115, 170, 300], action: 'villageHealer', lines },
+    { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [632, 178, 298, 250], action: 'kitchen', station: 2 }
+  ]
+});
+// Dílna (Řemeslnictví): řemeslník, koželužský a šperkařský stůl.
+const villageWorkshop = (title, crafter, lines, quests) => ({
+  title,
+  image: IMAGES.tannery,
+  resident: crafter,
+  spots: [
+    { label: crafter, verb: 'mluvit', rect: [345, 110, 150, 280], action: 'talk', lines, ...(quests ? { quests } : {}) },
+    { label: 'Koželužský stůl', verb: 'vyrábět', rect: [565, 240, 275, 160], action: 'craft', station: 1 },
+    { label: 'Šperkařský stůl', verb: 'vyrábět', rect: [110, 365, 280, 110], action: 'craft', station: 2 }
+  ]
+});
+// Obytný dům: obyvatel (rozhovor) a krb na vaření.
+const villageCottage = (title, resident, lines, quests) => ({
+  title,
+  image: IMAGES.cottage,
+  resident,
+  spots: [{ ...cottageSpots(resident)[0], lines, ...(quests ? { quests } : {}) }, cottageSpots(resident)[1]]
+});
 
 // title = název karty; resident = jméno hlavní postavy (dialogy, obchody); spots = klikací místa.
 // Plné vyléčení: hrdina (HP, mana), monstra v partě i v úschovně.
@@ -93,7 +159,10 @@ export function restoreParty(state) {
 }
 
 // Místa odpočinku: sem se hrdina vrátí po porážce (poslední navštívené). Hodnota = kdo ho přivítá.
-export const REST_POINTS = { greenvale_tavern: 'Výčepní', greenvale_home_3: 'Liora, léčitelka' };
+export const REST_POINTS = {
+  greenvale_tavern: 'Výčepní', greenvale_home_3: 'Liora, léčitelka', verdant_tavern_1: 'Výčepní',
+  stonehelm_tavern: 'Výčepní', sandwraith_tavern: 'Výčepní', frostlands_tavern: 'Výčepní', azure_tavern: 'Výčepní'
+};
 // Obchody nad interiérem (navštívené se značí do flags.visitedShops; sám se po vstupu
 // otevře jen obchod na tržišti – autoOpenShop).
 const SHOP_SCENES = ['MerchantShop', 'HerbalistShop', 'FishingShop', 'MiningShop'];
@@ -132,7 +201,10 @@ function questCraftNeeds(state) {
 }
 
 // Úkoly Mága po úvodní zkoušce (nabídka rozhovoru u Mága).
-const MAGE_QUESTS = ['greenvale_mage_history', 'verdant_follower_camp', 'greenvale_new_companion', 'greenvale_spell_song', 'greenvale_second_school'];
+const MAGE_QUESTS = ['greenvale_mage_history', 'verdant_orders_mage',
+  // Příběh úr. 25–40 (data/mountainQuests.js): Mág posílá hrdinu do hor a do pouště.
+  'stonehelm_trail', 'stonehelm_confession', 'sandwraith_south', 'sandwraith_report',
+'greenvale_new_companion', 'greenvale_spell_song', 'greenvale_second_school', 'greenvale_star_dust'];
 // Řemeslné linie (data/craftQuests.js): úkoly postav v pořadí linie.
 const FISHER_QUESTS = ['greenvale_fish_dock', 'greenvale_fish_demand', 'greenvale_fish_rare'];
 const MINER_QUESTS = ['greenvale_mine_stone', 'greenvale_mine_iron', 'greenvale_mine_tin', 'greenvale_smith_ingot', 'greenvale_smith_weapon'];
@@ -177,7 +249,7 @@ const INTERIOR_DEFINITIONS = {
     image: IMAGES.townHall,
     resident: 'Starosta Edric',
     spots: [
-      { label: 'Starosta Edric', verb: 'mluvit', rect: [418, 195, 130, 125], action: 'mayor', quests: ['greenvale_own_shop'],
+      { label: 'Starosta Edric', verb: 'mluvit', rect: [418, 195, 130, 125], action: 'mayor', quests: ['greenvale_own_shop', 'greenvale_road_patrol', 'verdant_smuggler_log'],
         questMarker: { quest: 'greenvale_cave_slime', role: 'giver', more: ['greenvale_own_shop'] } },
       { label: 'Nástěnka úkolů', verb: 'prohlédnout', rect: [22, 88, 212, 232], action: 'board' },
       { label: 'Mapa světa', verb: 'otevřít', rect: [752, 95, 232, 170], action: 'card', card: 'WorldMap' },
@@ -197,9 +269,9 @@ const INTERIOR_DEFINITIONS = {
       { label: 'Hostinská kuchyně', verb: 'vařit', rect: [582, 160, 235, 145], action: 'kitchen', station: 4 },
       // Sud ve sklepě: úschovna monster – přesouvání mezi partou a úschovnou (jako u Liory).
       { label: 'Sklep – úschovna monster', verb: 'otevřít', rect: [0, 170, 140, 135], action: 'card', card: 'Party', storageAccess: true },
-      { label: 'Bard', verb: 'mluvit', rect: [478, 172, 110, 140], action: 'bard',
+      { label: 'Bard', verb: 'mluvit', rect: [478, 172, 110, 140], action: 'talk', quests: ['greenvale_dragon_ballad'],
         lines: ['Zahraju ti o lovci, který ochočil draka… nebo aspoň Dire Wolfa.', 'Na louce západně od vesnice se toulají divoká monstra. Kdo je umí zkrotit, nikdy nebude sám.'] },
-      { label: 'Lovec u stolu', verb: 'mluvit', rect: [840, 212, 112, 108], action: 'talk',
+      { label: 'Lovec u stolu', verb: 'mluvit', rect: [840, 212, 112, 108], action: 'talk', quests: ['greenvale_letter_bram'],
         lines: ['Práci pro lovce rozdává Lovec v Lovecké chatě na jihu vesnice – já si tu jen odpočívám po lovu.', 'Než vyrazíš na louku, odpočiň si tu na pokoji – ráno k tomu dají masový vývar se zeleninou, ten tě drží po soubojích. Nebo zajdi za Liorou do domu léčitelky.', 'A dobrý pokrm z kuchyně ti v boji přidá sílu – ověřeno.'] }
     ]
   },
@@ -212,7 +284,7 @@ const INTERIOR_DEFINITIONS = {
       { label: 'Hornický mistr', verb: 'mluvit', rect: [490, 118, 150, 350], action: 'miner', quests: MINER_QUESTS, questMarker: giverMarker(MINER_QUESTS) },
       { label: 'Výheň (dočasně umí vše)', verb: 'kovat', rect: [690, 110, 290, 300], action: 'forge', station: 4 },
       { label: 'Kovadlina', verb: 'kovat', rect: [443, 310, 165, 80], action: 'forge', station: 4 },
-      { label: 'Učednice', verb: 'mluvit', rect: [255, 140, 110, 260], action: 'questGiver', quest: 'greenvale_leather_strap', questMarker: { quest: 'greenvale_leather_strap', role: 'giver' },
+      { label: 'Učednice', verb: 'mluvit', rect: [255, 140, 110, 260], action: 'questGiver', quest: 'greenvale_leather_strap', quests: ['greenvale_smith_blades'], questMarker: { quest: 'greenvale_leather_strap', role: 'giver' },
         lines: ['Mistr ti prodá krumpáč a vykoupí suroviny. U výhně si ukuješ výbavu.'] }
     ]
   },
@@ -280,7 +352,7 @@ const INTERIOR_DEFINITIONS = {
   // Lovec: úkol První lov (lovecká zkouška), po něm denní lovecké úkoly (HuntingSystem) – jeden za herní den.
   greenvale_hunter_lodge: { title: 'Lovecká chata', image: IMAGES.cottage, spots: [
     { label: 'Lovec', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'hunter', quest: 'greenvale_first_hunt',
-      questMarker: { quest: 'greenvale_first_hunt', role: 'giver' } },
+      questMarker: { quest: 'greenvale_first_hunt', role: 'giver', hunt: true } },
     cottageSpots('Lovec')[1]
   ] },
   // Bylinkářka (Sběr bylin): startovní srp, obchod s omezenou zásobou bylin, výkup, specializace.
@@ -313,11 +385,190 @@ const INTERIOR_DEFINITIONS = {
     resident: 'Liora, léčitelka',
     storageAccess: true,
     spots: [
-      { label: 'Liora, léčitelka', verb: 'léčit', rect: [300, 115, 170, 300], action: 'healer',
+      { label: 'Liora, léčitelka', verb: 'léčit', rect: [300, 115, 170, 300], action: 'healer', quests: ['greenvale_forest_remedy'],
         questMarker: { quest: 'greenvale_visit_healer', role: 'objective', alt: 'greenvale_healer_herbs', altRole: 'giver' } },
       { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [632, 178, 298, 250], action: 'kitchen', station: 2 }
     ]
-  }
+  },
+
+  // ------------------------------------------------ Verdant Forest (budovy z editoru terénu)
+  // Obrázky jsou společné s Greenvale (klikací místa stejná), postavy a rozhovory vlastní.
+  // Rozhovory už napovídají příběh oblasti: v lese mizí lovci, stopy vedou k Jeskynnímu úkrytu.
+  verdant_tavern_1: {
+    title: 'Hostinec U Zeleného hvozdu',
+    image: IMAGES.tavern,
+    resident: 'Výčepní',
+    spots: [
+      { label: 'Výčepní', verb: 'pokoj', rect: [185, 140, 120, 165], action: 'innRoom', shop: 'tavern', quests: ['verdant_greenwood'] },
+      { label: 'Hostinská kuchyně', verb: 'vařit', rect: [582, 160, 235, 145], action: 'kitchen', station: 4 },
+      { label: 'Sklep – úschovna monster', verb: 'otevřít', rect: [0, 170, 140, 135], action: 'card', card: 'Party', storageAccess: true },
+      { label: 'Poutník', verb: 'mluvit', rect: [478, 172, 110, 140], action: 'talk', quests: ['verdant_wanderer_song'],
+        lines: ['Prý tu nad korunami stromů viděli stín. Obrovský – jako by nad lesem přeletěla křídla.', 'Já sám nic neviděl. Ale ptáci tu v noci ztichnou. A to se v lese nestává.'] },
+      { label: 'Dřevorubec', verb: 'mluvit', rect: [840, 212, 112, 108], action: 'talk',
+        lines: ['Lovci nám mizí. Nejdřív Martin muž, pak dva bratři z jižní paseky. Nikdo je nenašel.', 'Bram z Lovecké chaty pořád chodí hledat stopy. Sám. Buď je to blázen, nebo nejstatečnější chlap ve vsi.'] }
+    ]
+  },
+  verdant_house_red_1: {
+    title: 'Martin dům',
+    image: IMAGES.cottage,
+    resident: 'Marta',
+    spots: [
+      { label: 'Marta', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'talk', quests: ['verdant_marta_bag', 'verdant_last_trace'],
+        // Po questlině Poslední stopa Marta odjede za sestrou a dům prodá (PROPERTIES.verdant_house_red_1).
+        sellsProperty: 'verdant_house_red_1',
+        saleLines: ['Tady mě už nic nedrží. Odjedu za sestrou do Greenvale.', 'Dům ale nechci nechat prázdný. Kolem jezdí obchodníci a dobrodruzi – byl by z něj dobrý obchod. Prodám ti ho za 1 500 zlatých.'],
+        lines: ['Můj muž odešel před týdnem na lov k severovýchodu a nevrátil se. Bram říká, že jeho stopy končí u skal.', 'Jestli v lese něco najdeš… cokoli… přines mi to, prosím.'] },
+      { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [428, 150, 285, 290], action: 'kitchen', station: 2 }
+    ]
+  },
+  // Martin dům po koupi: větší obchod hráče (32 slotů), Marta odjela.
+  verdant_house_red_1_shop: {
+    title: 'Tvůj obchod – Martin dům',
+    image: IMAGES.ownBigShop,
+    ownShop: true,
+    spots: [
+      { label: 'Prodejní pult', verb: 'prodej a ceny', rect: [0, 280, 490, 140], action: 'ownShop', tab: 'sale' },
+      { label: 'Sklad – police a bedny', verb: 'sklad', rect: [810, 60, 190, 290], action: 'ownShop', tab: 'storage' },
+      { label: 'Účetní kniha', verb: 'statistiky', rect: [260, 225, 80, 60], action: 'ownShop', tab: 'stats' }
+    ]
+  },
+  verdant_stall_pots_1: {
+    title: 'Stánek se zbožím',
+    image: IMAGES.provisions,
+    spots: [
+      { label: 'Kramář', verb: 'mluvit', rect: [430, 90, 215, 330], action: 'talk', shop: 'verdantStall', quests: ['verdant_supplies', 'verdant_wagon'],
+        lines: ['Co les nedá, to přivezu z Greenvale – mouku, sůl, látky i vosk. Cesta je teď ale nebezpečná, víc vozů nepošlu.'] }
+    ]
+  },
+  verdant_hunter_lodge_1: {
+    title: 'Lovecká chata',
+    image: IMAGES.cottage,
+    resident: 'Lovec Bram',
+    spots: [
+      { label: 'Lovec Bram', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'talk', quests: ['verdant_spiders', 'verdant_follower_camp', 'verdant_lynx_pelts'],
+        lines: ['Za dvacet let v tomhle lese jsem nepotkal tolik pavouků u cest. Něco je vyhání z hlubin.', 'Stopy zmizelých lovců vedou na severovýchod, k Jeskynnímu úkrytu. Bez silné party bych tam nechodil.'] },
+      { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [428, 150, 285, 290], action: 'kitchen', station: 2 }
+    ]
+  },
+  verdant_house_thatch_1: {
+    title: 'Chalupa poustevnice',
+    image: IMAGES.herbalist,
+    resident: 'Poustevnice Vesna',
+    spots: [
+      { label: 'Poustevnice Vesna', verb: 'mluvit', rect: [238, 125, 168, 425], action: 'talk', quests: ['verdant_hermit_roots', 'verdant_hermit_brew'],
+        lines: ['Les si pamatuje časy, kdy nad ním létali draci. Stromy prý rostou nad jejich kostmi – tak to říkávala moje babička.', 'Monstra tu bývala klidná. Teď jsou neklidná, jako by je někdo volal. A ten hlas nepatří lesu.'] },
+      { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [768, 150, 232, 200], action: 'kitchen', station: 2 }
+    ]
+  },
+  verdant_fishing_hut_1: {
+    title: 'Rybářský dům',
+    image: IMAGES.fishing,
+    resident: 'Rybář Ota',
+    spots: [
+      { label: 'Rybář Ota', verb: 'mluvit', rect: [238, 88, 200, 315], action: 'talk', quests: ['verdant_dark_boat', 'verdant_sunken_crate'],
+        lines: ['Na molu se dobře chytá – řeka se tu v zátoce mísí s mořem. Okouni, úhoři, a kdo je zkušený, vytáhne i makrelu.', 'V noci jsem na zátoce viděl loďku bez světla. Kdo by vesloval potmě, když nemá co skrývat?'] },
+      { label: 'Rybářské náčiní', verb: 'obchod', rect: [600, 82, 180, 250], action: 'fishingShop' }
+    ]
+  },
+
+  // ------------------------------------------------ Vesnice na dlažbě (tools/region-villages.mjs)
+  // Stonehelm (úr. 25–35): hornická osada.
+  stonehelm_tavern: villageTavern('Hostinec U Krumpáče', [
+    { label: 'Horník u krbu', lines: ['V lomech se teď kope i v noci. Někdo skupuje stříbro a železo – víc, než kolik spotřebují všichni kováři v kraji.', 'Platí zlatem bez smlouvání a ptát se nesmíš. To se mi nelíbí.'] },
+    { label: 'Pocestný', lines: ['Na severu za horami leží Frostlands. Tam bez teplého jídla v brašně nechoď.', 'A na východě je cesta k Citadele na skalách. Prý tam stráž nepustí nikoho, kdo nemá jméno.'] }
+  ]),
+  stonehelm_smithy: villageSmithy('Kovárna Kamenné osady', 'Kovář Torvald',
+    ['Ruda z Horského lomu je nejlepší v kraji. Výheň ti půjčím – kov si ukuj sám.', 'Na pastvině obrů na jihovýchodě se toulají kyklopové. Bez dobré výbavy tam nechoď.']),
+  stonehelm_stall: villageStall('Stánek s výstrojí', 'Trhovec Hadrian', 'stonehelmStall', IMAGES.provisions,
+    ['Zásoby na cestu horami: mouka, sůl, maso i kůže. Kdo jde do lomu hladový, vrátí se po čtyřech.']),
+  stonehelm_healer: villageHealerHouse('Dům ranhojičky', 'Ranhojička Bořena',
+    ['V lomu se zraní někdo skoro každý den. Tvoje monstra ošetřím stejně rád jako horníky.']),
+  stonehelm_warehouse: villageWorkshop('Řemeslná dílna', 'Řemeslnice Olga',
+    ['Kůže z hor je tuhá, ale vydrží víc než ta z údolí. Stoly ti půjčím.'], ['stonehelm_hut']),
+  stonehelm_house: villageCottage('Dům starého horníka', 'Starý horník Havel',
+    ['Za mých mladých let se v horách zpívalo o drakovi světla. Prý spí pod nejvyšším štítem.', 'Dneska už ty písně nikdo nezná. Jen já a pár starých bláznů.'],
+    ['stonehelm_raiders', 'stonehelm_old_mine', 'stonehelm_chronicle']),
+  // Opuštěná chata nad Horským lomem (příběh úr. 32–35, úkol Opuštěná chata): tu noc v ní spala
+  // královská rodina. Nad krbem vyrytá ukolébavka. Nikdo tu nebydlí.
+  stonehelm_hut: {
+    title: 'Opuštěná chata',
+    image: IMAGES.abandonedHut,
+    spots: [
+      { label: 'Krb s vyrytým nápisem', verb: 'prohlédnout', rect: [430, 185, 280, 210], action: 'talk',
+        lines: ['Do kamene nad krbem je vyrytý nápis, napůl zakrytý sazemi:', '„Spi, maličký, hvězdy bdí, zlatý lev tě ochrání. Až se ráno světlo zrodí, domů tě zas zavolá.“'] },
+      { label: 'Stará postel', verb: 'prohlédnout', rect: [880, 250, 120, 140], action: 'talk',
+        lines: ['Postel je ustlaná, jako by z ní někdo vstal před chvílí. Jen prach na dece prozrazuje, že je to mnoho let.'] },
+      { label: 'Truhla', verb: 'prohlédnout', rect: [685, 395, 175, 100], action: 'talk',
+        lines: ['Truhla je prázdná. Jen na dně leží zlatá nit – utržená z drahého pláště.'] },
+      { label: 'Stůl', verb: 'prohlédnout', rect: [20, 400, 500, 160], action: 'talk',
+        lines: ['Na stole leží kniha se zlatým lvem na hřbetu. Stránky jsou vlhkostí slepené dohromady.'] }
+    ]
+  },
+
+  // Sandwraith Wastes (úr. 30–40): karavanní stanice u oázy.
+  sandwraith_tavern: villageTavern('Karavanní hostinec', [
+    { label: 'Karavaník', lines: ['Poušť je klidná ve dne. V noci po dunách chodí cosi v těžkém brnění – písek kolem něj černá.', 'Dva vozy z naší karavany zmizely i s lidmi. Zůstaly jen stopy kopyt a spálený písek.'] },
+    { label: 'Pouštní poutník', lines: ['Říká se, že ten černý rytíř býval kdysi strážcem králů. Kdo ví, co je pravda.', 'Já vím jen to, že po setmění ze stanice nevycházím.'] }
+  ]),
+  sandwraith_stall: villageStall('Stánek s ovocem z oázy', 'Trhovkyně Zahra', 'sandwraithStall', IMAGES.foodStall,
+    ['Datle, voda z oázy a maso z pouštních ptáků. Bez vody tě poušť nepustí dál než za první dunu.']),
+  sandwraith_healer: villageHealerHouse('Dům léčitelky z oázy', 'Léčitelka Samira',
+    ['Pouštní žár vysává sílu z lidí i z monster. Pojď, ošetřím vás.']),
+  sandwraith_smithy: villageSmithy('Pouštní kovárna', 'Kovář Rashid',
+    ['Písek se dostane do každého pancíře. Dobře udržovaná zbroj je v poušti víc než zlato.', 'Výheň je tvoje, jen ji pak vyčisti.']),
+  sandwraith_alchemist: {
+    title: 'Alchymistova karavana',
+    image: IMAGES.alchemist,
+    spots: [
+      { label: 'Alchymista Faris', verb: 'mluvit', rect: [315, 125, 170, 275], action: 'talk',
+        lines: ['Kaktusová šťáva, jed z kokatrice, prach z bazilišků – poušť je lékárna pro toho, kdo ví, kde hledat.', 'Stoly ti půjčím. Jen nic nevylij, některé baňky se nedají uhasit.'] },
+      { label: 'Alchymistický stůl (dočasně umí vše)', verb: 'alchymie', rect: [560, 195, 150, 235], action: 'alchemy', station: 4 },
+      { label: 'Alchymistický stůl (dočasně umí vše)', verb: 'alchymie', rect: [200, 340, 330, 120], action: 'alchemy', station: 4 }
+    ]
+  },
+  sandwraith_house: villageCottage('Dům karavaníka', 'Starý karavaník Jusuf',
+    ['Čtyřicet let vodím karavany přes poušť. Takovou tmu na obzoru jsem ještě neviděl.', 'Na jihu prý leží pobřeží s přístavem. Tam se dá dojít, když se držíš staré cesty.'],
+    ['sandwraith_caravans', 'sandwraith_burnt_city', 'sandwraith_black_knight']),
+
+  // Frostlands (úr. 35–40): mrazivá ves.
+  frostlands_tavern: villageTavern('Hostinec U Zamrzlého potoka', [
+    { label: 'Lovec kožešin', lines: ['Mráz letos přišel o měsíc dřív. Zvěř táhne na jih a něco ji žene.', 'V noci jsem nad ledovcem viděl záři – jako by led svítil zevnitř.'] },
+    { label: 'Pocestný z jihu', lines: ['Na jih se jde do Stonehelmu, na jihovýchod ke Skyreach Citadele. Jinde je tu jen led a sníh.', 'Hlavně nechoď na zamrzlé jezero sám. Pod ledem prý něco dýchá.'] }
+  ]),
+  frostlands_stall: villageStall('Stánek s kožešinami', 'Kožešník Ivar', 'frostlandsStall', IMAGES.provisions,
+    ['Medvědí maso zahřeje líp než oheň. A kůže se tu vždycky hodí.']),
+  frostlands_healer: villageHealerHouse('Dům léčitelky', 'Léčitelka Runa',
+    ['Omrzliny, zlomeniny, vyčerpaná monstra – tady nahoře léčím všechno.']),
+  frostlands_lodge: villageCottage('Chata lovce kožešin', 'Lovec Sven',
+    ['Stopy na sněhu nelžou. Monstra tu chodí ve skupinách – a to dřív nedělala.', 'Kdo jde do hor bez zásob, tomu zima vezme víc než jen teplo.']),
+  frostlands_smithy: villageSmithy('Severní kovárna', 'Kovář Bjorn',
+    ['V mrazu kov praská. Kuj pomalu a zbroj chlaď ve sněhu, ne ve vodě.', 'Výheň ti půjčím, oheň tu hoří nepřetržitě.']),
+
+  // Azure Coast (úr. 40–50): přístav.
+  azure_tavern: villageTavern('Přístavní hostinec', [
+    { label: 'Námořník', lines: ['Vozíme „kameny“ – tak tomu říkají. Bedny těžké jako olovo, zapečetěné černým voskem.', 'Kdo je nakládá, s námi nemluví. A kapitán se v noci modlí, což dřív nedělal.'] },
+    { label: 'Přístavní dělník', lines: ['Na ostrovy za mořem jezdí loď z přístaviště na jihovýchodě. Kdo chce na Mystic Isles, musí tam.', 'Ostrovy prý drží pohromadě stará magie. Já bych tam nejel.'] }
+  ]),
+  azure_stall: villageStall('Stánek s rybami', 'Rybářka Mirela', 'azureStall', IMAGES.foodStall,
+    ['Sardinky, makrely a tresky z ranního úlovku. Čerstvější nikde nenajdeš.']),
+  azure_fishing_hut: {
+    title: 'Přístavní rybárna',
+    image: IMAGES.fishing,
+    resident: 'Rybář Nerio',
+    spots: [
+      { label: 'Rybář Nerio', verb: 'mluvit', rect: [238, 88, 200, 315], action: 'talk',
+        lines: ['Mořské ryby berou na mořskou návnadu. Na molu chytíš sardinky, hlouběji tresku a s trochou štěstí tuňáka.', 'Náčiní ti prodám támhle u stěny.'] },
+      { label: 'Rybářské náčiní', verb: 'obchod', rect: [600, 82, 180, 250], action: 'fishingShop' }
+    ]
+  },
+  azure_healer: villageHealerHouse('Dům léčitelky', 'Léčitelka Marisa',
+    ['Mořská sůl hojí rány, ale monstra potřebují víc než sůl. Pojď dál.']),
+  azure_smithy: villageSmithy('Lodní kovárna', 'Kovář Ennio',
+    ['Kotvy, řetězy, kování na lodě – a když je čas, i zbroj. Výheň ti půjčím.', 'Mořský vzduch kov rychle rozežere. Vyleštěnou zbroj si hlídej.']),
+  azure_warehouse: villageWorkshop('Přístavní dílna', 'Plachtářka Tea',
+    ['Šijeme plachty, pleteme sítě a spravujeme kůže. Stoly jsou k dispozici.']),
+  azure_house: villageCottage('Dům starého kapitána', 'Starý kapitán Albrecht',
+    ['Plavil jsem se po všech mořích. Ale lodě s černým voskem na nákladu se bojím víc než bouře.', 'Někdo tu skupuje magické kameny. A kdo skupuje takovou moc, ten ji chce proti někomu použít.'])
 };
 
 const imageKey = (file) => `interior:${file}`;
@@ -336,6 +587,9 @@ export default class InteriorScene extends Phaser.Scene {
 
     this.interiorId = data?.interiorId ?? this.state.interiorId;
     this.interior = INTERIOR_DEFINITIONS[this.interiorId];
+    // Koupená nemovitost s vlastním interiérem obchodu (Martin dům): stejné id budovy, jiná místnost.
+    const ownedProperty = PROPERTIES[this.interiorId];
+    if (ownedProperty?.shopInterior && getShop(this.state, this.interiorId)) this.interior = INTERIOR_DEFINITIONS[ownedProperty.shopInterior];
     if (!this.interior) {
       console.error(`Neznámý interiér: ${this.interiorId}`);
       this.state.interiorId = null;
@@ -467,6 +721,8 @@ export default class InteriorScene extends Phaser.Scene {
     const cropY = (th - INNER.h / scale) / 2;
     image.setScale(scale).setPosition(INNER.x - cropX * scale, INNER.y - cropY * scale);
     image.setCrop(cropX, cropY, tw - cropX * 2, th - cropY * 2);
+    // Ztmavený interiér (Opuštěná chata – zatím obrázek obyčejné chalupy, dokud nebude vlastní).
+    if (this.interior.tint) image.setTint(this.interior.tint);
     if (this.closeButton?.scene === this) this.children.moveBelow(image, this.closeButton);
 
     // Převod souřadnic náhledu (1000 × 563) na obrazovku.
@@ -533,12 +789,14 @@ export default class InteriorScene extends Phaser.Scene {
       // Pracoviště (výheň, alchymistický stůl, koželužský stůl, kuchyně): modrý „?“, když má hráč
       // pro probíhající úkol něco vyrobit – jen nad prvním pracovištěm dané profese v místnosti.
       if (STATION_PROF[spot.action]) spot.stationMarker = { prof: STATION_PROF[spot.action], rank: Number(spot.station) || 1 };
-      if (spot.questMarker || spot.stationMarker) {
+      // Postava s úkoly (spot.quests) nebo cílem „zajdi za…“ (quest.visit) má značku i bez questMarker.
+      const visitNpc = Object.values(QUESTS).some((q) => q.visit?.building === this.interiorId && q.visit.npc === spot.label);
+      if (spot.questMarker || spot.stationMarker || spot.quests?.length || visitNpc) {
         const marker = cardText(this, r.x + r.w / 2, r.y - 6, '', {
           size: 54, bold: true, color: '#ffd23a', originX: 0.5, originY: 1, strokeThickness: 7
         }).setDepth(11);
         this.tweens.add({ targets: marker, y: r.y - 18, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-        this.questMarkers.push({ marker, ...(spot.questMarker ?? {}), station: spot.stationMarker });
+        this.questMarkers.push({ marker, ...(spot.questMarker ?? {}), station: spot.stationMarker, extra: spot.quests ?? [], npc: spot.label });
       }
     }
     this.refreshQuestMarker();
@@ -548,7 +806,7 @@ export default class InteriorScene extends Phaser.Scene {
       this.state.flags.revivedHere = false;
       const who = REST_POINTS[this.interiorId];
       this.time.delayedCall(450, () => { if (!this.dialogLines && !this.closing) this.showDialog(who, [
-        this.interiorId === 'greenvale_tavern'
+        this.interior.image === IMAGES.tavern
           ? 'Našli tě na cestě v bezvědomí a přinesli tě sem. Vyspal ses na pokoji – tentokrát na účet podniku.'
           : 'Přinesli tě ke mně v bezvědomí. Neboj, ty i tvoji společníci jste zase v pořádku.',
         'Tvoje monstra jsou vyléčená. Příště si dej pozor, na co se na loukách pouštíš.'
@@ -582,15 +840,60 @@ export default class InteriorScene extends Phaser.Scene {
 
   useSpot(spot) {
     // Postava s více možnostmi (úkol, obchod, léčení, rozhovor): nabídka, co chce hráč spustit.
-    const options = this.talkOptions(spot);
+    // Cíl „zajdi za…“ (quest.visit) je v nabídce první; bez další nabídky přibude Promluvit.
+    const visits = this.visitOptions(spot);
+    let options = this.talkOptions(spot);
+    if (visits.length) options = [...visits, ...(options ?? [{ label: 'Promluvit', run: () => this.runSpotAction(spot) }])];
     if (options && options.length > 1) {
       this.showTalkMenu(spot.label, options);
       return;
     }
+    this.runSpotAction(spot);
+  }
+
+  // Úkoly s cílem „zajdi za postavou“ (quest.visit) u této postavy: rozhovor splní cíl.
+  visitQuests(npc) {
+    return Object.values(QUESTS).filter((q) => q.visit?.building === this.interiorId && q.visit.npc === npc
+      && getQuestStatus(this.state, q.id) === QUEST_STATUS.active);
+  }
+
+  visitOptions(spot) {
+    return this.visitQuests(spot.label).map((quest) => ({
+      label: tr('Úkol: {title}', { title: tr(quest.title) }), highlight: true, mark: { char: '?', color: QUEST_MARK_BLUE },
+      run: () => {
+        markQuestObjective(this.state, quest.id);
+        // completeOnVisit: úkol se odevzdá rovnou tady (příběh pokračuje u této postavy / na místě).
+        if (quest.completeOnVisit) {
+          const trackedBefore = this.state.trackedQuest;
+          completeQuest(this.state, quest.id);
+          const tail = [tr('Úkol dokončen: {title}. Odměna: {reward}', { title: tr(quest.title), reward: tr(quest.reward) })];
+          const next = this.state.trackedQuest;
+          if (next && next !== trackedBefore && QUESTS[next]) tail.push(tr('Nový úkol: {title} – {brief}', { title: tr(QUESTS[next].title), brief: tr(QUESTS[next].brief) }));
+          SaveSystem.save(this.state);
+          this.refreshQuestMarker();
+          const speaker = quest.visit.speaker ?? spot.label;
+          // visit.comic: po replikách komiksová cutscéna (vzpomínka), pak visit.afterComic a odměna.
+          if (quest.visit.comic) {
+            this.afterDialog = () => playComic(this, quest.visit.comic, () => this.showDialog(speaker, [...(quest.visit.afterComic ?? []), ...tail]));
+            this.showDialog(speaker, quest.visit.lines);
+            return;
+          }
+          this.showDialog(speaker, [...quest.visit.lines, ...tail]);
+          return;
+        }
+        SaveSystem.save(this.state);
+        this.refreshQuestMarker();
+        this.showDialog(spot.label, [...quest.visit.lines, tr('Cíl splněn: {title}. {next}', { title: tr(quest.title), next: tr(quest.returnTo) })]);
+      }
+    }));
+  }
+
+  runSpotAction(spot) {
     switch (spot.action) {
       case 'mayor': this.talkToMayor(); break;
       case 'ownShop': this.launchOver('OwnShop', { shopId: this.interiorId, tab: spot.tab, animateIn: true }); break;
       case 'healer': this.talkToHealer(); break;
+      case 'villageHealer': this.villageHeal(spot); break;
       case 'innRoom': this.rentRoom(); break;
       case 'fisher': this.talkToFisher(); break;
       case 'fishingShop': this.openFishingShop(); break;
@@ -674,11 +977,17 @@ export default class InteriorScene extends Phaser.Scene {
     this.afterDialog = () => this.afterQuestAccepted(INTRO_QUEST);
     this.showDialog(speaker, [
       ...(wolf && wolf.name !== 'Dire Wolf' ? [tr('{wolf} – dobré jméno pro věrného společníka.', { wolf: wolf.name })] : []),
-      // Hrdina přinesl střep, který našel při lovu v lese; Mág tuší, co to je.
-      'Ukaž mi, co jsi našel v lese… Tenhle střep není obyčejný kámen. Takové jsem viděl jen v nejstarších spisech.',
-      'Jestli je to, co si myslím, dokážeš s ním ochočit i divokou bytost. Jeho sílu vložíme do Soul Crystalu – tady jeden máš.',
+      // Hrdina přinesl střep, který našel při lovu v lese. Mág takový střep už viděl – u babičky
+      // hrdiny, kterou kdysi zabil (dokument Příběh). Emoce kurzívou naznačují jeho skrytý záměr.
+      'Ukaž mi, co jsi našel v lese…',
+      { emote: 'Mág vezme střep do dlaně a dlouho mlčí. Prsty se mu lehce chvějí.' },
+      'Odkud ho máš? Z lesa, říkáš…',
+      { emote: 'Na okamžik mu ztvrdne tvář. Pak se rychle usměje.', text: 'Ne, to nic. Takový jsem už jednou viděl. Dávno. Myslel jsem, že žádný nezbyl.' },
+      'Zkusíme, jestli tě poslechne. Jestli ano, dokážeš s ním ochočit i divokou bytost. Jeho sílu vložíme do Soul Crystalu – tady jeden máš.',
+      'Ale pozor – střep ztrácí sílu. Když dojde na nulu, nezničí se, jen ho budeš muset znovu nabít podobnou magií. Ta se vytváří z krystalových střepů – zbytků magie, která se kdysi rozlila do světa.',
       'Cítím v tobě i jiskru magie – vítr tě poslouchá. Kouzla Vzduchu najdeš v souboji pod tlačítkem Kouzla (Q).',
       'Na louce za Loveckou chatou krouží Air Elemental. Vlk ho musí zasáhnout, ty vyzkoušíš kouzlo a oslabený ti pak uvěří – ochočíš ho. V souboji tě povedu krok za krokem.',
+      'Mezitím musím nahlédnout do spisů. Něco si potřebuju ověřit.',
       tr('Nový úkol: {title}.', { title: tr(QUESTS[INTRO_QUEST].title) })
     ]);
   }
@@ -689,8 +998,11 @@ export default class InteriorScene extends Phaser.Scene {
     SaveSystem.save(this.state);
     this.showDialog(speaker, [
       'Vítej zpátky – přenesl jsem tě sem, sotva krystal zazářil. Air Elemental je teď tvůj společník.',
-      'Takže je to pravda… střep tě poslouchá. Nečekal jsem, že to ještě někdy uvidím.',
-      'Musím zpátky ke spisům a ke hvězdám – potřebuju zjistit víc. Ty se zatím zabydli ve vesnici a o střepu nikomu neříkej.',
+      'Takže tě opravdu poslouchá… Zazářil zlatě, viď?',
+      { emote: 'Mág na vteřinu vypadá zděšeně.', text: '…Ne, nic. Starý muž vidí duchy minulosti.' },
+      'Víš, existuje staré proroctví. Než se temný drak znovu zrodí, objeví se člověk, který vyrovná síly světla. Bard v hostinci ho zpívá jako pohádku.',
+      { emote: 'Mág se usměje.', text: 'Možná jsi to právě ty.' },
+      'Dej mi trochu času – potřebuju si ověřit pár věcí. Ty zatím pomoz lidem ve vesnici. A o střepu nikomu neříkej – pro tvoje dobro.',
       'Monstra v partě uvidíš v kartě Party (P). Po souboji jsou ale unavená – zajdi za Liorou do Domu léčitelky u náměstí, vyléčí je.',
       'Ve vesnici tě čekají lidé s prací: Alchymista, Učednice v kovárně a Bylinkářka. Starosta Edric na radnici má vážnější úkol – ale až si získáš důvěru vesnice.',
       'Za odvahu ti dávám pět Soul Crystalů – ať můžeš krotit dál.',
@@ -715,6 +1027,16 @@ export default class InteriorScene extends Phaser.Scene {
       return;
     }
     this.showDialog('Mág', spot.lines ?? ['…']);
+  }
+
+  // Léčitel ve vesnici (Stonehelm, Sandwraith, Frostlands, Azure): vyléčí partu zdarma.
+  villageHeal(spot) {
+    restoreParty(this.state);
+    SaveSystem.save(this.state);
+    this.showDialog(spot.label, [
+      'Obnovila jsem ti manu. Tvoji společníci v partě i v úschovně jsou zase v pořádku.',
+      'Monstra mezi partou a úschovnou můžeš přesouvat i tady u mě.'
+    ]);
   }
 
   // Liora: léčí zdarma; úkol Za léčitelkou se splní rozhovorem, pak nabídne Léčivé byliny.
@@ -772,7 +1094,7 @@ export default class InteriorScene extends Phaser.Scene {
     let lines;
     if (status === QUEST_STATUS.notStarted) {
       // Nabídka → okno úkolu (Přijmout / Odmítnout); věta „Nový úkol: …“ až v okně.
-      lines = quest.dialog.offer.filter((line) => !line.startsWith('Nový úkol'));
+      lines = quest.dialog.offer.filter((line) => typeof line !== 'string' || !line.startsWith('Nový úkol'));
       this.afterDialog = () => this.showQuestOffer(questId);
     } else if (status === QUEST_STATUS.active) {
       lines = [...quest.dialog.active, tr('Teď: {step}', { step: questStep(this.state, questId) })];
@@ -808,6 +1130,7 @@ export default class InteriorScene extends Phaser.Scene {
     }
     this.showDialog(spot.label, hunterTalk(this.state));
     SaveSystem.save(this.state);
+    this.refreshQuestMarker();
   }
 
   talkToBard(spot) {
@@ -825,25 +1148,26 @@ export default class InteriorScene extends Phaser.Scene {
   }
 
   // Nemovitost, o které má starosta mluvit: nekoupená. Pod Diplomacií 10 se o ní zmíní jen jednou.
-  propertyOffer() {
-    const prop = Object.values(PROPERTIES).find((p) => p.seller === 'Starosta Edric' && !getShop(this.state, p.id));
+  propertyOffer(seller = 'Starosta Edric') {
+    const prop = Object.values(PROPERTIES).find((p) => p.seller === seller && !getShop(this.state, p.id)
+      && (!p.requiresQuest || getQuestStatus(this.state, p.requiresQuest) === QUEST_STATUS.done));
     if (!prop) return null;
-    const needed = PROPERTY_TYPES[prop.type].level;
+    const needed = propertyLevel(prop);
     if (diplomacyLevel(this.state) < needed && this.state.flags?.[`propertyHint_${prop.id}`]) return null;
     return prop;
   }
 
-  offerProperty() {
-    const prop = this.propertyOffer();
+  offerProperty(speaker = 'Starosta Edric') {
+    const prop = this.propertyOffer(speaker);
     if (!prop) return;
     const type = PROPERTY_TYPES[prop.type];
-    const speaker = 'Starosta Edric';
-    if (diplomacyLevel(this.state) < type.level) {
+    const needed = propertyLevel(prop);
+    if (diplomacyLevel(this.state) < needed) {
       this.state.flags ??= {};
       this.state.flags[`propertyHint_${prop.id}`] = true;
       this.showDialog(speaker, [
         tr('Ještě něco: {name} je na prodej. Mohl by v něm být pěkný obchod.', { name: tr(prop.name).toLowerCase() }),
-        tr('Prodám ho ale jen zkušenému obchodníkovi. Vrať se, až budeš mít Diplomacii {level} (teď máš {now}).', { level: type.level, now: diplomacyLevel(this.state) }),
+        tr('Prodám ho ale jen zkušenému obchodníkovi. Vrať se, až budeš mít Diplomacii {level} (teď máš {now}).', { level: needed, now: diplomacyLevel(this.state) }),
         'Diplomacii zvedneš obchodem, splněnými úkoly a rozhovory s lidmi.'
       ]);
       return;
@@ -851,21 +1175,32 @@ export default class InteriorScene extends Phaser.Scene {
     const check = canBuyProperty(this.state, prop.id);
     this.showChoice(`${tr(prop.name)} – ${tr(type.name)}`, [
       tr('{slots} prodejních slotů · zhruba {customers} zákazníků za herní den · provoz {cost} / den', { slots: type.slots, customers: type.customers, cost: goldText(type.dailyCost) }),
+      ...(prop.extraSlot ? [tr('Nepočítá se do limitu provozoven podle Diplomacie.')] : []),
       `${tr('Cena: {price}', { price: goldText(prop.price) })}${check.ok ? '' : `\n${tr(check.reason)}`}`
     ].join('\n'), [
-      { label: 'Koupit dům', disabled: !check.ok, onClick: () => withSpend(this, prop.price, { title: tr('Koupit dům: {name}', { name: tr(prop.name) }), lines: [tr('{type} · provoz {cost} / den', { type: tr(type.name), cost: goldText(type.dailyCost) })] }, () => this.purchaseProperty(prop)) },
+      { label: 'Koupit dům', disabled: !check.ok, onClick: () => withSpend(this, prop.price, { title: tr('Koupit dům: {name}', { name: tr(prop.name) }), lines: [tr('{type} · provoz {cost} / den', { type: tr(type.name), cost: goldText(type.dailyCost) })] }, () => this.purchaseProperty(prop, speaker)) },
       { label: 'Teď ne', onClick: () => {} }
     ]);
   }
 
-  purchaseProperty(prop) {
+  purchaseProperty(prop, speaker = 'Starosta Edric') {
     const result = buyProperty(this.state, prop.id);
     SaveSystem.save(this.state);
     if (!result.ok) {
-      this.showDialog('Starosta Edric', [result.reason]);
+      this.showDialog(speaker, [result.reason]);
       return;
     }
-    this.showDialog('Starosta Edric', [
+    // Prodávající bydlí uvnitř (Marta): předá klíče, odjede a místnost se změní v obchod.
+    if (prop.shopInterior && prop.id === this.interiorId) {
+      this.afterDialog = () => this.scene.restart({ state: this.state, interiorId: this.interiorId, fromWorld: this.fromWorld });
+      this.showDialog(speaker, [
+        tr('Tady máš klíče. {name} je od teď tvůj.', { name: tr(prop.name) }),
+        'Ať se ti tu daří. Já už mám sbaleno – sbohem.',
+        'Uvnitř teď najdeš prodejní pult, sklad a účetní knihu. Zákazníci chodí, i když nejsi uvnitř – jen dokud hraješ.'
+      ]);
+      return;
+    }
+    this.showDialog(speaker, [
       tr('Výborně! {name} je od teď tvůj. Tady máš klíče.', { name: tr(prop.name) }),
       'Vstup má teď fialový kruh. Uvnitř najdeš prodejní pult, sklad a účetní knihu.',
       'Zboží dej do skladu, vyber, co se má prodávat, a nastav ceny. Zákazníci chodí, i když nejsi uvnitř – jen dokud hraješ.'
@@ -1059,7 +1394,7 @@ export default class InteriorScene extends Phaser.Scene {
     // Každá potřebná výroba označí jen první vhodné pracoviště v místnosti.
     const needs = questCraftNeeds(this.state);
     const used = new Set();
-    for (const { marker, quest, role, alt, altRole, more, station } of this.questMarkers ?? []) {
+    for (const { marker, quest, role, alt, altRole, more, station, extra, npc, hunt } of this.questMarkers ?? []) {
       if (station) {
         const need = needs.find((n, i) => !used.has(i) && n.prof === station.prof
           && (n.prof === 'crafting' ? n.station === station.rank : station.rank >= n.station));
@@ -1072,7 +1407,13 @@ export default class InteriorScene extends Phaser.Scene {
       const altMark = alt && getQuestStatus(this.state, quest) === QUEST_STATUS.done ? questMark(this.state, alt, altRole ?? role, this.interiorId) : null;
       // more = další úkoly téže postavy (Mág): první, který má značku.
       const moreMark = (more ?? []).map((id) => questMark(this.state, id, 'giver', this.interiorId)).find(Boolean) ?? null;
-      const mark = questMark(this.state, quest, role, this.interiorId) ?? altMark ?? moreMark;
+      // extra = úkoly postavy ze spot.quests; visit = cíl „zajdi za…“ u této postavy (modrý „?“).
+      const extraMark = (extra ?? []).map((id) => questMark(this.state, id, 'giver', this.interiorId)).find(Boolean) ?? null;
+      const visitMark = npc && this.visitQuests(npc).length ? { char: '?', color: QUEST_MARK_BLUE } : null;
+      // Lovec: po Prvním lovu značka denního loveckého úkolu (HuntingSystem.huntMark).
+      const huntChar = hunt && getQuestStatus(this.state, quest) === QUEST_STATUS.done ? huntMark(this.state) : null;
+      const dailyMark = huntChar ? { char: huntChar, color: QUEST_MARK_GOLD } : null;
+      const mark = (quest ? questMark(this.state, quest, role, this.interiorId) : null) ?? dailyMark ?? altMark ?? moreMark ?? extraMark ?? visitMark;
       marker.setText(mark?.char ?? '').setColor(mark?.color ?? '#ffd23a');
     }
   }
@@ -1368,8 +1709,14 @@ export default class InteriorScene extends Phaser.Scene {
       case 'healer':
         if (getQuestStatus(this.state, HEALER_QUEST) === QUEST_STATUS.active) return null; // Za léčitelkou se splní rozhovorem
         quest(HEALER_HERBS_QUEST, () => this.healerHerbsTalk());
+        spotQuests(); // Léky pro hvozd
         options.push({ label: 'Vyléčit partu', run: () => this.healAtInn(true) });
         options.push({ label: 'Úschovna monster', run: () => this.openCard('Party') });
+        break;
+      case 'villageHealer':
+        options.push({ label: 'Vyléčit partu', run: () => this.villageHeal(spot) });
+        options.push({ label: 'Úschovna monster', run: () => this.openCard('Party') });
+        talk(spot.lines ?? ['…']);
         break;
       case 'mayor': {
         quest(CAVE_QUEST, () => this.talkToMayorQuest());
@@ -1418,12 +1765,16 @@ export default class InteriorScene extends Phaser.Scene {
           info: tr('Navíc {meal}: po každém z příštích {battles} soubojů +{regen} HP monstrům v partě.', { meal: tr(meal.name).toLowerCase(), battles: meal.effect.battles, regen: meal.effect.regen }) });
         break;
       }
-      case 'talk':
+      case 'talk': {
         spotQuests();
         if (spot.shop) options.push({ label: 'Obchod', run: () => this.openMerchantShop(spot.shop), mark: questWantsShop(this.state, spot.shop) ? { char: '?', color: QUEST_MARK_BLUE } : null });
+        // Obyvatel prodává svůj dům (Marta po questlině): nabídka koupě a jiné repliky.
+        const sale = spot.sellsProperty ? this.propertyOffer(spot.label) : null;
+        if (sale) options.push({ label: tr('{name} na prodej', { name: tr(sale.name) }), run: () => this.offerProperty(spot.label), highlight: true });
         if (!options.length) return null;
-        talk(spot.lines ?? ['…']);
+        talk(sale && spot.saleLines ? spot.saleLines : spot.lines ?? ['…']);
         break;
+      }
       default:
         return null;
     }
@@ -1718,6 +2069,9 @@ export default class InteriorScene extends Phaser.Scene {
     this.dialogPanel.setDepth(5000).setVisible(false);
     this.dialogName = cardText(this, x + 40, y + 26, '', { size: 28, bold: true, color: '#ffe7ae' }).setDepth(5001).setVisible(false);
     this.dialogText = cardText(this, x + 40, y + 70, '', { size: 26, color: '#fff2d1', wrap: w - 80 }).setDepth(5001).setVisible(false);
+    this.dialogTextY = y + 70;
+    // Emoce / popis jednání kurzívou nad replikou (replika { emote, text }).
+    this.dialogEmote = cardText(this, x + 40, y + 68, '', { size: 22, color: '#b9cde0', wrap: w - 80 }).setFontStyle('italic').setDepth(5001).setVisible(false);
     this.dialogHint = cardText(this, x + w - 40, y + h - 26, 'klik / E / mezerník = pokračovat', {
       size: 18, color: '#c9b98f', originX: 1, originY: 0.5
     }).setDepth(5001).setVisible(false);
@@ -1725,6 +2079,7 @@ export default class InteriorScene extends Phaser.Scene {
 
   setDialogVisible(visible) {
     for (const o of [this.dialogBlocker, this.dialogPanel, this.dialogName, this.dialogText, this.dialogHint]) o.setVisible(visible);
+    if (!visible) this.dialogEmote?.setVisible(false);
   }
 
   showDialog(speaker, lines) {
@@ -1739,9 +2094,16 @@ export default class InteriorScene extends Phaser.Scene {
     this.showDialogLine();
   }
 
+  // Replika může být i { who, text } – jiný mluvčí uprostřed rozhovoru (např. „Ty (v duchu)“) –
+  // a { emote, text }: emoce / jednání postavy kurzívou nad replikou (bez textu jen emoce).
   showDialogLine() {
-    this.dialogName.setText(this.dialogSpeaker);
-    this.dialogText.setText(this.dialogLines[this.dialogIndex]);
+    const line = this.dialogLines[this.dialogIndex];
+    const obj = typeof line === 'object' ? line : null;
+    this.dialogName.setText(obj?.who ?? this.dialogSpeaker);
+    const emote = obj?.emote ?? '';
+    this.dialogEmote.setText(emote).setVisible(Boolean(emote));
+    this.dialogText.setY(emote ? this.dialogEmote.y + this.dialogEmote.height + 8 : this.dialogTextY);
+    this.dialogText.setText(obj ? obj.text ?? '' : line);
   }
 
   advanceDialog() {

@@ -1,3 +1,4 @@
+import { SKILL_XP_RATE } from '../data/skillXp.js';
 import Phaser from 'phaser';
 import { goldText } from '../ui/goldText.js';
 import { itemValue, sellPrice } from '../systems/ItemValueSystem.js';
@@ -13,7 +14,7 @@ import { normalizeMining, chooseSpecialization } from '../systems/MiningSystem.j
 import { normalizeHerbalism, chooseHerbSpecialization } from '../systems/HerbalismSystem.js';
 import { normalizeDiplomacy, ownedShops, PROPERTIES, PROPERTY_TYPES } from '../systems/DiplomacySystem.js';
 import { DIPLOMACY_UNLOCKS, DIPLOMACY_XP, diplomacyTier } from '../data/diplomacy.js';
-import { RECIPE_BOOKS, itemUses, itemSources, searchItems, DATABASE_FILTERS, recipeOutput } from '../systems/ProfessionDatabase.js';
+import { RECIPE_BOOKS, itemUses, itemSources, searchItems, DATABASE_FILTERS, recipeOutput, speciesName, SPECIES_NAME } from '../systems/ProfessionDatabase.js';
 import { isNewRecipe, seeRecipe, newRecipeCount } from '../systems/NewRecipeSystem.js';
 import { newRecipeStar } from '../ui/craftLook.js';
 import { itemIconKey, arrowKey } from '../ui/inventorySprites.js';
@@ -95,6 +96,7 @@ const RECIPE_FILTERS = [
 ];
 
 const ROW = 52;
+const ALL_RECIPES = '*'; // podskupina „Vše“ v Receptech
 const PAGE = 10;
 
 export default class ProfessionsScene extends Phaser.Scene {
@@ -248,7 +250,7 @@ export default class ProfessionsScene extends Phaser.Scene {
     this.view.prof = prof;
     this.view.mode = 'recipes';
     this.view.recipeFilter = 'all';
-    this.view.category[prof] = recipe.category;
+    if (this.view.category[prof] !== ALL_RECIPES) this.view.category[prof] = recipe.category; // ve „Vše“ zůstat
     this.view.recipeId = recipe.id;
     const list = this.recipeList();
     this.view.recipePage = Math.max(0, Math.floor(list.findIndex((r) => r.id === recipe.id) / PAGE));
@@ -453,6 +455,56 @@ export default class ProfessionsScene extends Phaser.Scene {
     return t;
   }
 
+  // Řádek z textů a odkazů za sebou (každá část klikací zvlášť). Když se nevejde, zalomí se
+  // před částí, která přetéká; s fit: true zůstane na jednom řádku a celý se zmenší.
+  // Vrací { height, objects }.
+  flow(x, y, w, parts, options = {}) {
+    const size = options.size ?? 18;
+    const lineH = options.lineH ?? size + 10;
+    const objects = parts.map((part) => (part.onClick
+      ? this.link(0, 0, part.text, part.onClick, { size, ...(part.color ? { color: part.color } : {}) })
+      : this.text(0, 0, part.text, { size, color: part.color ?? options.color ?? '#dbe6f3' })));
+    if (options.fit) {
+      const total = objects.reduce((s, o) => s + o.width, 0);
+      const k = total > w ? w / total : 1;
+      let cx = x;
+      for (const o of objects) { o.setScale(k).setPosition(cx, y); cx += o.width * k; }
+      return { height: lineH, objects };
+    }
+    let cx = x;
+    let cy = y;
+    for (const o of objects) {
+      if (cx > x && cx + o.width > x + w) {
+        cx = x + (options.indent ?? 0);
+        cy += lineH;
+        if (/^\s/.test(o.text)) o.setText(o.text.trimStart()); // nový řádek nezačíná mezerou
+      }
+      if (o.width > w) o.setScale(w / o.width);
+      o.setPosition(cx, cy);
+      cx += o.width * o.scaleX;
+    }
+    return { height: cy - y + lineH, objects };
+  }
+
+  // Části pro „Drop: monstrum, monstrum“ – každé monstrum vede do Bestiáře.
+  dropParts(source, after = null) {
+    const parts = [{ text: `• ${tr('Drop:')} ` }];
+    (source.species ?? []).forEach((id, i) => {
+      if (i > 0) parts.push({ text: ', ' });
+      parts.push({ text: speciesName(id), onClick: SPECIES_NAME[id] ? () => { after?.(); this.openMonster(id); } : null });
+    });
+    return parts;
+  }
+
+  // Monstrum z dropu → karta Bestiář s vybraným druhem.
+  openMonster(speciesId) {
+    this.remember();
+    this.closing = true;
+    this.scene.stop();
+    this.scene.launch('Bestiary', { state: this.state, returnScene: this.returnScene, storageAccess: this.storageAccess, species: speciesId });
+    this.scene.bringToTop('Bestiary');
+  }
+
   // Šipka stránky jako v inventáři (zlatá, pod myší světlejší, nedostupná průhledná).
   arrow(cx, cy, dir, enabled, onClick) {
     const w = 44;
@@ -500,8 +552,8 @@ export default class ProfessionsScene extends Phaser.Scene {
     [
       'Obchod: každý předmět má vlastní XP hodnotu (podle ceny a vzácnosti) – prodej i nákup u NPC (nákup za polovinu),',
       '   prodej ve vlastním obchodě. Počítá se položka, ne kus; opakovaný obchod stejného předmětu v jednom dni slábne.',
-      `Splněný úkol: ${DIPLOMACY_XP.quest} XP (jednou za každý úkol).`,
-      `Nový rozhovor s obyvatelem: ${DIPLOMACY_XP.newDialog} XP. Když už NPC nemá nic nového, XP se nepřidává.`
+      `Splněný úkol: ${DIPLOMACY_XP.quest * SKILL_XP_RATE} XP (jednou za každý úkol).`,
+      `Nový rozhovor s obyvatelem: ${DIPLOMACY_XP.newDialog * SKILL_XP_RATE} XP. Když už NPC nemá nic nového, XP se nepřidává.`
     ].forEach((line, i) => this.text(x, y + 144 + i * 32, line, { size: 19, color: '#dbe6f3' }));
 
     this.text(x, y + 290, 'Odemykání funkcí', { size: 24, bold: true, color: '#ffe7ae' });
@@ -677,13 +729,22 @@ export default class ProfessionsScene extends Phaser.Scene {
     return this.missing(prof, recipe) === 0 ? 'can' : 'missing';
   }
 
+  // Podskupiny receptů, které hráč vidí (Řemeslník jen se specializací), a před nimi „Vše“.
+  recipeCategories(prof) {
+    const book = RECIPE_BOOKS[prof];
+    const shown = book.categories.filter((c) => !c.specialization || this.state.talentProgress?.specialization === c.specialization);
+    return [{ id: ALL_RECIPES, label: 'Vše' }, ...shown];
+  }
+
   recipeList() {
     const prof = this.view.prof;
     const book = RECIPE_BOOKS[prof];
-    const category = this.view.category[prof] ?? book.categories[0].id;
+    const cats = this.recipeCategories(prof);
+    const category = cats.some((c) => c.id === this.view.category[prof]) ? this.view.category[prof] : ALL_RECIPES;
+    const shownIds = new Set(cats.map((c) => c.id));
     const filter = this.view.recipeFilter;
     return book.all
-      .filter((r) => r.category === category)
+      .filter((r) => (category === ALL_RECIPES ? shownIds.has(r.category) : r.category === category))
       .filter((r) => {
         if (filter === 'all') return true;
         const st = this.recipeState(prof, r);
@@ -695,7 +756,9 @@ export default class ProfessionsScene extends Phaser.Scene {
   renderRecipes() {
     const prof = this.view.prof;
     const book = RECIPE_BOOKS[prof];
-    const category = (this.view.category[prof] ??= book.categories[0].id);
+    const cats = this.recipeCategories(prof);
+    if (!cats.some((c) => c.id === this.view.category[prof])) this.view.category[prof] = ALL_RECIPES;
+    const category = this.view.category[prof];
 
     RECIPE_FILTERS.forEach((f, i) => {
       const b = this.button(C.x + 640 + i * 180, R.y, 172, 56, f.label, () => {
@@ -707,7 +770,8 @@ export default class ProfessionsScene extends Phaser.Scene {
     });
 
     // Kategorie Řemeslník (recepty za talenty) jen pro specializaci Řemeslník.
-    book.categories.filter((c) => !c.specialization || this.state.talentProgress?.specialization === c.specialization).forEach((cat, i) => {
+    // „Vše“ = všechny recepty profese naráz; podskupiny pod ním fungují jako filtr.
+    cats.forEach((cat, i) => {
       const y = C.y + i * 62;
       const active = cat.id === category;
       this.listRow(C.x, y, 250, 56, active, () => {
@@ -717,7 +781,7 @@ export default class ProfessionsScene extends Phaser.Scene {
         this.view.recipeId = null;
         this.render();
       });
-      const fresh = newRecipeCount(this.state, prof, cat.id) > 0; // podskupina s novými recepty
+      const fresh = newRecipeCount(this.state, prof, cat.id === ALL_RECIPES ? null : cat.id) > 0; // podskupina s novými recepty
       const label = this.text(C.x + 22, y + 28, cat.label, { size: 19, bold: true, color: active ? '#ffe7ae' : '#e8dcc0', originY: 0.5 });
       if (label.width > (fresh ? 188 : 214)) label.setScale((fresh ? 188 : 214) / label.width);
       if (fresh) this.text(C.x + 236, y + 28, '★', { size: 22, bold: true, color: '#ffd23a', originX: 1, originY: 0.5 });
@@ -790,11 +854,15 @@ export default class ProfessionsScene extends Phaser.Scene {
       let cx = x;
       const mark = this.text(cx, y, `${ok ? '✓' : '✗'} ${qty}×`, { size: 19, bold: true, color: ok ? '#7fd67a' : '#ff9a8a' });
       cx += mark.width + 8;
-      // Hodně náhrad (např. kterákoli kůže z monster): jeden zalomený text místo odkazů.
+      // Hodně náhrad (např. kterákoli kůže z monster): zalomený řádek, každá položka klikací zvlášť.
       if (ids.length > 3) {
-        const names = this.text(cx, y, `kterákoli z: ${ids.map((id) => getItem(id)?.name ?? id).join(', ')}  (máš ${have})`,
-          { size: 17, color: '#cfd6de', wrap: w - (cx - x) });
-        y += names.height + 10;
+        const parts = [{ text: `${tr('kterákoli z:')} `, color: '#cfd6de' }];
+        ids.forEach((id, i) => {
+          if (i > 0) parts.push({ text: ', ', color: '#cfd6de' });
+          parts.push({ text: getItem(id)?.name ?? id, onClick: () => this.openItem(id) });
+        });
+        parts.push({ text: `  (máš ${have})`, color: '#9fb3c8' });
+        y += this.flow(cx, y, w - (cx - x), parts, { size: 18, lineH: 28 }).height + 6;
         continue;
       }
       ids.forEach((id, i) => {
@@ -959,6 +1027,7 @@ export default class ProfessionsScene extends Phaser.Scene {
     this.sourcesAnchor = { x: x + 16, y, w: w - 16 }; // kde začíná seznam (rozbalení na místě)
     for (const source of sources.slice(0, maxSources)) {
       if (source.kind === 'recipe') this.link(x + 16, y, `• ${source.text}`, () => this.openRecipe(source.prof, source.recipe), { size: 18, wrap: w - 16 });
+      else if (source.kind === 'drop' && source.species?.length) { y += this.flow(x + 16, y, w - 16, this.dropParts(source), { size: 18, lineH: 28, indent: 14 }).height - 28; }
       else this.text(x + 16, y, `• ${source.text}`, { size: 18, color: '#dbe6f3', wrap: w - 16 });
       y += 28;
     }
@@ -1025,6 +1094,11 @@ export default class ProfessionsScene extends Phaser.Scene {
       const row = i % rows;
       const tx = anchor.x + col * colW;
       const ty = anchor.y + row * rowH;
+      if (source.kind === 'drop' && source.species?.length) {
+        const row = this.flow(tx, ty, colW - 16, this.dropParts(source, () => this.closeAllSources()), { size: 18, fit: true });
+        for (const o of row.objects) objects.push(own(o).setDepth(5002));
+        return;
+      }
       const t = source.kind === 'recipe'
         ? this.link(tx, ty, `• ${source.text}`, () => { this.closeAllSources(); this.openRecipe(source.prof, source.recipe); }, { size: 18 })
         : this.text(tx, ty, `• ${source.text}`, { size: 18, color: '#dbe6f3' });

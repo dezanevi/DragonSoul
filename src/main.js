@@ -28,6 +28,7 @@ import QuestsScene from './scenes/QuestsScene.js';
 import PauseScene from './scenes/PauseScene.js';
 import OwnShopScene from './scenes/OwnShopScene.js';
 import SkillToastScene from './scenes/SkillToastScene.js';
+import ComicScene from './scenes/ComicScene.js';
 import { tickBusiness } from './systems/DiplomacySystem.js';
 import { tr } from './i18n/lang.js';
 import { restoreMissing } from './systems/saveBackup.js';
@@ -102,9 +103,17 @@ const loadingArtReady = new Promise((resolve) => {
   const art = new Image();
   art.fetchPriority = 'high';
   art.onload = art.onerror = () => resolve();
-  art.src = 'loading-screen.webp';
+  art.src = 'assets/cutscenes/shard-found.jpg';
   setTimeout(resolve, 3000);
 });
+
+// Phaser „obnoví“ i scénu, která už byla ukončená (resume ji přepne na běžící bez kamer a objektů)
+// a hra pak spadne. Karta zavřená až po odchodu ze světa (např. do souboje) tak svět neobnoví.
+const resumeScene = Phaser.Scenes.Systems.prototype.resume;
+Phaser.Scenes.Systems.prototype.resume = function (data) {
+  if (!this.settings.active && this.settings.status !== Phaser.Scenes.PAUSED) return this;
+  return resumeScene.call(this, data);
+};
 
 const startGame = () => new Phaser.Game({
   ...gameConfig,
@@ -138,6 +147,7 @@ const startGame = () => new Phaser.Game({
     QuestsScene,
     PauseScene,
     OwnShopScene,
+    ComicScene, // komiksové cutscény příběhu (data/comics.js)
     SkillToastScene // vyskakovací okno zisku XP dovedností – vždy nad ostatními
   ]
 });

@@ -9,6 +9,7 @@
 //   state.alchemyEffects = { klíč: { value, until?, battlesLeft?, name } } průzkumné bonusy
 // ======================================================================
 
+import { SKILL_XP_RATE } from '../data/skillXp.js';
 import { ALL_ALCHEMY, ALCHEMY_BY_ID, alchemyOutputId, alchemyXp } from '../data/alchemy.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
@@ -117,7 +118,7 @@ export function exploreBonus(state, key, fallback = 0) {
   return activeExplore(state, key)?.value ?? fallback;
 }
 
-export const professionXpMultiplier = (state) => 1 + exploreBonus(state, 'craftXp', 0);
+export const professionXpMultiplier = (state) => SKILL_XP_RATE * (1 + exploreBonus(state, 'craftXp', 0));
 // Všechna řemesla (vaření, alchymie, kovářství, výroba): recept o CRAFT_NO_XP_GAP a víc úrovní
 // pod úrovní hráče v dané profesi už zkušenosti nedává.
 export const CRAFT_NO_XP_GAP = 8;

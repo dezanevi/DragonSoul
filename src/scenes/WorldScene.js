@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import WorldHero from '../entities/WorldHero.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
-import { bindBusinessState, onDiplomacyXp, diplomacyLevel, getShop, PROPERTIES, PROPERTY_TYPES } from '../systems/DiplomacySystem.js';
+import { bindBusinessState, onDiplomacyXp, diplomacyLevel, getShop, PROPERTIES, propertyLevel } from '../systems/DiplomacySystem.js';
 import { TILE_SIZE, TILE_TYPES } from '../data/tiles.js';
 import { createPartyHud } from '../ui/partyHud.js';
 import { createQuestTracker } from '../ui/questTracker.js';
-import { QUEST_STATUS, QUESTS, getQuestStatus, trackedQuest, questTarget, worldQuestMarks, questEndBuildings, completePassiveQuests, storyCaveQuest } from '../systems/QuestSystem.js';
+import { huntMark, HUNT_REGION, HUNT_LODGE } from '../systems/HuntingSystem.js';
+import { QUEST_MARK_GOLD, QUEST_STATUS, QUESTS, getQuestStatus, trackedQuest, questTarget, worldQuestMarks, questEndBuildings, completePassiveQuests, storyCaveQuest, storyCaveFind } from '../systems/QuestSystem.js';
 import { canTravelToRegion, isRegionUnlocked, regionRequirementMissing } from '../systems/RegionSystem.js';
 import { loadWorldMap, encounterZoneAt, areaAt } from '../data/maps/index.js';
 import { locationById, normalizeFishing, fishingLevel, fishingSpotKey, spotStatus, formatSpotWait } from '../systems/FishingSystem.js';
@@ -42,6 +43,7 @@ import { pickTerrainVariant, terrainPlacement } from '../world/terrainTiles.js';
 import { OBJECT_VARIANTS, SHEET_SCALE, objectTextureKey } from '../entities/objectSprites.js';
 import { tickTime, darkness, dayClockLabel } from '../systems/TimeSystem.js';
 import { fillTestGame } from '../systems/TestGameSystem.js';
+import { playComic } from './ComicScene.js';
 
 // Verze rozvržení světa v uložené hře. Při změně se hráč přesune na start mapy.
 const WORLD_LAYOUT_VERSION = 8;
@@ -65,6 +67,8 @@ const WORLD_ZOOM_MAX = 2;
 const DOOR_REACH = TILE_SIZE * 0.9;
 const CAVE_REACH = TILE_SIZE * 1.6;
 const STONE_REACH = TILE_SIZE * 1.6; // dosah k magickému kameni
+// Pole, pod kterými se kreslí terén souseda: magický kámen a ostrovní portál (Mystic Isles).
+const STONE_TILES = new Set(['magic_stone', 'island_portal']);
 // Plavba lodí mezi oblastmi (brána na molu, map.exits[].boat): cena v zlatě.
 const BOAT_FARE = 20;
 // Body elipsy (značky nalezišť, kruhy vstupů): výchozích 32 je zbytečně moc – grafika se
@@ -362,7 +366,7 @@ export default class WorldScene extends Phaser.Scene {
     for (let y = 0; y < this.map.height; y++) {
       for (let x = 0; x < this.map.width; x++) {
         // Pod magickým kamenem se kreslí terén souseda (sníh, suť…).
-        const stoneGround = this.map.tiles[y][x].id === 'magic_stone' ? this.stoneGroundCell(x, y) : null;
+        const stoneGround = STONE_TILES.has(this.map.tiles[y][x].id) ? this.stoneGroundCell(x, y) : null;
         const tile = stoneGround ? this.map.tiles[stoneGround.y][stoneGround.x] : this.map.tiles[y][x];
         const type = this.groundTypeAt(x, y);
         const placement = terrainPlacement(type, pickTerrainVariant(type, tileHash(x * 3 + 1, y * 5 + 2)), ISO_TILE_WIDTH);
@@ -405,7 +409,7 @@ export default class WorldScene extends Phaser.Scene {
   // most, molo a vodopád stojí na vodě, jeskyně ve skále.
   groundTypeAt(x, y) {
     const id = this.tileAt(x, y)?.id;
-    if (id === 'magic_stone') {
+    if (STONE_TILES.has(id)) {
       const n = this.stoneGroundCell(x, y);
       return n ? this.groundTypeAt(n.x, n.y) : 'grass';
     }
@@ -1468,7 +1472,7 @@ export default class WorldScene extends Phaser.Scene {
   stoneGroundCell(x, y) {
     for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, -1]]) {
       const t = this.tileAt(x + dx, y + dy);
-      if (t && t.id !== 'magic_stone' && !t.collides) return { x: x + dx, y: y + dy };
+      if (t && !STONE_TILES.has(t.id) && !t.collides) return { x: x + dx, y: y + dy };
     }
     return null;
   }
@@ -1477,10 +1481,12 @@ export default class WorldScene extends Phaser.Scene {
     this.magicStoneSpots = [];
     for (let y = 0; y < this.map.height; y++) {
       for (let x = 0; x < this.map.width; x++) {
-        if (this.map.tiles[y][x].id !== 'magic_stone') continue;
-        const spot = { tileX: x, tileY: y, x: (x + 0.5) * TILE_SIZE, y: (y + 0.5) * TILE_SIZE };
+        const id = this.map.tiles[y][x].id;
+        if (!STONE_TILES.has(id)) continue;
+        const spot = { tileX: x, tileY: y, x: (x + 0.5) * TILE_SIZE, y: (y + 0.5) * TILE_SIZE, portal: id === 'island_portal' };
         spot.graphics = this.add.graphics();
-        this.drawMagicStone(spot);
+        if (spot.portal) this.drawIslandPortal(spot);
+        else this.drawMagicStone(spot);
         // Klik na kámen (z blízka) = stejné jako E.
         const base = this.iso.toScreen(spot.x, spot.y);
         spot.zone = this.add.zone(base.x, base.y - 50, 80, 120).setInteractive({ useHandCursor: true });
@@ -1526,7 +1532,43 @@ export default class WorldScene extends Phaser.Scene {
     g.lineBetween(base.x - 12, base.y - h * 0.3, base.x + 12, base.y - h * 0.3);
   }
 
+  // Ostrovní portál: krystalový obelisk na runovém kruhu, fialová záře.
+  drawIslandPortal(spot) {
+    const base = this.iso.toScreen(spot.x, spot.y);
+    const g = spot.graphics.clear().setDepth(base.y + 10);
+    g.fillStyle(0xb98cff, 0.16).fillEllipse(base.x, base.y + 4, 150, 58);
+    g.lineStyle(3, 0xd9c2ff, 0.85).strokeEllipse(base.x, base.y + 4, 118, 44);
+    g.lineStyle(2, 0xb98cff, 0.7).strokeEllipse(base.x, base.y + 4, 88, 32);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      g.fillStyle(0xe9dcff, 0.9).fillCircle(base.x + Math.cos(a) * 52, base.y + 4 + Math.sin(a) * 19, 3);
+    }
+    g.fillStyle(0xb98cff, 0.14).fillEllipse(base.x, base.y - 56, 80, 140);
+    // Obelisk: šestiboký krystal se světlou a stinnou stranou.
+    const h = 110, w = 20;
+    const body = [{ x: base.x - w, y: base.y - 6 }, { x: base.x, y: base.y + 2 }, { x: base.x + w, y: base.y - 6 }, { x: base.x + w * 0.8, y: base.y - h }, { x: base.x, y: base.y - h - 26 }, { x: base.x - w * 0.8, y: base.y - h }];
+    g.fillStyle(0x6f4fc4, 1).fillPoints(body, true);
+    g.fillStyle(0xa98cf0, 1).fillPoints([{ x: base.x - w, y: base.y - 6 }, { x: base.x, y: base.y + 2 }, { x: base.x, y: base.y - h - 26 }, { x: base.x - w * 0.8, y: base.y - h }], true);
+    g.lineStyle(2, 0x3c2a72, 0.9).strokePoints(body, true);
+    g.lineStyle(3, 0xf2eaff, 0.9).lineBetween(base.x - 8, base.y - 30, base.x - 6, base.y - h + 6);
+  }
+
+  // Nabídka ostrovního portálu: ostatní portály v oblasti (map.islandPortals), u ostrůvku úrovně monster.
+  openPortalMenu(spot) {
+    const region = this.state.region || 'Greenvale';
+    const zones = this.map.encounterZones ?? [];
+    const targets = (this.map.islandPortals ?? []).filter((p) => !(p.x === spot.tileX && p.y === spot.tileY)).map((p) => {
+      const zone = zones.find((z) => z.id === p.zone);
+      const label = zone
+        ? tr('{name} – monstra úr. {a}–{b}', { name: tr(p.name), a: zone.level[0], b: zone.level[1] })
+        : tr(p.name);
+      return { region, x: p.x, y: p.y, label };
+    });
+    this.openStoneMenu(spot, { targets, title: 'Ostrovní portál', hint: 'Vyber ostrůvek, na který se chceš přenést.' });
+  }
+
   stoneActive(spot) {
+    if (spot.portal) return true; // ostrovní portály jsou otevřené vždy
     const region = this.state.region || 'Greenvale';
     return (this.state.magicStoneSites ?? []).some((s) => s.region === region && s.x === spot.tileX && s.y === spot.tileY);
   }
@@ -1539,6 +1581,7 @@ export default class WorldScene extends Phaser.Scene {
 
   useMagicStone(spot) {
     this.player.stop();
+    if (spot.portal) { this.openPortalMenu(spot); return; }
     if (!this.stoneActive(spot)) {
       const region = this.state.region || 'Greenvale';
       const area = areaAt(this.map, spot.tileX, spot.tileY);
@@ -1554,9 +1597,9 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   // Seznam cílů: všechny aktivované kameny kromě tohoto. Klik = teleport zdarma.
-  openStoneMenu(spot) {
+  openStoneMenu(spot, portal = null) {
     const region = this.state.region || 'Greenvale';
-    const targets = (this.state.magicStoneSites ?? []).filter((s) => !(s.region === region && s.x === spot.tileX && s.y === spot.tileY));
+    const targets = portal?.targets ?? (this.state.magicStoneSites ?? []).filter((s) => !(s.region === region && s.x === spot.tileX && s.y === spot.tileY));
     if (!targets.length) {
       this.showWorldMessage('Zatím nemáš aktivovaný jiný magický kámen. Najdi a aktivuj další.');
       return;
@@ -1575,8 +1618,8 @@ export default class WorldScene extends Phaser.Scene {
     const g = this.add.graphics().setDepth(DEPTH.hud + 201);
     g.fillStyle(0x0d1d33, 0.97).fillRoundedRect(x, y, W, H, 18).lineStyle(4, 0x6fc8ff, 1).strokeRoundedRect(x, y, W, H, 18);
     objects.push(shade, g);
-    objects.push(cardText(this, cx, y + 28, 'Magický kámen – cestování', { size: 30, bold: true, color: '#bfe6ff', originX: 0.5 }).setDepth(DEPTH.hud + 202));
-    objects.push(cardText(this, cx, y + 76, 'Vyber kámen, ke kterému se chceš přenést (zdarma).', { size: 20, color: '#dbe6f3', originX: 0.5 }).setDepth(DEPTH.hud + 202));
+    objects.push(cardText(this, cx, y + 28, portal?.title ?? 'Magický kámen – cestování', { size: 30, bold: true, color: '#bfe6ff', originX: 0.5 }).setDepth(DEPTH.hud + 202));
+    objects.push(cardText(this, cx, y + 76, portal?.hint ?? 'Vyber kámen, ke kterému se chceš přenést (zdarma).', { size: 20, color: '#dbe6f3', originX: 0.5 }).setDepth(DEPTH.hud + 202));
     const close = () => {
       this.stoneMenu?.forEach((o) => o.destroy());
       this.stoneMenu = null;
@@ -1624,6 +1667,8 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   cavePrompt(cave) {
+    const find = storyCaveFind(this.state, this.state.region || 'Greenvale', cave.tileX, cave.tileY);
+    if (find) return tr('E: prohledat okolí jeskyně – {title}', { title: tr(find.title) });
     const story = storyCaveQuest(this.state, this.state.region || 'Greenvale', cave.tileX, cave.tileY);
     if (story) return tr('E: vstoupit do jeskyně – {title}', { title: tr(story.title) });
     if ((this.state.region || 'Greenvale') !== 'Greenvale') return 'E: prozkoumat jeskyni';
@@ -1663,6 +1708,18 @@ export default class WorldScene extends Phaser.Scene {
 
   // Jeskyně: s přijatým úkolem souboj s jeskynním slizem, jinak jen hláška.
   enterCave(cave) {
+    // Předmět úkolu u jeskyně (quest.caveFind – Martina brašna): okno kořisti, souboj až potom.
+    const findQuest = storyCaveFind(this.state, this.state.region || 'Greenvale', cave.tileX, cave.tileY);
+    if (findQuest) {
+      const find = findQuest.caveFind;
+      this.player.stop();
+      this.prompt.setVisible(false);
+      openLoot(this, {
+        state: this.state, title: find.title, lines: find.lines, items: [{ id: find.item, qty: 1 }],
+        onClose: () => { SaveSystem.save(this.state); this.input.keyboard.resetKeys(); }
+      });
+      return;
+    }
     // Příběhová jeskyně se stoupenci (quest.caveBattle): souboj jako s Orčím válečníkem.
     const story = storyCaveQuest(this.state, this.state.region || 'Greenvale', cave.tileX, cave.tileY);
     if (story) {
@@ -1736,7 +1793,26 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   // Hláška předaná z interiéru (např. nový úkol po přijetí – interiér se zavře).
+  // Komiksová cutscéna po příběhovém souboji (state.pendingComic – BattleScene, caveBattle.comic).
+  playPendingComic() {
+    // Stín křídel nad Verdant Forest: jednou, při prvním příchodu do Verdant Forest po odevzdání
+    // Rozkazu stoupenců Mágovi (úkol Pečeť temného plamene).
+    this.state.flags ??= {};
+    if (!this.state.pendingComic && !this.state.flags.wingShadowComic && (this.state.region || 'Greenvale') === 'Verdant Forest'
+      && getQuestStatus(this.state, 'verdant_orders_mage') === QUEST_STATUS.done) {
+      this.state.flags.wingShadowComic = true;
+      this.state.pendingComic = 'wing_shadow';
+    }
+    const id = this.state.pendingComic;
+    if (!id || this.scene.isActive('Comic')) return;
+    delete this.state.pendingComic;
+    SaveSystem.save(this.state);
+    this.player?.stop?.();
+    playComic(this, id, () => this.input.keyboard.resetKeys());
+  }
+
   showPendingMessage() {
+    this.playPendingComic();
     const text = this.registry.get('pendingWorldMessage');
     if (!text) return;
     this.registry.remove('pendingWorldMessage');
@@ -2050,6 +2126,8 @@ export default class WorldScene extends Phaser.Scene {
   startBattle(encounter) {
     if (this.startingBattle) return;
     this.startingBattle = true;
+    // Otevřená karta se zavře – po souboji by jinak „obnovila“ už ukončený svět.
+    for (const key of WORLD_CARD_SCENES) if (this.scene.get(key)?.sys.settings.active) this.scene.stop(key);
     this.encounterSteps = 0;
     this.encounterThreshold = null;
     this.player.stop();
@@ -2580,6 +2658,9 @@ export default class WorldScene extends Phaser.Scene {
     this.questMarksAt = this.time.now;
     this.questMarkTexts ??= new Map();
     const marks = worldQuestMarks(this.state, this.state.region || 'Greenvale');
+    // Denní lovecký úkol: „!“ / „?“ nad Loveckou chatou (jen když tam už není značka jiného úkolu).
+    const hunt = (this.state.region || 'Greenvale') === HUNT_REGION ? huntMark(this.state) : null;
+    if (hunt && !marks.some((m) => m.buildingId === HUNT_LODGE)) marks.push({ buildingId: HUNT_LODGE, char: hunt, color: QUEST_MARK_GOLD });
     const wanted = new Set(marks.map((m) => m.buildingId));
     for (const [id, text] of this.questMarkTexts) {
       if (!wanted.has(id)) { text.destroy(); this.questMarkTexts.delete(id); }
@@ -2643,7 +2724,13 @@ export default class WorldScene extends Phaser.Scene {
     if (!prop) return null;
     const shop = getShop(this.state, buildingId);
     const owned = Boolean(shop);
-    const needed = PROPERTY_TYPES[prop.type].level;
+    // Dům prodává obyvatel uvnitř (Martin dům – Marta): dokud není questlina hotová, je to běžný
+    // dům; potom fialový kruh a dovnitř se jde koupit přímo u prodávajícího.
+    if (!owned && prop.requiresQuest) {
+      if (getQuestStatus(this.state, prop.requiresQuest) !== QUEST_STATUS.done) return null;
+      return { owned: false, locked: false, enter: true, prompt: tr("E: vstoupit – {name} (na prodej, {hint})", { name: tr(prop.name), hint: tr(prop.buyHint) }) };
+    }
+    const needed = propertyLevel(prop);
     const level = diplomacyLevel(this.state);
     const locked = !owned && level < needed;
     let prompt;
@@ -2741,8 +2828,13 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   // Je nad světem otevřená karta (Hrdina, Talenty, Party, Inventář, Řemesla, Mapa)?
+  // Počítá i kartu, která se teprve spouští (načítání, vytváření) nebo je pozastavená: jinak by svět
+  // na ten snímek běžel naplno a pod kartou spustil setkání.
   cardOpen() {
-    return WORLD_CARD_SCENES.some((key) => this.scene.isActive(key));
+    return WORLD_CARD_SCENES.some((key) => {
+      const status = this.scene.get(key)?.sys.settings.status;
+      return status >= Phaser.Scenes.START && status <= Phaser.Scenes.PAUSED;
+    });
   }
 
   // S otevřenou kartou: jen pohyb hrdiny (ne v Databázi, kde se píše do hledání). Klávesy světa
@@ -2796,7 +2888,7 @@ export default class WorldScene extends Phaser.Scene {
       this.prompt.setVisible(false);
     }
 
-    if (door && Phaser.Input.Keyboard.JustDown(this.keys.interact) && (!property || property.owned)) {
+    if (door && Phaser.Input.Keyboard.JustDown(this.keys.interact) && (!property || property.owned || property.enter)) {
       this.enterBuilding(door);
       return;
     }
@@ -2882,7 +2974,7 @@ export default class WorldScene extends Phaser.Scene {
     const stone = door || gate || fishing || mining || herb || cave ? null : this.findNearbyMagicStone();
     if (stone) {
       this.prompt
-        .setText(this.stoneActive(stone) ? 'E: magický kámen – cestovat' : 'E: aktivovat magický kámen')
+        .setText(stone.portal ? 'E: ostrovní portál – přenést se' : this.stoneActive(stone) ? 'E: magický kámen – cestovat' : 'E: aktivovat magický kámen')
         .setPosition(this.player.view.x, this.player.view.y - 125)
         .setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.keys.interact)) {

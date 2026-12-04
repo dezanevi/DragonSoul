@@ -31,12 +31,15 @@ export const TILE_TYPES = [
   { char: 'a', id: 'ash', name: 'Sopečný popel', color: 0x4a3e3a, collides: false, flat: true },
   { char: 'L', id: 'lava', name: 'Láva', color: 0xe2541c, collides: true, flat: true },
   { char: 'd', id: 'darkland', name: 'Temná půda', color: 0x3a2f4a, collides: false, flat: true },
-  { char: 'c', id: 'crystal', name: 'Krystalická půda', color: 0x7fb0c8, collides: false, flat: true },
+  // Krystalická půda (Mystic Isles): pole setkání – celé ostrůvky jsou louky setkání.
+  { char: 'c', id: 'crystal', name: 'Krystalická půda', color: 0x7fb0c8, collides: false, flat: true, encounter: true },
   // Brána do sousedního regionu (E u brány = cesta).
   { char: 'G', id: 'gate', name: 'Brána do regionu', color: 0xd6a23a, collides: false, flat: true },
   // Magický kámen (teleport): klik / E u kamene ho aktivuje, aktivovaný kámen nabídne cestu
   // k ostatním aktivovaným kamenům (WorldScene). Pod kamenem terén okolí.
-  { char: 'M', id: 'magic_stone', name: 'Magický kámen', color: 0x7f5cff, collides: true }
+  { char: 'M', id: 'magic_stone', name: 'Magický kámen', color: 0x7f5cff, collides: true },
+  // Ostrovní portál (Mystic Isles): přenos na jiný portál téže oblasti (WorldScene, map.islandPortals).
+  { char: 'P', id: 'island_portal', name: 'Ostrovní portál', color: 0xb98cff, collides: true }
 ];
 
 export const TILE_BY_CHAR = new Map(

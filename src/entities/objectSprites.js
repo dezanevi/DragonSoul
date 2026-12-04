@@ -19,8 +19,11 @@ export const OBJECT_VARIANTS = {
     [356, 401, 101, 96] // vrba
   ],
   spruce: [
-    [467, 400, 75, 94], // smrk
-    [554, 398, 74, 94], // smrk
+    // Vpravo nahoře zasahoval kousek tyrkysového kamene, dole po stranách květy sousedních keřů.
+    [467, 400, 75, 94, [[42, 0, 33, 6], [0, 88, 20, 6], [55, 88, 20, 6]]], // smrk
+    // Nahoře 7 řádků zasahoval tyrkysový kámen z vodopádu (modrá „čepel“ přes hrdinu) a vlevo dole
+    // modré květy keře – výřez začíná níž a květy se vymažou (5. prvek: obdélníky k vymazání).
+    [554, 405, 74, 87, [[0, 78, 22, 9]]], // smrk
     [636, 409, 53, 72], // malý smrk
     [702, 412, 45, 62] // malý smrk
   ],
@@ -50,7 +53,7 @@ export const OBJECT_VARIANTS = {
     [763, 534, 53, 55]
   ],
   signpost: [[1046, 517, 53, 89]],
-  cave: [[920, 600, 200, 141]],
+  cave: [[920, 600, 200, 141, [[0, 38, 14, 30]]]], // vlevo zasahovala voda u mola
   rock: [
     [853, 333, 74, 73], // skála
     [911, 299, 82, 78], // skála
@@ -81,11 +84,13 @@ export function prepareObjectSprites(scene) {
   const source = scene.textures.get(SHEET_KEY).getSourceImage();
 
   for (const [type, rects] of Object.entries(OBJECT_VARIANTS)) {
-    rects.forEach(([x, y, width, height], index) => {
+    rects.forEach(([x, y, width, height, erase], index) => {
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
-      canvas.getContext('2d').drawImage(source, x, y, width, height, 0, 0, width, height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(source, x, y, width, height, 0, 0, width, height);
+      for (const [ex, ey, ew, eh] of erase ?? []) ctx.clearRect(ex, ey, ew, eh);
       scene.textures.addCanvas(objectTextureKey(type, index), canvas);
     });
   }

@@ -91,8 +91,26 @@ export const PROPERTIES = {
     type: 'small_shop',
     price: 500, // první obchod: hráč na něj vydělá úkoly v Demu (záložka „Demo – úkoly“)
     seller: 'Starosta Edric'
+  },
+  // Martin dům ve Verdant Forest: po questlině Poslední stopa Marta odjede a dům prodá (kupuje se
+  // přímo u ní). Větší obchod (32 slotů) na cestě obchodníků – výjimka: koupit jde už od
+  // Diplomacie 10 a nepočítá se do limitu provozoven (extraSlot).
+  verdant_house_red_1: {
+    id: 'verdant_house_red_1',
+    name: 'Martin dům',
+    region: 'Verdant Forest',
+    type: 'extended_shop',
+    price: 1500,
+    seller: 'Marta',
+    buyHint: 'kup ho u Marty',
+    level: 10,
+    extraSlot: true,
+    requiresQuest: 'verdant_last_trace',
+    shopInterior: 'verdant_house_red_1_shop'
   }
 };
+// Potřebná úroveň Diplomacie pro koupi (nemovitost může mít výjimku proti typu provozovny).
+export const propertyLevel = (prop) => prop.level ?? PROPERTY_TYPES[prop.type].level;
 
 // ------------------------------------------------------------------ ekonomické kategorie
 // pop = výchozí popularita (1–100), maxQty = nejvíc kusů na jeden nákup zákazníka,
@@ -225,6 +243,18 @@ export const REGION_ECONOMY = {
       meals: 1.3, food: 1.3, fish: 1.3, herbs: 1.1, wood: 1.2, potions: 1.0, cloth: 1.0, tools: 1.5,
       ores: 0.5, metals: 0.8, craftMaterials: 0.6, gear: 0.6, jewelry: 0.3, magicMaterials: 0.2,
       magicGear: 0.25, soulCrystals: 0.4, rareMaterials: 0.2, legendary: 0.1
+    }
+  },
+  // Lesní osada na cestě obchodníků: hlavně dobrodruzi a pocestní – nejlépe jde vybavení,
+  // jídlo a suroviny se prodávají méně (les je má sám).
+  'Verdant Forest': {
+    name: 'Verdant Forest (zastávka obchodníků)',
+    population: 0.9,
+    mix: { villager: 0.2, citizen: 0.12, crafter: 0.12, adventurer: 0.42, mage: 0.06, noble: 0.05, collector: 0.03 },
+    mods: {
+      meals: 0.7, food: 0.5, fish: 0.6, herbs: 0.6, wood: 0.4, potions: 1.2, cloth: 0.8, tools: 1.1,
+      ores: 0.4, metals: 0.7, craftMaterials: 0.5, gear: 1.8, jewelry: 0.9, magicMaterials: 0.5,
+      magicGear: 1.3, soulCrystals: 1.0, rareMaterials: 0.5, legendary: 0.2
     }
   }
 };

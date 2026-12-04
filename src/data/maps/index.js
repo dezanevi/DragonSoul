@@ -5,6 +5,7 @@ import { STONEHELM_MAP } from './stonehelm.js';
 import { SANDWRAITH_WASTES_MAP } from './sandwraithWastes.js';
 import { AZURE_COAST_MAP } from './azureCoast.js';
 import { SKYREACH_CITADEL_MAP } from './skyreachCitadel.js';
+import { MYSTIC_ISLES_MAP } from './mysticIsles.js';
 import { TILE_BY_CHAR } from '../tiles.js';
 import { generateRegionMap } from './auria.js';
 
@@ -21,7 +22,8 @@ const MAPS = {
   'Stonehelm Range': STONEHELM_MAP,
   'Sandwraith Wastes': SANDWRAITH_WASTES_MAP,
   'Azure Coast': AZURE_COAST_MAP,
-  'Skyreach Citadel': SKYREACH_CITADEL_MAP
+  'Skyreach Citadel': SKYREACH_CITADEL_MAP,
+  'Mystic Isles': MYSTIC_ISLES_MAP
 };
 
 // Ručně kreslené mapy (editor map, tools/*-sketch.txt) – ostatní regiony se generují.

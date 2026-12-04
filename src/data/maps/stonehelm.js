@@ -196,17 +196,15 @@ export const STONEHELM_MAP = {
     { name: 'Stříbrný lom', x0: 46, y0: 23, x1: 65, y1: 40 },
     { name: 'Horský lom', x0: 75, y0: 62, x1: 86, y1: 80 }
   ],
-  buildings: [],
-  decor: [
-    ['oreRock', 56, 29, 'N04'],
-    ['oreRock', 56, 34, 'N29'],
-    ['oreRock', 81, 69, 'N06'],
-    ['oreRock', 81, 74, 'N28'],
-    // Uhlí a železo (na ocel) ve všech lomech.
-    ['oreRock', 51, 28, 'N33'],
-    ['oreRock', 61, 28, 'N02'],
-    ['oreRock', 83, 64, 'N33'],
-    ['oreRock', 77, 76, 'N02']
+  buildings: [
+    // Vesnice na dlažbě – generuje tools/region-villages.mjs (dveře podle nakreslených dveří ve spritu).
+    { id: 'stonehelm_tavern', name: 'Hostinec U Krumpáče', x: 52, y: 53, width: 4, height: 3, door: { x: 56, y: 55 }, sprite: { file: 'tavern', scale: 1.5, flipX: false, offsetX: -31, offsetY: 5 } },
+    { id: 'stonehelm_smithy', name: 'Kovárna Kamenné osady', x: 57, y: 56, width: 3, height: 3, door: { x: 60, y: 58 }, sprite: { file: 'smithy', scale: 1.3, flipX: false, offsetX: -28, offsetY: 17 } },
+    { id: 'stonehelm_stall', name: 'Stánek s výstrojí', x: 60, y: 62, width: 3, height: 2, door: { x: 63, y: 63 }, sprite: { file: 'stall-pots', scale: 1.3, flipX: true, offsetX: 10, offsetY: -3 } },
+    { id: 'stonehelm_healer', name: 'Dům ranhojičky', x: 49, y: 61, width: 3, height: 3, door: { x: 52, y: 62 }, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: -6, offsetY: -30 } },
+    { id: 'stonehelm_warehouse', name: 'Řemeslná dílna', x: 60, y: 66, width: 4, height: 3, door: { x: 64, y: 68 }, sprite: { file: 'warehouse', scale: 1.5, flipX: true, offsetX: -26, offsetY: -10 } },
+    { id: 'stonehelm_house', name: 'Dům starého horníka', x: 66, y: 67, width: 3, height: 3, door: { x: 68, y: 70 }, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 43, offsetY: 4 } },
+    { id: 'stonehelm_hut', name: 'Opuštěná chata', x: 101, y: 73, width: 3, height: 3, door: { x: 104, y: 74 }, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 3, offsetY: -30 } }
   ],
   points: [],
   // Louky setkání podle plánu výskytu (src/data/regionEncounters.json), úroveň roste od vstupní brány.

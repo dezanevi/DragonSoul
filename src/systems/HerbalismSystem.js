@@ -16,6 +16,7 @@
 // Kořist se do inventáře nedává tady – potvrdí ji hráč v okně kořisti.
 // ======================================================================
 
+import { SKILL_XP_RATE } from '../data/skillXp.js';
 import { tr } from '../i18n/lang.js';
 import { formatGameDuration } from './TimeSystem.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
@@ -274,7 +275,7 @@ export function harvestHerbSite(state, site, { random = Math.random, now = Date.
   for (const id of herbs) {
     if (!(h.log[id] > 0)) {
       firstHerbs.push(id);
-      xp += Math.round(HERB_RARITY[herbOf(id).rarity].xp * HERB_RULES.firstHarvestXp);
+      xp += Math.round(HERB_RARITY[herbOf(id).rarity].xp * HERB_RULES.firstHarvestXp * SKILL_XP_RATE);
     }
     h.log[id] = (h.log[id] ?? 0) + (loot.get(id) ?? 0);
   }

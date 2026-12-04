@@ -2,6 +2,15 @@
 // svět a HUD (přesný český text, šablony s {parametry}). EN_WORLD_NAMES = názvy, které se ve
 // složených větách berou jako jméno (⟨N⟩, viz shapes.js).
 export const EN_WORLD = {
+  "Oblast: {name}": "Region: {name}",
+  "Klik = vybrat slot": "Click = select slot",
+  "Tohle monstrum jsi ještě nepotkal. Známý je jen výskyt a kořist – zbytek se zapíše, až ho uvidíš v souboji.": "You have not met this monster yet. Only its habitat and loot are known – the rest is recorded once you see it in battle.",
+  "Výskyt": "Habitat",
+  "Drop:": "Drop:",
+  "Vzácnost: {name}": "Rarity: {name}",
+  "všechny": "all",
+  "{region}: monstra úr. {min}–{max}": "{region}: monsters lvl {min}–{max}",
+  "{region}: bez divokých monster": "{region}: no wild monsters",
   "Pro výpočet poškození chybí útočník nebo cíl.": "The attacker or the target is missing for the damage calculation.",
   "Louka u jeskyně – Greenvale": "Meadow by the cave – Greenvale",
   "Zvěřinová paštika": "Venison Pâté",
@@ -10,6 +19,8 @@ export const EN_WORLD = {
   "řeka, jezero": "river, lake",
   "rybník, jezero": "pond, lake",
   "rybník": "pond",
+  "zátoka": "bay",
+  "Zátoka u mola": "Bay by the Pier",
   "řeka": "river",
   "ledové jezero": "frozen lake",
   "oáza": "oasis",
@@ -437,7 +448,7 @@ export const EN_WORLD = {
   "Taktický mistr": "Tactical Master",
   // Lovecká chata – denní lovecké úkoly
   "Lovec": "Hunter",
-  "Klikni na oblast – ukáže se její náhled.": "Click a region to see its preview.",
+  "Najeď na oblast – úrovně monster. Klikni – náhled oblasti.": "Hover a region to see monster levels. Click it for a preview.",
   "{id} – náhled": "{id} – preview",
   "Tady máš odměnu: {gold} zlata, {exp} EXP a {xp} XP Diplomacie. Zítra budu mít další práci.": "Here is your reward: {gold} gold, {exp} EXP and {xp} Diplomacy XP. I'll have more work tomorrow.",
   "Platí do půlnoci. Postup uvidíš vpravo nahoře u objednávek.": "Valid until midnight. You can follow your progress in the top right, next to the orders.",
@@ -2565,6 +2576,7 @@ export const EN_WORLD_NAMES = {
   "Paprsek propasti": "Abyssal Beam",
   "Mlžná laguna": "Misty Lagoon",
   "Lesní řeka": "Forest River",
+  "Zátoka u mola": "Bay by the Pier",
   "Horské jezero": "Mountain Lake",
   "Ledové jezero": "Frozen Lake",
   "Oáza": "Oasis",

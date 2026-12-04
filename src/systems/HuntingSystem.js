@@ -16,6 +16,7 @@
 // Úlovek se počítá v BattleScene.faintUnit (poražené, ne ochočené monstrum, i v simulaci).
 // ======================================================================
 
+import { SKILL_XP_RATE } from '../data/skillXp.js';
 import { GREENVALE_MAP } from '../data/maps/greenvale.js';
 import { getMonsterSpecies } from './MonsterSystem.js';
 import { addHeroExp } from './HeroProgressionSystem.js';
@@ -24,6 +25,7 @@ import { tr } from '../i18n/lang.js';
 import { addDiplomacyXp } from './DiplomacySystem.js';
 
 export const HUNT_REGION = 'Greenvale';
+export const HUNT_LODGE = 'greenvale_hunter_lodge'; // Lovecká chata (budova i interiér)
 export const HUNT_STAG = 'thornroot_stag';
 export const HUNT_LEVEL_MARGIN = 3; // lovec chce úlovky aspoň na úrovni (průměr party − 3)
 export const HUNT_STAG_CHANCE = 0.15;
@@ -66,13 +68,8 @@ function daySeed(day, salt) {
   return h >>> 0;
 }
 
-// Úkol na dnešek: vytvoří nový (nový den) nebo vrátí dnešní. null = tým je na Greenvale silný.
-export function hunterDaily(state) {
-  const day = normalizeTime(state).day;
-  const current = state.hunterDaily;
-  if (current?.day === day) return current;
-  // Splněný úkol z dřívějška čeká na vyzvednutí odměny (nepropadá).
-  if (current?.status === 'active' && isDone(current)) return current;
+// Nový úkol pro daný den (stav hry nemění). null = tým je na Greenvale silný.
+function pickHunt(state, day) {
   const minLevel = huntMinLevel(state);
   const pool = huntPool();
   const normal = [...pool].filter(([id, max]) => id !== HUNT_STAG && max >= minLevel).map(([id]) => id);
@@ -80,8 +77,30 @@ export function hunterDaily(state) {
   if (!normal.length && !stagOk) return null;
   const stag = stagOk && (!normal.length || (daySeed(day, 1) % 1000) / 1000 < HUNT_STAG_CHANCE);
   const species = stag ? HUNT_STAG : normal[daySeed(day, 2) % normal.length];
-  state.hunterDaily = { day, species, qty: stag ? 1 : 3 + (daySeed(day, 3) % 3), minLevel, progress: 0, status: 'active' };
-  return state.hunterDaily;
+  return { day, species, qty: stag ? 1 : 3 + (daySeed(day, 3) % 3), minLevel, progress: 0, status: 'active' };
+}
+
+// Úkol na dnešek: vytvoří nový (nový den) nebo vrátí dnešní. null = tým je na Greenvale silný.
+export function hunterDaily(state) {
+  const day = normalizeTime(state).day;
+  const current = state.hunterDaily;
+  if (current?.day === day) return current;
+  // Splněný úkol z dřívějška čeká na vyzvednutí odměny (nepropadá).
+  if (current?.status === 'active' && isDone(current)) return current;
+  const next = pickHunt(state, day);
+  if (next) state.hunterDaily = next;
+  return next;
+}
+
+// Značka nad Lovcem (v chatě i nad budovou): '!' = dnes má nový úkol, '?' = splněný úkol čeká
+// na odměnu, null = nic (úkol běží, dnešní je hotový, nebo tým je na Greenvale silný).
+export function huntMark(state) {
+  if (!huntUnlocked(state)) return null;
+  const quest = state.hunterDaily;
+  if (quest?.status === 'active' && isDone(quest)) return '?';
+  const day = normalizeTime(state).day;
+  if (quest?.day === day) return null;
+  return pickHunt(state, day) ? '!' : null;
 }
 
 export function huntReward(quest) {
@@ -136,7 +155,7 @@ export function hunterTalk(state) {
     quest.status = 'claimed';
     return [
       tr('Výborně, {name} {qty}× – přesně, co jsem potřeboval.', { name, qty: quest.qty }),
-      tr('Tady máš odměnu: {gold} zlata, {exp} EXP a {xp} XP Diplomacie. Zítra budu mít další práci.', { gold: reward.gold, exp: reward.exp, xp: HUNT_DIPLOMACY_XP })
+      tr('Tady máš odměnu: {gold} zlata, {exp} EXP a {xp} XP Diplomacie. Zítra budu mít další práci.', { gold: reward.gold, exp: reward.exp, xp: HUNT_DIPLOMACY_XP * SKILL_XP_RATE })
     ];
   }
   if (quest.species === HUNT_STAG) {

@@ -1,3 +1,4 @@
+import { MONSTER_XP_RATE } from '../data/skillXp.js';
 import { REST_POINTS, restoreParty } from './InteriorScene.js';
 import Phaser from 'phaser';
 import { normalizeInventory, getItemCount, removeItem, addItem, rollDrops } from '../systems/InventorySystem.js';
@@ -2278,6 +2279,7 @@ export default class BattleScene extends Phaser.Scene {
         wild.currentHp = Math.max(1, Math.round((Number(wild.stats?.vitality) || target.maxHp) * ratio));
         const destination = addMonsterToCollection(this.state, wild);
         wild.captured = true;
+        countQuestEvent(this.state, `tame:${wild.speciesId}`); // úkoly „ochoč…“ (Poutníkova píseň)
         if (this.tutorial) {
           markQuestObjective(this.state, 'greenvale_mage_intro');
           this.setTutorialStep('done');
@@ -3147,9 +3149,21 @@ export default class BattleScene extends Phaser.Scene {
       // Příběhový předmět (Rozkaz stoupenců) rovnou do inventáře – úkol je pak splněný.
       addItem(this.state, this.storyCave.item, 1);
       notes.push(...this.storyCave.notes);
+      // Komiksová cutscéna po návratu do světa (WorldScene.playPendingComic).
+      if (this.storyCave.comic) this.state.pendingComic = this.storyCave.comic;
+      // Další příběhové předměty (Lovecké známky zmizelých lovců) – jen jednou za hru.
+      for (const extra of this.storyCave.extraItems ?? []) {
+        this.state.flags ??= {};
+        if (this.state.flags[extra.flag]) continue;
+        this.state.flags[extra.flag] = true;
+        addItem(this.state, extra.id, 1);
+        if (extra.note) notes.push(extra.note);
+      }
     }
     if (this.encounter?.type === 'greenvale_cave_boss') {
       this.state.flags ??= {};
+      // Komiks Probuzení světla a smrt orka – po prvním vítězství, po návratu do světa.
+      if (!this.state.flags.greenvaleCaveBossDefeated) this.state.pendingComic = 'light_awakens';
       this.state.flags.greenvaleCaveBossDefeated = true;
       // Cestu do Verdant Forest povolí až Mág (úkol Slova umírajícího po Orčí hrozbě).
       notes.push('Orčí válečník v posledním dechu: „To světlo… vždyť jsme vás vyhubili… Pán se to dozví. Ten střep mu patří – přijdou si pro něj… i pro tebe.“');
@@ -3167,7 +3181,7 @@ export default class BattleScene extends Phaser.Scene {
       // Omdlelé monstrum dostane polovinu EXP (v simulaci tedy 50 % z 50 %), tréninkový bod
       // ani důvěru ne.
       const fainted = !(Number(monster.currentHp) > 0);
-      const base = monster.level >= MONSTER_SLOW_LEVEL ? lateReward : reward;
+      const base = (monster.level >= MONSTER_SLOW_LEVEL ? lateReward : reward) * MONSTER_XP_RATE; // monstra ×2 (data/skillXp.js)
       const gained = fainted ? Math.max(1, Math.round(base * FAINTED_XP_SHARE)) : base;
       // Monstrum hráče vybírá milníky 20/40/80, kterých dosáhne u hráče (chycené od své úrovně).
       openSkillChoices(monster);
@@ -3235,6 +3249,8 @@ export default class BattleScene extends Phaser.Scene {
     this.log('Vítězství!');
     // Úkoly: vyhraný souboj, s aktivním jídlem zvlášť (Vaření III – Před bitvou).
     countQuestEvent(this.state, 'win');
+    // Úkoly „poraz N× druh“ (Pavouci u cest…): poražená (neochočená) monstra podle druhu.
+    for (const wild of this.wildMonsters ?? []) if (!wild.captured) countQuestEvent(this.state, `defeat:${wild.speciesId}`);
     if (this.state.meal?.battlesLeft > 0) countQuestEvent(this.state, 'win:fed');
     const finishVictory = (lootLine) => {
       if (lootLine) notes.unshift(lootLine);

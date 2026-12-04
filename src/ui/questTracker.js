@@ -3,7 +3,7 @@ import { tr } from '../i18n/lang.js';
 import { roundBox } from './craftLook.js';
 import { GAME_WIDTH } from '../config.js';
 import { TAB_STRIP } from './cardTabBar.js';
-import { QUESTS, trackedQuest, questStep, questProgress, getQuestStatus, QUEST_STATUS } from '../systems/QuestSystem.js';
+import { QUESTS, trackedQuest, questStep, questProgress, getQuestStatus, QUEST_STATUS, isMainQuest } from '../systems/QuestSystem.js';
 import { trackedOrders } from '../systems/DiplomacySystem.js';
 import { trackedHunt } from '../systems/HuntingSystem.js';
 import { getItem } from '../data/items.js';
@@ -66,7 +66,8 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
     const quest = QUESTS[questId];
     const ready = getQuestStatus(state, questId) === QUEST_STATUS.ready;
     const progress = questProgress(state, questId);
-    const title = cardText(scene, X + 16, Y + 34, tr(quest.title), { size: 21, bold: true, color: '#ffe7ae', wrap: W - 32 });
+    const main = isMainQuest(questId);
+    const title = cardText(scene, X + 16, Y + 34, tr(quest.title), { size: 21, bold: true, color: main ? '#ffb44a' : '#ffe7ae', wrap: W - 32 });
     // Počet („: 2/3.“, „: mistrovství 12/40 XP do 2. úrovně.“) ukazuje ukazatel – z textu kroku pryč.
     const stepText = progress ? questStep(state, questId).replace(/:\s*[^:]*?\d+\s*\/\s*\d+.*$/, '.') : questStep(state, questId);
     const step = cardText(scene, X + 16, Y + 40 + title.height, stepText, { size: 17, color: ready ? '#7fd67a' : '#cfe2f5', wrap: W - 32, lineSpacing: 2 });
@@ -76,9 +77,10 @@ export function createQuestTracker(scene, state, { depth = 1000, onClick = null 
     h += 12;
 
     const g = scene.add.graphics();
-    roundBox(g, X, Y, W, h, 0x08111d, 0.72, 0x8a6a30, 0.9, 2, 12);
+    // Hlavní příběh: zlatý rámeček a nadpis, vedlejší úkol: tlumený rámeček.
+    roundBox(g, X, Y, W, h, 0x08111d, 0.72, main ? 0xffb44a : 0x8a6a30, 0.9, main ? 3 : 2, 12);
     container.add(g);
-    container.add(cardText(scene, X + 16, Y + 16, 'Sledovaný úkol', { size: 15, bold: true, color: '#cdbb8a', originY: 0.5 }));
+    container.add(cardText(scene, X + 16, Y + 16, main ? 'Hlavní příběh' : 'Vedlejší úkol', { size: 15, bold: true, color: main ? '#ffb44a' : '#cdbb8a', originY: 0.5 }));
     container.add([title, step]);
     if (progress) {
       const bw = W - 32;

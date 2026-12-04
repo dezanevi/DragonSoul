@@ -1,3 +1,4 @@
+import { SKILL_XP_RATE } from '../data/skillXp.js';
 import Phaser from 'phaser';
 import { goldText } from '../ui/goldText.js';
 import { withSpend } from '../ui/spendConfirm.js';
@@ -16,6 +17,7 @@ import { countQuestEvent } from '../systems/QuestCounters.js';
 import { itemIconKey } from '../ui/inventorySprites.js';
 import { cardText, cardButton, uiWindow, uiTitle, uiSection, coinAmount } from '../ui/fantasyCard.js';
 import { askName, renameIcon } from '../ui/nameInput.js';
+import { shopItemHover, attachItemTip } from '../ui/shopCart.js';
 import {
   ECONOMIC_CATEGORIES, economicCategory, itemPopularity, popularityLabel, priceRating, reputationBand,
   REGION_ECONOMY, diplomacyItemXp, GAME_DAY_MS, EMPLOYEES, ORDER_TIERS, ORDER_LIMITS
@@ -211,6 +213,7 @@ export default class OwnShopScene extends Phaser.Scene {
       g.lineStyle(selected ? 3 : 2, selected ? 0xffd76a : 0x6b5233, 1).strokeRoundedRect(cx, cy, cw, ch, 10);
       const zone = this.put(this.add.zone(cx, cy, cw, ch).setOrigin(0).setInteractive({ useHandCursor: true }));
       zone.on('pointerdown', () => { this.selected = i; this.page.offer = 0; this.say(''); this.refresh(); });
+      if (slot) attachItemTip(this, zone, slot.itemId, 'Klik = vybrat slot');
       if (!slot) {
         this.text(cx + cw / 2, cy + ch / 2, '+ prázdný slot', { size: 20, color: '#8a96a2', originX: 0.5, originY: 0.5 });
         return;
@@ -242,6 +245,7 @@ export default class OwnShopScene extends Phaser.Scene {
     const [, rating, color] = priceRating(slot.price / value);
 
     this.icon(slot.itemId, x + 30, y + 30, 56);
+    shopItemHover(this, this.layer, slot.itemId, x, y, 640, 64);
     this.text(x + 70, y + 6, item.name, { size: 24, bold: true, color: this.itemColor(slot.itemId), maxWidth: 560 });
     this.text(x + 70, y + 38, `${tr(ECONOMIC_CATEGORIES[cat].name)} · ${tr('skladem {n} ks', { n: storageQty(shop, slot.itemId) })}`, { size: 19, color: '#b8a890' });
 
@@ -260,7 +264,7 @@ export default class OwnShopScene extends Phaser.Scene {
       tr('Regionální poptávka ({region}): ×{mult}', { region: tr(region.name), mult: (region.mods[cat] ?? 1).toFixed(2).replace('.', ',') }),
       `Nasycení trhu: ${Math.round(sat * 100)} %`,
       `Odhad prodeje: ~${perDay >= 10 ? Math.round(perDay) : perDay.toFixed(1).replace('.', ',')} ks za herní den`,
-      `XP Diplomacie za prodej: ${diplomacyItemXp(slot.itemId)} (za položku, opakování slábne)`
+      `XP Diplomacie za prodej: ${diplomacyItemXp(slot.itemId) * SKILL_XP_RATE} (za položku, opakování slábne)`
     ];
     lines.forEach((line, i) => this.text(x, y + 240 + i * 34, line, { size: 20, color: '#dbe6f3' }));
 
@@ -289,6 +293,7 @@ export default class OwnShopScene extends Phaser.Scene {
     rows.slice(this.page.offer * per, this.page.offer * per + per).forEach(([id, qty], i) => {
       const ry = y + 46 + i * 66;
       this.icon(id, x + 24, ry + 28, 42);
+      shopItemHover(this, this.layer, id, x, ry, 460, 60);
       this.text(x + 56, ry + 6, `${getItem(id).name} ×${qty}`, { size: 19, bold: true, color: this.itemColor(id), maxWidth: 360 });
       this.put(coinAmount(this, x + 56, ry + 34, itemValue(id), { size: 16, color: '#b8a890' }, { prefix: 'tržní', rest: `/ ks · popularita ${itemPopularity(id)}` }));
       this.button(x + 470, ry + 2, 180, 'Nabídnout', () => {
@@ -375,6 +380,7 @@ export default class OwnShopScene extends Phaser.Scene {
       rows.slice(this.page[key] * per, this.page[key] * per + per).forEach(([id, qty], i) => {
         const ry = top + 54 + i * 66;
         this.icon(id, x + 24, ry + 28, 42);
+        shopItemHover(this, this.layer, id, x, ry, 370, 60);
         this.text(x + 56, ry + 6, `${getItem(id).name} ×${qty}`, { size: 19, bold: true, color: this.itemColor(id), maxWidth: 330 });
         this.text(x + 56, ry + 34, ECONOMIC_CATEGORIES[economicCategory(id)].name, { size: 16, color: '#b8a890' });
         actions(id, qty, ry);
@@ -470,6 +476,7 @@ export default class OwnShopScene extends Phaser.Scene {
     if (!items.length) this.text(rx, top + 52, 'Zatím se nic neprodalo.', { size: 19, color: '#9aa4ae' });
     items.slice(0, 5).forEach(([id, row], i) => {
       this.icon(id, rx + 18, top + 64 + i * 40, 30);
+      shopItemHover(this, this.layer, id, rx, top + 46 + i * 40, 840, 38);
       this.text(rx + 40, top + 52 + i * 40, `${getItem(id).name}: ${row.qty} ks za ${goldText(row.revenue)}`, { size: 19, maxWidth: 800 });
     });
     const slow = this.shop.slots.filter(Boolean).filter((sl) => !(s.items[sl.itemId]?.qty)).map((sl) => getItem(sl.itemId).name);
@@ -519,6 +526,7 @@ export default class OwnShopScene extends Phaser.Scene {
     const g = this.put(this.add.graphics());
     g.fillStyle(0x0b1726, 0.85).fillRoundedRect(x - 6, y - 6, w + 12, 94, 10).lineStyle(2, this.itemColor(o.itemId), 0.6).strokeRoundedRect(x - 6, y - 6, w + 12, 94, 10);
     this.icon(o.itemId, x + 30, y + 40, 52);
+    shopItemHover(this, this.layer, o.itemId, x - 6, y - 6, 66, 94);
     this.text(x + 66, y, tr('{who}: {item} ×{qty}', { who: tr(o.customer), item: tr(item?.name ?? o.itemId), qty: o.qty }), { size: 20, bold: true, color: '#f3e4bd', maxWidth: w - 300 });
     const tier = ORDER_TIERS[o.rarity] ?? ORDER_TIERS.common;
     this.put(coinAmount(this, x + 66, y + 34, o.reward, { size: 18, color: '#ffd76a' }, { prefix: tr('{tier} · Odměna', { tier: tr(tier.label) }), rest: `· ${orderXpText(o)}` }));

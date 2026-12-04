@@ -65,8 +65,61 @@ export const TAVERN_GOODS = [
   { id: 'meal_V040', price: 20, qty: 1 } // Bylinková polévka
 ];
 
+// Verdant Forest – Stánek se zbožím (Kramář): zásoby na cestu lesem a suroviny pro řemesla.
+export const VERDANT_STALL_GOODS = [
+  ...STAPLES.map((s) => ({ id: s.id, price: s.price * 3, qty: 3, dailyLimit: TRAVEL_FOOD_DAILY_LIMIT })),
+  { id: 'clean_water', price: 3, qty: 3, dailyLimit: 12 },
+  { id: 'forest_mushrooms', price: 4, qty: 2, dailyLimit: 8 },
+  { id: 'wood', price: 2, qty: 1, dailyLimit: 8 },
+  { id: 'fiber', price: 4, qty: 2 },
+  { id: 'leather', price: 6, qty: 1 },
+  { id: 'wax', price: 3, qty: 1 }
+];
+
+// Vesnice na dlažbě v dalších regionech (tools/region-villages.mjs): stánky se zásobami na cestu
+// a místními surovinami (ryby a maso dráž než výkup, aby se nákup nedal přeprodat).
+const travelStaples = () => [
+  ...STAPLES.map((s) => ({ id: s.id, price: s.price * 3, qty: 3, dailyLimit: TRAVEL_FOOD_DAILY_LIMIT })),
+  { id: 'clean_water', price: 3, qty: 3, dailyLimit: 12 },
+  { id: 'wood', price: 3, qty: 1, dailyLimit: 8 }
+];
+export const STONEHELM_STALL_GOODS = [
+  ...travelStaples(),
+  { id: 'meat_boar', price: 9, qty: 1, dailyLimit: 4 },
+  { id: 'meat_beast', price: 10, qty: 1, dailyLimit: 4 },
+  { id: 'fish_trout', price: 32, qty: 1, dailyLimit: 3 },
+  { id: 'leather', price: 6, qty: 1 },
+  { id: 'wax', price: 3, qty: 1 }
+];
+export const SANDWRAITH_STALL_GOODS = [
+  ...travelStaples(),
+  { id: 'meat_bird', price: 10, qty: 1, dailyLimit: 4 },
+  { id: 'meat_reptile', price: 16, qty: 1, dailyLimit: 3 },
+  { id: 'fish_oasis_carp', price: 105, qty: 1, dailyLimit: 2 },
+  { id: 'fiber', price: 4, qty: 2 }
+];
+export const FROSTLANDS_STALL_GOODS = [
+  ...travelStaples(),
+  { id: 'meat_bear', price: 16, qty: 1, dailyLimit: 3 },
+  { id: 'meat_venison', price: 12, qty: 1, dailyLimit: 4 },
+  { id: 'fish_ice_char', price: 80, qty: 1, dailyLimit: 2 },
+  { id: 'leather', price: 6, qty: 1 }
+];
+export const AZURE_STALL_GOODS = [
+  ...travelStaples(),
+  { id: 'fish_sardine', price: 45, qty: 1, dailyLimit: 4 },
+  { id: 'fish_mackerel', price: 45, qty: 1, dailyLimit: 4 },
+  { id: 'fish_cod', price: 95, qty: 1, dailyLimit: 2 },
+  { id: 'meat_aquatic', price: 18, qty: 1, dailyLimit: 3 }
+];
+
 export const MERCHANTS = {
   tavern: { name: 'Výčepní', title: 'Hostinec – jídlo a suroviny', goods: TAVERN_GOODS },
   marketFood: { name: 'Trhovkyně', title: 'Tržiště – potraviny', goods: MARKET_FOOD_GOODS },
-  marketWares: { name: 'Obchodník s látkami', title: 'Tržiště – zboží', goods: MARKET_WARES_GOODS }
+  marketWares: { name: 'Obchodník s látkami', title: 'Tržiště – zboží', goods: MARKET_WARES_GOODS },
+  verdantStall: { name: 'Kramář', title: 'Stánek se zbožím', goods: VERDANT_STALL_GOODS },
+  stonehelmStall: { name: 'Trhovec Hadrian', title: 'Stánek s výstrojí', goods: STONEHELM_STALL_GOODS },
+  sandwraithStall: { name: 'Trhovkyně Zahra', title: 'Stánek s ovocem z oázy', goods: SANDWRAITH_STALL_GOODS },
+  frostlandsStall: { name: 'Kožešník Ivar', title: 'Stánek s kožešinami', goods: FROSTLANDS_STALL_GOODS },
+  azureStall: { name: 'Rybářka Mirela', title: 'Stánek s rybami', goods: AZURE_STALL_GOODS }
 };

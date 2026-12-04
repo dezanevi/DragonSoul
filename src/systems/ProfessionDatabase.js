@@ -37,8 +37,8 @@ export const RECIPE_BOOKS = {
   }
 };
 
-const SPECIES_NAME = Object.fromEntries(speciesRows.map((s) => [s.id, s.name]));
-const speciesName = (id) => SPECIES_NAME[id] ?? (id === 'jeskynni_sliz' ? 'Jeskynní sliz' : id);
+export const SPECIES_NAME = Object.fromEntries(speciesRows.map((s) => [s.id, s.name]));
+export const speciesName = (id) => SPECIES_NAME[id] ?? (id === 'jeskynni_sliz' ? 'Jeskynní sliz' : id);
 const percent = (value) => `${value >= 1 ? Math.round(value) : value.toFixed(1).replace('.', ',')} %`;
 
 let index = null;
@@ -95,10 +95,10 @@ function buildIndex() {
   // Drop z monster (materiály, maso, dřevo).
   for (const [species, ids] of Object.entries(SPECIES_DROPS)) {
     if (species === 'cave_slime') continue;
-    for (const id of ids ?? []) addSource(id, { kind: 'drop', text: `Drop: ${speciesName(species)}` });
+    for (const id of ids ?? []) addSource(id, { kind: 'drop', species: [species], text: `Drop: ${speciesName(species)}` });
   }
-  for (const meat of MEATS) addSource(meat.id, { kind: 'drop', text: `Drop: ${meat.from.map(speciesName).join(', ')}` });
-  addSource(WOOD_DROP.id, { kind: 'drop', text: `Drop: ${WOOD_DROP.from.map(speciesName).join(', ')}` });
+  for (const meat of MEATS) addSource(meat.id, { kind: 'drop', species: meat.from, text: `Drop: ${meat.from.map(speciesName).join(', ')}` });
+  addSource(WOOD_DROP.id, { kind: 'drop', species: WOOD_DROP.from, text: `Drop: ${WOOD_DROP.from.map(speciesName).join(', ')}` });
 
   // Obchody.
   for (const good of [...FISHER_GOODS, ...FISHER_EXTRA_GOODS]) addSource(good.id, { kind: 'shop', text: `Obchod: Rybář v Rybářské chatě (${good.price} zlata${good.qty > 1 ? ` / ${good.qty} ks` : ''})` });

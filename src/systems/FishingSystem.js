@@ -14,11 +14,11 @@ import { countQuestEvent } from './QuestCounters.js';
 import { luckGatherBonus } from './HeroStatsSystem.js';
 import {
   CATCHES, LOCATION_BY_ID, LOCATIONS, METAL_PARTS, METAL_REQUIREMENT, RODS, BAIT_BY_ID, BAIT_XP_BONUS,
-  SEA_WATERS, FISHING_RULES, FISH, isRareOrBetter, xpToNextFishingLevel, SPOT_CATCHES, SPOT_RESPAWN_MS
+  SEA_WATERS, FISHING_RULES, FISH, isRareOrBetter, xpToNextFishingLevel, SPOT_CATCHES, SPOT_RESPAWN_MS, QUEST_FISH_FINDS
 } from '../data/fishing.js';
 import { getItem, TOOL_MOD, toolModOf } from '../data/items.js';
-import { formatGameDuration } from './TimeSystem.js';
-import { getItemCount, removeItem, equippedToolId, wearTool, wearMessage } from './InventorySystem.js';
+import { formatGameDuration, isSleepTime } from './TimeSystem.js';
+import { getItemCount, removeItem, addItem, equippedToolId, wearTool, wearMessage } from './InventorySystem.js';
 import { getTalentBonuses } from './TalentSystem.js';
 import { exploreBonus, professionXpMultiplier } from './AlchemySystem.js';
 
@@ -224,7 +224,11 @@ export function completeCast(state, location, baitId = null, random = Math.rando
   if (entry.kind === 'fish') {
     countQuestEvent(state, 'fish');
     if (entry.rarity !== 'common') countQuestEvent(state, 'fish:better');
+    // Úkoly s konkrétní lokalitou (Loďka bez světla – v noci v Zátoce u mola).
+    countQuestEvent(state, `fish:at:${location.id}`);
+    if (isSleepTime(state)) countQuestEvent(state, `fish:night:${location.id}`);
   }
+  const questNote = questFishFind(state, location, random);
   if (entry.rarity === 'legendary') state.fishing.legendaryUntil[entry.id] = Date.now() + FISHING_RULES.legendaryCooldownMs;
 
   // Talent Rybářská trpělivost: šance na bonusový kus (ne u legendárních).
@@ -235,7 +239,20 @@ export function completeCast(state, location, baitId = null, random = Math.rando
   const label = entry.id === 'fish_elemental' && location.element ? `${entry.name} (${location.element})` : entry.name;
   const wear = wearMessage([wearTool(state, 'rod'), wearTool(state, 'tackle')]); // výdrž prutu a háčku
   const spot = recordSpotCatch(state, spotKey); // po 5 úlovcích se místo vyloví
-  return { spot, entry, label, qty, xp, newSpecies, levelsGained, level: state.professions.fishing.level, wear };
+  return { spot, entry, label, qty, xp, newSpecies, levelsGained, level: state.professions.fishing.level, wear, questNote };
+}
+
+// Příběhové nálezy při rybaření (data/fishing.js – QUEST_FISH_FINDS): s přijatým, nedokončeným
+// úkolem a bez předmětu v inventáři se na dané lokalitě s danou šancí vyloví předmět úkolu.
+function questFishFind(state, location, random) {
+  const flags = state.flags ?? {};
+  for (const find of QUEST_FISH_FINDS) {
+    if (find.location !== location.id || !flags[find.accepted] || flags[find.completed]) continue;
+    if (getItemCount(state, find.item) > 0 || random() >= find.chance) continue;
+    addItem(state, find.item, 1);
+    return find.note;
+  }
+  return null;
 }
 
 function addFishingXpRaw(state, amount) {
