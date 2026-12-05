@@ -36,7 +36,8 @@ import {
   Tooltip
 } from '../battle/battleUi.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
-import { markQuestObjective, QUESTS, QUEST_STATUS, getQuestStatus } from '../systems/QuestSystem.js';
+import { applyKarmaShade } from '../systems/KarmaShade.js';
+import { markQuestObjective, QUESTS, QUEST_STATUS, getQuestStatus, syncLightDarkFromStory } from '../systems/QuestSystem.js';
 import { cardText, cardButton, nineImage } from '../ui/fantasyCard.js';
 import { askName } from '../ui/nameInput.js';
 import { estimateBattle, runSimulation, applySimulationResult, SIMULATION_HANDICAP, SIMULATION_REWARD, averageDamage, xpDifficultyMultiplier, XP_DIFFICULTY_MIN, XP_DIFFICULTY_MAX } from '../systems/BattleSimulationSystem.js';
@@ -49,6 +50,8 @@ import {
 import {
   getStarterSkillId,
   getSkillsLearnedAtLevel,
+  getSkill,
+  forgetBondSkills,
   CHOICE_LEVELS,
   SKILL_CHOICES_ENABLED,
   isChoiceMilestone,
@@ -197,6 +200,7 @@ const DEPTH = {
 };
 
 // Názvy živelných efektů kouzel (popisek v knize kouzel).
+const SPELL_STAT_NAMES = { armor: 'Zbroj', speed: 'Tempo', attack: 'Síla', range: 'dosah', all: 'všechny statistiky' };
 const SPELL_STATUS_NAMES = { burn: 'spálení', freeze: 'zmrazení', stun: 'omráčení', paralysis: 'paralýza', curse: 'prokletí', poison: 'otrava' };
 
 const STATUS_LABELS = {
@@ -234,7 +238,9 @@ const TUTORIAL_ENEMY = { hp: 0.65, attack: 0.8, speed: 0.75 };
 // šanci na zásah (ta je jen podle kouzla), jen dosah bez postihu.
 const PRECISION_PER_TILE = 8;
 const precisionOf = (unit) => Number(unit?.monster?.stats?.precision) || 80;
-const rangedFullRange = (unit) => RANGED_FULL_RANGE + Math.max(0, Math.floor((precisionOf(unit) - 80) / PRECISION_PER_TILE));
+// + rangeBonus z kouzel (Hurikán: +1 / −1 dosah), nejméně 1 pole.
+const rangedFullRange = (unit) => Math.max(1, RANGED_FULL_RANGE + Math.max(0, Math.floor((precisionOf(unit) - 80) / PRECISION_PER_TILE)) + (unit?.rangeBonus ?? 0));
+const meleeReach = (unit) => Math.max(1, 1 + (unit?.rangeBonus ?? 0));
 const isRangedSkill = (skill) => isOffensive(skill) && skill.category === 'magical';
 const MELEE_RANGE = 1;
 // Monstra navíc v setkáních oblasti (mimo vlastní region druhu). Air Elemental v Greenvale
@@ -267,7 +273,7 @@ const TUTORIAL_TEXT_SHORT = {
   capture: 'Je oslabený – Ochočení (C) a klik na něj.',
   done: 'Air Elemental je tvůj. Přenesu tě do Hvězdárny.'
 };
-const SCHOOL_NAMES = { air: 'Vzduch', water: 'Voda', fire: 'Oheň', earth: 'Země', light: 'Světlo', dark: 'Temnota' };
+const SCHOOL_NAMES = { air: 'Vzduch', water: 'Voda', fire: 'Oheň', earth: 'Země', light: 'Světlo', dark: 'Temná magie' };
 const SCHOOL_ORDER = ['air', 'water', 'fire', 'earth', 'light', 'dark'];
 
 export default class BattleScene extends Phaser.Scene {
@@ -1160,7 +1166,7 @@ export default class BattleScene extends Phaser.Scene {
     this.spellButton
       .setContent('Kouzla', this.spellReady ? `MP ${this.state.mp}/${this.state.maxMp}` : 'po tazích monster', 'Q')
       .setDisabled(!playerTurn || !this.spellReady || !affordable)
-      .setSelected(this.mode === 'spellTarget' || this.popover?.kind === 'spells');
+      .setSelected(this.mode === 'spellTarget' || this.mode === 'spellAlly' || this.popover?.kind === 'spells');
     this.captureButton
       .setContent('Ochočení', tr("krystaly {crystals}", { crystals: tr(crystals) }), 'C')
       .setDisabled(!playerTurn || crystals <= 0 || this.isBoss || (this.tutorial && this.tutorialStep !== 'capture'))
@@ -1436,7 +1442,7 @@ export default class BattleScene extends Phaser.Scene {
       this.closePopover();
       return;
     }
-    if (this.mode === 'spellTarget' || this.mode === 'capture' || this.mode === 'itemAlly' || this.mode === 'itemEnemy') {
+    if (this.mode === 'spellTarget' || this.mode === 'spellAlly' || this.mode === 'capture' || this.mode === 'itemAlly' || this.mode === 'itemEnemy') {
       this.mode = 'act';
       this.selectedSpell = null;
       this.selectedItem = null;
@@ -1460,6 +1466,13 @@ export default class BattleScene extends Phaser.Scene {
         return;
       }
       this.castSelectedSpell(target);
+      return;
+    }
+
+    if (this.mode === 'spellAlly') {
+      const ally = this.unitAt(x, y);
+      if (ally?.side === 'player' && ally.hp > 0) this.castSpell(this.selectedSpell, ally);
+      else this.log('Klikni na své monstrum.');
       return;
     }
 
@@ -1550,7 +1563,7 @@ export default class BattleScene extends Phaser.Scene {
     const ranged = isRangedSkill(skill);
     if (skill.remainingUses <= 0) return { ok: false };
     if (ranged) return { ok: true, cell: null, far: dist(unit.x, unit.y) > rangedFullRange(unit), reach: rangedFullRange(unit) };
-    const reach = MELEE_RANGE;
+    const reach = meleeReach(unit);
     if (dist(unit.x, unit.y) <= reach) return { ok: true, cell: null, far: false };
     if (!unit.movedThisTurn) {
       const cells = this.grid.getReachable(unit, this.units)
@@ -1677,6 +1690,14 @@ export default class BattleScene extends Phaser.Scene {
       if (selected) {
         fillCell(selected.x, selected.y, 0xffd76a, 0.3, 1, 0.03);
         for (const cell of this.deployCells(selected)) fillCell(cell.x, cell.y, UI_COLORS.move, 0.2, 0.55);
+      }
+      return;
+    }
+
+    if (this.mode === 'spellAlly' && this.selectedSpell) {
+      for (const ally of this.units.filter((u) => u.side === 'player' && u.hp > 0)) {
+        if (!this.simple) fillCell(ally.x, ally.y, UI_COLORS.player, 0.3, 0.9);
+        glowUnit(ally, UI_COLORS.player, true);
       }
       return;
     }
@@ -1843,7 +1864,7 @@ export default class BattleScene extends Phaser.Scene {
   availableSpells(targetType) {
     return spellRows.filter(
       (spell) =>
-        (spell.targetType ?? 'enemy') === targetType &&
+        (targetType === 'any' || (spell.targetType ?? 'enemy') === targetType) &&
         this.state.spellbook.includes(spell.id) &&
         this.state.magicMastery?.[spell.school]?.unlocked !== false && // zamčená škola
         (this.state.magicMastery?.[spell.school]?.level ?? 0) >= (spell.requiredMastery ?? 0)
@@ -1863,12 +1884,13 @@ export default class BattleScene extends Phaser.Scene {
     this.openSpellbook(null);
   }
 
-  // Kniha kouzel: vlevo školy magie, vpravo útočná kouzla vybrané školy. S cílem (z nabídky
-  // útoku) se kouzlo sešle rovnou na něj, jinak se cíl vybere kliknutím. Kouzla mají neomezený dosah.
+  // Kniha kouzel: vlevo školy magie, vpravo kouzla vybrané školy (útočná i podpůrná). Kouzlo na
+  // všechny se sešle hned; útočné na jeden cíl – s cílem z nabídky útoku rovnou, jinak kliknutím
+  // na nepřítele; podpůrné na jedno monstrum – kliknutím na své monstrum. Neomezený dosah.
   openSpellbook(target = null) {
     this.closePopover();
     this.tooltip.hide();
-    const spells = this.availableSpells('enemy');
+    const spells = this.availableSpells('any');
     const unlocked = (school) => this.state.magicMastery?.[school]?.unlocked !== false && (this.state.magicMastery?.[school]?.level ?? 0) > 0;
     if (!this.spellbookSchool || !spells.some((s) => s.school === this.spellbookSchool)) {
       this.spellbookSchool = SCHOOL_ORDER.find((school) => spells.some((s) => s.school === school)) ?? 'air';
@@ -1898,25 +1920,66 @@ export default class BattleScene extends Phaser.Scene {
       container.add(button.container);
     });
     const list = spells.filter((s) => s.school === this.spellbookSchool);
-    if (!list.length) container.add(uiText(this, 240, 70, 'V této škole zatím nemáš útočné kouzlo.', { size: 16, color: UI_COLORS.muted }));
+    if (!list.length) container.add(uiText(this, 240, 70, 'V této škole zatím nemáš žádné kouzlo.', { size: 16, color: UI_COLORS.muted }));
     list.slice(0, SCHOOL_ORDER.length).forEach((spell, i) => {
       const button = new BattleButton(this, 230, 50 + i * 66, width - 244, 58, {
         label: spell.name,
-        sub: tr("{spellManaCost} MP · poškození {damage}{v}{v2}", { spellManaCost: tr(this.spellManaCost(spell)), damage: tr(spell.damage), v: tr(spell.area > 0 ? tr(" · plocha {v}×{v2}", { v: tr(spell.area * 2 + 1), v2: tr(spell.area * 2 + 1) }) : spell.targets === 'all' ? ' · všichni' : spell.targets > 1 ? tr(" · {targets} cíle", { targets: tr(spell.targets) }) : ''), v2: tr(spell.statusEffect ? ` · ${SPELL_STATUS_NAMES[spell.statusEffect.id] ?? spell.statusEffect.id} ${Math.round(spell.statusEffect.chance * 100)} %` : '') }),
+        sub: `${this.spellManaCost(spell)} MP · ${this.spellSummary(spell)}`,
         accent: elementColor(spell.school),
         titleSize: 17,
-        onClick: () => {
-          if (!target) { this.selectBattleSpell(spell); return; }
-          this.closePopover();
-          this.selectedSpell = spell;
-          this.castSelectedSpell(target);
-        }
+        onClick: () => this.pickBattleSpell(spell, target)
       });
       button.setDisabled(this.state.mp < this.spellManaCost(spell));
       container.add(button.container);
     });
     this.popover = { kind: 'spells', container, first: list.length ? { x: px + 230, y: py + 50, w: width - 244, h: 58 } : null };
     this.refreshActionButtons();
+  }
+
+  // Krátký popis kouzla do Knihy kouzel v souboji.
+  spellSummary(spell) {
+    const who = spell.targets === 'all' ? (spell.targetType === 'ally' ? tr('celá parta') : tr('všichni nepřátelé'))
+      : spell.random ? tr('{n} náhodní', { n: spell.targets }) : spell.targets > 1 ? tr('{n} cíle', { n: spell.targets })
+      : spell.targetType === 'ally' ? tr('1 monstrum') : tr('1 cíl');
+    const parts = [];
+    if (spell.damage > 0) parts.push(tr('poškození {damage}', { damage: spell.damage }));
+    if (spell.statusEffect) parts.push(`${tr(SPELL_STATUS_NAMES[spell.statusEffect.id] ?? spell.statusEffect.id)} ${Math.round(spell.statusEffect.chance * 100)} %`);
+    for (const e of spell.effects ?? []) {
+      if (e.type === 'heal') parts.push(`+${e.amount} HP`);
+      else if (e.type === 'mod') parts.push(`${e.amount > 0 ? '+' : '−'}${Math.abs(e.amount)} ${tr(SPELL_STAT_NAMES[e.stat] ?? e.stat)}`);
+      else if (e.type === 'hurt') parts.push(tr('tvoje monstra −{n} HP', { n: e.amount }));
+      else if (e.type === 'extraTurn') parts.push(tr('tah navíc'));
+    }
+    return [who, ...parts].join(' · ');
+  }
+
+  // Klik na kouzlo v Knize kouzel (souboj).
+  pickBattleSpell(spell, target) {
+    if (this.state.mp < this.spellManaCost(spell)) {
+      this.log(tr("Na {name} nemáš dost many.", { name: tr(spell.name) }));
+      return;
+    }
+    const ally = spell.targetType === 'ally';
+    if (this.spellIsGlobal(spell)) {
+      const primary = ally ? (this.currentUnit?.side === 'player' ? this.currentUnit : this.units.find((u) => u.side === 'player' && u.hp > 0))
+        : target ?? this.units.find((u) => u.side === 'enemy' && u.hp > 0);
+      this.castSpell(spell, primary);
+      return;
+    }
+    if (ally) {
+      this.closePopover();
+      this.selectedSpell = spell;
+      this.mode = 'spellAlly';
+      this.setHint(tr("{name}: klikni na své monstrum (Esc zruší).", { name: tr(spell.name) }));
+      this.refreshBoard();
+      this.refreshActionButtons();
+      return;
+    }
+    if (target) {
+      this.castSpell(spell, target);
+      return;
+    }
+    this.selectBattleSpell(spell);
   }
 
   selectBattleSpell(spell) {
@@ -2011,6 +2074,9 @@ export default class BattleScene extends Phaser.Scene {
       unit.armor = unit.defense;
       unit.resolve = this.applyStatBonus('resolve', unit.base.resolve);
       unit.speed = this.applyStatBonus('speed', unit.base.speed);
+      // Úpravy z kouzel (do konce souboje) zůstávají.
+      for (const [stat, value] of Object.entries(unit.spellMods ?? {})) unit[stat] = Math.max(1, (Number(unit[stat]) || 0) + value);
+      unit.defense = unit.armor;
       const maxHp = this.applyStatBonus('maxHp', unit.base.maxHp);
       if (maxHp > unit.maxHp && unit.hp > 0) unit.hp += maxHp - unit.maxHp;
       unit.maxHp = maxHp;
@@ -2210,7 +2276,7 @@ export default class BattleScene extends Phaser.Scene {
     if (Phaser.Math.Between(1, 100) <= this.escapeChance()) {
       this.finished = true;
       this.log(tr("{heroName} se s monstry {heroVerb} z boje.", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('stáhl', 'stáhla')) }));
-      this.showResult('Útěk', ['Podařilo se uniknout.'], '#bfe2ff');
+      this.showResult('Útěk', ['Podařilo se uniknout.', ...this.forgetBrokenBondSkills()], '#bfe2ff');
     } else {
       this.log('Útěk se nezdařil!');
       this.showBanner('Útěk se nezdařil', '#ff9b9b');
@@ -2626,7 +2692,7 @@ export default class BattleScene extends Phaser.Scene {
     this.actedPlayerIds.clear();
 
     const school = SCHOOL_NAMES[spell.school] ?? spell.school;
-    let note = mastery.gained ? tr(" Magie {school} +{gained} EXP.", { school: tr(school), gained: tr(mastery.gained) }) : '';
+    let note = mastery.gained ? tr(" Škola {school} +{gained} EXP.", { school: tr(school), gained: tr(mastery.gained) }) : '';
     if (mastery.levelsGained > 0) note += tr(" Škola {school} dosáhla úrovně {level}.", { school: tr(school), level: tr(mastery.level) });
     if (mastery.unlockedSpellIds.length > 0) {
       const names = spellRows.filter((entry) => mastery.unlockedSpellIds.includes(entry.id)).map((entry) => entry.name);
@@ -2635,44 +2701,125 @@ export default class BattleScene extends Phaser.Scene {
     return note;
   }
 
-  // Útočné kouzlo hrdiny. targets = počet cílů (vybraný cíl + další nepřátelé, nejzraněnější
-  // první) nebo 'all' = všichni nepřátelé. Každý cíl dostane plné poškození podle svého živlu
-  // a případný živelný stavový efekt (spálení, zmrazení, omráčení, paralýza, prokletí).
+  // Kouzla hrdiny (data/spells.json). Kouzlo na všechny / náhodné cíle nepotřebuje vybrat cíl.
+  spellIsGlobal(spell) {
+    return spell.targets === 'all' || spell.random === true;
+  }
+
   castSelectedSpell(target) {
     const spell = this.selectedSpell;
+    if (spell) this.castSpell(spell, target);
+  }
+
+  castSupportSpell(spell, ally) {
+    this.closePopover();
+    this.castSpell(spell, ally);
+  }
+
+  // Jedno seslání: poškození (vybraný cíl, více cílů, náhodné cíle, všichni) se živelným stavem
+  // (Rozžhavený uhlík: spálení s pevným poškozením za tah), potom efekty v pořadí:
+  //   heal  – léčení (cíl / celá parta), základ + ½ Spell Power,
+  //   mod   – statistika do konce souboje (Zbroj, Tempo, Síla, dosah, všechny); zbroje Země
+  //           (group) se nesčítají – platí nejsilnější; Spell Power přidá 1 za každých 10,
+  //   hurt  – tvoje monstra ztratí HP (Temná magie), nikdy neomdlí (zůstane 1 HP),
+  //   extraTurn – vybrané monstrum je hned na tahu (Vichřice).
+  // Světlo: karma +1 a důvěra monster +1; Temná magie: karma −1 a důvěra −3 (karma je skrytá).
+  castSpell(spell, primary) {
     if (!spell || !this.spellReady) return;
     if (this.state.mp < this.spellManaCost(spell)) {
       this.log('Nemáš dost many.');
       return;
     }
-
+    this.closePopover();
     const note = this.spellCost(spell);
-    const spellPower = getEffectiveSpellPower(this.state);
-    const baseDamage = Math.max(
-      1,
-      Math.floor((spell.damage + spellPower / 2) * getSpellDamageMultiplier(this.state, spell.school))
-    );
-    const targets = this.spellTargets(spell, target);
-    const hits = targets.map((unit) => {
-      const damageResult = calculateElementalDamage(baseDamage, spell.school, unit.monster?.element);
-      unit.hp = Math.max(0, unit.hp - damageResult.damage);
-      if (unit.monster) unit.monster.currentHp = unit.hp;
-      let status = '';
-      if (spell.statusEffect && unit.hp > 0) {
-        const result = applyStatusEffect(unit, spell.statusEffect, null);
-        if (result.applied) status = ` (${tr(result.name)})`;
+    const sp = getEffectiveSpellPower(this.state);
+    const multiplier = getSpellDamageMultiplier(this.state, spell.school);
+    const allies = this.units.filter((u) => u.side === 'player' && u.hp > 0);
+    const enemies = this.units.filter((u) => u.side === 'enemy' && u.hp > 0);
+    const outcomes = new Map();
+    const parts = [];
+    let effectiveness = '';
+
+    if ((spell.targetType ?? 'enemy') === 'enemy' && (spell.damage > 0 || spell.statusEffect)) {
+      const targets = this.spellTargets(spell, primary);
+      const base = spell.damage > 0 ? Math.max(1, Math.floor((spell.damage + sp / 2) * multiplier)) : 0;
+      for (const unit of targets) {
+        let text = unit.name;
+        if (base > 0) {
+          const result = calculateElementalDamage(base, spell.school, unit.monster?.element);
+          unit.hp = Math.max(0, unit.hp - result.damage);
+          if (unit.monster) unit.monster.currentHp = unit.hp;
+          text += ` ${result.damage}`;
+          outcomes.set(unit, { type: 'damage', amount: result.damage, multiplier: result.multiplier });
+          if (targets.length === 1) effectiveness = result.effectivenessMessage ?? '';
+        }
+        if (spell.statusEffect && unit.hp > 0) {
+          const effect = spell.statusEffect.damage
+            ? { ...spell.statusEffect, damage: Math.max(1, Math.floor((spell.statusEffect.damage + sp / 2) * multiplier)) }
+            : spell.statusEffect;
+          const result = applyStatusEffect(unit, effect, null);
+          if (result.applied) text += ` (${tr(result.name)}${effect.damage ? tr(' {damage}/tah', { damage: effect.damage }) : ''})`;
+          if (!outcomes.has(unit)) outcomes.set(unit, { type: 'debuff', stat: 'burn' });
+        }
+        parts.push(text);
       }
-      return { unit, damageResult, status };
-    });
-    this.tutorialAfterHit(target, 'spell');
+    }
+
+    const groupOf = (who) => {
+      if (who === 'target') return primary && primary.hp > 0 ? [primary] : [];
+      if (who === 'allies') return allies.filter((u) => u.hp > 0);
+      if (who === 'enemies') return enemies.filter((u) => u.hp > 0);
+      if (who === 'weakest') return allies.filter((u) => u.hp > 0).sort((a, b) => a.hp - b.hp).slice(0, 1);
+      return [];
+    };
+    const whoText = { target: primary?.name ?? '', allies: tr('celá parta'), enemies: tr('nepřátelé'), weakest: '' };
+
+    for (const effect of spell.effects ?? []) {
+      const units = groupOf(effect.who);
+      if (effect.type === 'heal') {
+        const amount = spellHealAmount(this.state, effect);
+        for (const unit of units) {
+          const before = unit.hp;
+          unit.hp = Math.min(unit.maxHp, unit.hp + amount);
+          if (unit.monster) unit.monster.currentHp = unit.hp;
+          outcomes.set(unit, { type: 'heal', amount: unit.hp - before });
+          parts.push(`${unit.name} +${unit.hp - before} HP`);
+        }
+      } else if (effect.type === 'mod') {
+        const bonus = Math.floor(sp / 10);
+        const amount = effect.amount + Math.sign(effect.amount) * bonus;
+        let changed = 0;
+        for (const unit of units) {
+          if (this.applySpellMod(unit, effect.stat, amount, effect.group)) {
+            changed += 1;
+            if (!outcomes.has(unit)) outcomes.set(unit, { type: amount > 0 ? 'buff' : 'debuff', stat: effect.stat });
+          }
+        }
+        const sign = amount > 0 ? '+' : '−';
+        if (changed) parts.push(tr('{who}: {sign}{value} {stat}', { who: whoText[effect.who], sign, value: Math.abs(amount), stat: tr(SPELL_STAT_NAMES[effect.stat] ?? effect.stat) }));
+        else if (effect.group) parts.push(tr('silnější zbroj už působí'));
+      } else if (effect.type === 'hurt') {
+        for (const unit of units) {
+          const before = unit.hp;
+          unit.hp = Math.max(1, unit.hp - effect.amount);
+          if (unit.monster) unit.monster.currentHp = unit.hp;
+          if (before - unit.hp > 0) {
+            outcomes.set(unit, { type: 'damage', amount: before - unit.hp, multiplier: 1 });
+            parts.push(tr('{name} −{amount} HP', { name: unit.name, amount: before - unit.hp }));
+          }
+        }
+      } else if (effect.type === 'extraTurn' && primary) {
+        this.grantExtraTurn(primary);
+        outcomes.set(primary, { type: 'buff', stat: 'speed' });
+        parts.push(tr('{name} je hned na tahu', { name: primary.name }));
+      }
+    }
+
+    this.applySpellKarma(spell);
 
     const verb = `${this.heroName()} ${this.heroVerb('seslal', 'seslala')} ${tr(spell.name)}`;
-    if (hits.length === 1) {
-      const { damageResult, status } = hits[0];
-      this.log(tr("{verb}: {damage} poškození{status}.{effectivenessMessage}{note}", { verb: tr(verb), damage: tr(damageResult.damage), status: tr(status), effectivenessMessage: tr(damageResult.effectivenessMessage), note: tr(note) }));
-    } else {
-      this.log(`${verb}: ${hits.map((h) => `${h.unit.name} ${h.damageResult.damage}${h.status}`).join(', ')}.${note}`);
-    }
+    this.log(`${verb}${parts.length ? `: ${parts.join(', ')}` : ''}.${effectiveness}${note}`);
+    this.tutorialAfterHit(primary, 'spell');
 
     const resumeMode = this.mode;
     this.selectedSpell = null;
@@ -2681,19 +2828,79 @@ export default class BattleScene extends Phaser.Scene {
     this.refreshHeroPanel();
     this.refreshActionButtons();
 
-    let left = hits.length;
-    hits.forEach((hit, i) => {
-      this.time.delayedCall(i * 140, () => this.fxCast(hit.unit, elementColor(spell.school), () => {
-        this.fxHit(hit.unit, { type: 'damage', amount: hit.damageResult.damage, multiplier: hit.damageResult.multiplier });
+    const list = outcomes.size ? [...outcomes.entries()] : primary ? [[primary, { type: 'none' }]] : [];
+    let left = list.length;
+    const done = () => {
+      if (this.checkOutcome()) return;
+      this.mode = resumeMode === 'spellTarget' || resumeMode === 'spellAlly' ? 'act' : resumeMode === 'busy' ? 'act' : resumeMode;
+      this.setHint(this.actHint());
+      this.refreshBoard();
+      this.refreshActionButtons();
+    };
+    if (!left) { done(); return; }
+    list.forEach(([unit, outcome], i) => {
+      this.time.delayedCall(i * 140, () => this.fxCast(unit, elementColor(spell.school), () => {
+        this.refreshUnitBars(unit);
+        this.fxHit(unit, outcome);
         left -= 1;
-        if (left > 0) return;
-        if (this.checkOutcome()) return;
-        this.mode = resumeMode === 'spellTarget' ? 'act' : resumeMode;
-        this.setHint(this.actHint());
-        this.refreshBoard();
-        this.refreshActionButtons();
+        if (left === 0) done();
       }));
     });
+  }
+
+  // Úprava statistiky do konce souboje (unit.spellMods přežijí přepočet po elixíru). Statistika
+  // neklesne pod 1, dosah (range) se přičítá k dosahu útoků. group = efekty, které se nesčítají
+  // (zbroje Země): použije se jen rozdíl proti dosavadní nejsilnější. Vrací true, když se něco změnilo.
+  applySpellMod(unit, stat, amount, group = null) {
+    unit.spellMods ??= {};
+    unit.spellGroups ??= {};
+    if (group) {
+      const old = unit.spellGroups[group] ?? 0;
+      if (Math.abs(amount) <= Math.abs(old)) return false;
+      unit.spellGroups[group] = amount;
+      amount -= old;
+    }
+    const stats = stat === 'all' ? ['attack', 'aether', 'armor', 'resolve', 'speed'] : [stat];
+    for (const s of stats) {
+      if (s === 'range') {
+        unit.rangeBonus = (unit.rangeBonus ?? 0) + amount;
+        continue;
+      }
+      const before = Number(unit[s]) || 0;
+      const after = Math.max(1, before + amount);
+      unit[s] = after;
+      if (s === 'armor' && unit.side === 'player') unit.defense = after;
+      unit.spellMods[s] = (unit.spellMods[s] ?? 0) + (after - before);
+    }
+    return true;
+  }
+
+  // Vichřice: monstrum hráče hraje hned po aktuálním tahu, pak pokračuje původní pořadí.
+  grantExtraTurn(unit) {
+    if (!this.turnOrder || !unit) return;
+    this.turnOrder.splice(this.turnIndex + 1, 0, unit);
+  }
+
+  // Skrytá karma a důvěra monster: Světlo +1 / +1, Temná magie −1 / −3 (dokument Kouzla, Příběh).
+  applySpellKarma(spell) {
+    if (spell.school !== 'light' && spell.school !== 'dark') return;
+    const light = spell.school === 'light';
+    this.state.karma = (Number(this.state.karma) || 0) + (light ? 1 : -1);
+    applyKarmaShade(this.game, this.state);
+    // Temná magie sníží i Soulbound pouto; Bond schopnost monstrum ztratí až po souboji.
+    for (const monster of this.state.party ?? []) changeMonsterBond(monster, light ? 1 : -3, light ? 'magie Světla' : 'temná magie', { breakSoulbound: !light });
+  }
+
+  // Po souboji: monstrum, kterému Temná magie rozbila Soulbound pouto, ztratí Bond schopnost.
+  forgetBrokenBondSkills() {
+    const lines = [];
+    for (const monster of this.state.party ?? []) {
+      if ((Number(monster.bond) || 0) >= 100) continue;
+      for (const id of forgetBondSkills(monster)) {
+        lines.push(tr('{name} ztratilo pouto Soulbound i schopnost {skill}.', { name: tr(monster.name), skill: tr(getSkill(id)?.name ?? id) }));
+      }
+    }
+    return lines;
   }
 
   // Cíle útočného kouzla: plocha (area = poloměr, 1 = 3 × 3 pole kolem cíle), všichni nepřátelé,
@@ -2710,60 +2917,11 @@ export default class BattleScene extends Phaser.Scene {
     }
     if (spell.targets === 'all') return enemies;
     const count = Math.max(1, Number(spell.targets) || 1);
+    // Sluneční erupce: náhodní různí nepřátelé.
+    if (spell.random) return Phaser.Utils.Array.Shuffle([...enemies]).slice(0, count);
+    if (!target || target.hp <= 0) return enemies.slice(0, count);
     const others = enemies.filter((u) => u !== target).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
     return [target, ...others].slice(0, count);
-  }
-
-  // Podpůrné kouzlo: jeden spojenec, nebo celá parta v boji (allies: 'all').
-  // Léčení s cleanse navíc odstraní negativní efekty (otrava, spálení, zmrazení…).
-  castSupportSpell(spell, ally) {
-    if (!this.spellReady || this.state.mp < this.spellManaCost(spell)) return;
-    this.closePopover();
-
-    const note = this.spellCost(spell);
-    const effect = spell.effect ?? {};
-    const allies = spell.allies === 'all' ? this.units.filter((u) => u.side === 'player' && u.hp > 0) : [ally];
-    const outcomes = allies.map((unit) => {
-      if (effect.type === 'heal') {
-        const healing = spellHealAmount(this.state, effect);
-        const before = unit.hp;
-        unit.hp = Math.min(unit.maxHp, unit.hp + healing);
-        if (unit.monster) unit.monster.currentHp = unit.hp;
-        let cleansed = false;
-        if (effect.cleanse && unit.statusEffects?.length) {
-          unit.statusEffects = [];
-          if (unit.monster) unit.monster.statusEffects = [];
-          cleansed = true;
-        }
-        return { unit, outcome: { type: 'heal', amount: unit.hp - before || healing }, text: `+${unit.hp - before} HP${cleansed ? tr(', efekty odstraněny') : ''}` };
-      }
-      this.addBuff(unit, spell.id, effect.stat, Number(effect.amount) || 0, Math.max(1, Number(effect.duration) || 1));
-      return { unit, outcome: { type: 'buff', stat: effect.stat }, text: '' };
-    });
-
-    const verb = `${this.heroName()} ${this.heroVerb('seslal', 'seslala')} ${tr(spell.name)}`;
-    const message = allies.length > 1
-      ? tr("{verb} na celou partu{v}.", { verb: tr(verb), v: tr(outcomes[0].text ? `: ${outcomes.map((o) => `${o.unit.name} ${o.text}`).join(', ')}` : '') })
-      : `${verb} na ${ally.name}${outcomes[0].text ? `: ${outcomes[0].text}` : ''}.`;
-
-    this.log(message + note);
-    this.mode = 'busy';
-    this.refreshHeroPanel();
-    this.refreshActionButtons();
-
-    let left = outcomes.length;
-    outcomes.forEach((o, i) => {
-      this.time.delayedCall(i * 140, () => this.fxCast(o.unit, elementColor(spell.school), () => {
-        this.refreshUnitBars(o.unit);
-        this.fxHit(o.unit, o.outcome);
-        left -= 1;
-        if (left > 0) return;
-        this.mode = 'act';
-        this.setHint(this.actHint());
-        this.refreshBoard();
-        this.refreshActionButtons();
-      }));
-    });
   }
 
   // ============================================================ efekty
@@ -2820,6 +2978,9 @@ export default class BattleScene extends Phaser.Scene {
     } else if (outcome.type === 'buff') {
       floatingText(this, model.x, top, `▲ ${statLabel(outcome.stat)}`, '#8fd0ff', 26);
       this.fxBurst(model.x, model.y - 60 * model.scale, 0x59b8ff);
+    } else if (outcome.type === 'debuff') {
+      floatingText(this, model.x, top, outcome.stat === 'burn' ? tr('▼ spálení') : `▼ ${statLabel(outcome.stat)}`, '#ff9a6a', 26);
+      this.fxBurst(model.x, model.y - 60 * model.scale, 0xff7a4a);
     }
 
     this.refreshUnitBars(target);
@@ -3005,7 +3166,7 @@ export default class BattleScene extends Phaser.Scene {
 
     // Agresivní monstra (počáteční oblast): nejdou s dosahem taktizovat – vždy jdou k cíli a útočí
     // nejsilnější schopností, která na cíl dosáhne naplno; jinak schopností na dálku s postihem.
-    const fullReach = (s) => (isRangedSkill(s) ? rangedFullRange(unit) : MELEE_RANGE);
+    const fullReach = (s) => (isRangedSkill(s) ? rangedFullRange(unit) : meleeReach(unit));
     const pick = (distance) =>
       [...availableSkills].filter((s) => distance <= fullReach(s)).sort((a, b) => b.power - a.power)[0] ??
       [...availableSkills].filter(isRangedSkill).sort((a, b) => b.power - a.power)[0] ?? null;
@@ -3149,6 +3310,11 @@ export default class BattleScene extends Phaser.Scene {
       // Příběhový předmět (Rozkaz stoupenců) rovnou do inventáře – úkol je pak splněný.
       addItem(this.state, this.storyCave.item, 1);
       notes.push(...this.storyCave.notes);
+      // Poslední jeskyně ze skupiny (tři sluje ve Skyreach): ostatní už jsou vybojované → lastNotes.
+      const group = this.storyCave.lastGroup ?? [];
+      if (group.length && group.every((id) => id === this.encounter.quest || [QUEST_STATUS.ready, QUEST_STATUS.done].includes(getQuestStatus(this.state, id)))) {
+        notes.push(...(this.storyCave.lastNotes ?? []));
+      }
       // Komiksová cutscéna po návratu do světa (WorldScene.playPendingComic).
       if (this.storyCave.comic) this.state.pendingComic = this.storyCave.comic;
       // Další příběhové předměty (Lovecké známky zmizelých lovců) – jen jednou za hru.
@@ -3169,7 +3335,17 @@ export default class BattleScene extends Phaser.Scene {
       notes.push('Orčí válečník v posledním dechu: „To světlo… vždyť jsme vás vyhubili… Pán se to dozví. Ten střep mu patří – přijdou si pro něj… i pro tebe.“');
       notes.push('Orčí válečník je poražen. Vrať se za starostou Edricem na radnici.');
       // Příběh: orčí válečník je stoupenec temného draka – v souboji s ním se v hrdinovi probudí světlo.
-      if (!unlockMagicSchool(this.state, 'light')?.alreadyUnlocked) notes.push('V souboji s orčím válečníkem se v tobě probudilo hvězdné světlo – odemčena magie Světla.');
+    }
+    // Světlo a Temná magie: příběhové souboje (orčí válečník, tábor stoupenců, Opuštěný důl, Rytíř
+    // smrti) posunou obě školy o úroveň a naučí jejich kouzla.
+    if (this.encounter?.type === 'greenvale_cave_boss' || this.storyCave) {
+      const light = syncLightDarkFromStory(this.state);
+      if (light.added.length) {
+        const names = spellRows.filter((row) => light.added.includes(row.id)).map((row) => tr(row.name)).join(', ');
+        notes.push(light.before === 0
+          ? tr('V souboji se v tobě probudilo hvězdné světlo – a s ním i jeho stín. Odemčena magie Světla a Temná magie: {names}.', { names })
+          : tr('Střep v tobě znovu zazářil. Světlo a Temná magie dosáhly úrovně {level}: {names}.', { level: light.level, names }));
+      }
     }
     notes.push(...this.tutorialSpellNotes());
     if (this.huntNotes?.length) notes.push(this.huntNotes[this.huntNotes.length - 1]);
@@ -3242,6 +3418,7 @@ export default class BattleScene extends Phaser.Scene {
       training: '—',
       bond: '—'
     });
+    notes.push(...this.forgetBrokenBondSkills());
     if (this.state.level > heroOldLevel) notes.push(tr("{heroName} {heroVerb} na úroveň {level}!", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('postoupil', 'postoupila')), level: tr(this.state.level) }));
 
     if (simulated) notes.push(tr("Simulace: {v} % EXP a kořisti", { v: tr(Math.round(SIMULATION_REWARD * 100)) }));
@@ -3674,10 +3851,11 @@ ${sub}`, onClick, { size: 21, ...options });
       changeMonsterBond(monster, -2, 'Prohraný souboj');
       if (!(Number(monster.currentHp) > 0)) changeMonsterBond(monster, -1, 'Omdlelo v souboji');
     }
+    const lostBond = this.forgetBrokenBondSkills();
     // Návrat do posledního navštíveného hostince / k léčitelce (InteriorScene.REST_POINTS).
     this.defeated = true;
     const place = (this.state.lastRestPoint ?? 'greenvale_tavern') === 'greenvale_home_3' ? 'k Lioře do domu léčitelky' : 'do hostince';
-    this.showResult('Porážka', ['Tvoje monstra padla.', tr("{heroName} {heroVerb} do bezvědomí. {heroVerb2} {place}, kde se všichni zotaví.", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('upadl', 'upadla')), heroVerb2: tr(this.heroVerb('Přinesou ho', 'Přinesou ji')), place: tr(place) })], '#ff9aa6', { hp: this.hpSnapshot() });
+    this.showResult('Porážka', ['Tvoje monstra padla.', tr("{heroName} {heroVerb} do bezvědomí. {heroVerb2} {place}, kde se všichni zotaví.", { heroName: tr(this.heroName()), heroVerb: tr(this.heroVerb('upadl', 'upadla')), heroVerb2: tr(this.heroVerb('Přinesou ho', 'Přinesou ji')), place: tr(place) }), ...lostBond], '#ff9aa6', { hp: this.hpSnapshot() });
   }
 
   // Přehled po boji. Bez summary jen nadpis a řádky; s `hp` karty monster party
@@ -3900,5 +4078,5 @@ ${sub}`, onClick, { size: 21, ...options });
 }
 
 function statLabel(stat) {
-  return { attack: 'Síla', defense: 'Zbroj', aether: 'Magie', resolve: 'Vůle', speed: 'Tempo' }[stat] ?? stat;
+  return { attack: 'Síla', defense: 'Zbroj', armor: 'Zbroj', aether: 'Magie', resolve: 'Vůle', speed: 'Tempo', range: 'Dosah', all: 'Vše' }[stat] ?? stat;
 }

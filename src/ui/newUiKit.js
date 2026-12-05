@@ -265,7 +265,7 @@ function buildHeroCard(scene, key, gender) {
 
   // Magické školy (karty škol kreslí karta) – názvy pod nimi
   panel(scene, ctx, 842, 404, 654, 192, 'Magické školy');
-  const schoolNames = { fire: 'Oheň', water: 'Voda', earth: 'Země', air: 'Vzduch', light: 'Světlo', dark: 'Temnota' };
+  const schoolNames = { fire: 'Oheň', water: 'Voda', earth: 'Země', air: 'Vzduch', light: 'Světlo', dark: 'Temná magie' };
   for (const school of MAGIC_SCHOOLS) text(ctx, schoolNames[school.id] ?? school.label, school.x, 578, { size: 17, color: '#f3e4bd', align: 'center' });
 
   // Dovednosti (tlačítka kreslí karta)

@@ -34,7 +34,7 @@ const CLOSE_IMAGE_WIDTH = 310;
 import { EQUIPMENT_CHANGED, normalizeEquipment } from '../systems/EquipmentSystem.js';
 import { openEquipPicker } from '../ui/heroCard/equipPicker.js';
 
-const SCHOOL_NAMES = { fire: 'Oheň', water: 'Voda', earth: 'Země', air: 'Vzduch', light: 'Světlo', dark: 'Temnota' };
+const SCHOOL_NAMES = { fire: 'Oheň', water: 'Voda', earth: 'Země', air: 'Vzduch', light: 'Světlo', dark: 'Temná magie' };
 
 // Události karty na this.game.events (pro ostatní systémy hry).
 export const HERO_CARD_EVENTS = {

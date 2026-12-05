@@ -113,7 +113,7 @@ export const LOCATIONS = [
   // Molo u Rybářského domu na severozápadě Verdant Forest: řeka se tu mísí s mořem (sladkovodní
   // i mořské ryby; mořské se chytají až od jejich úrovně Rybolovu).
   { id: 'verdant_bay', name: 'Zátoka u mola', region: 'Verdant Forest', water: 'zátoka', minLevel: 15, metal: 'hook',
-    table: { fish_perch: 18, fish_eel: 12, fish_pike: 10, fish_trout: 8, fish_sardine: 14, fish_mackerel: 12, fish_cod: 6, sea_shell: 8, river_shell: 5, wood: 4, common_pearl: 3 } },
+    table: { fish_perch: 18, fish_eel: 12, fish_pike: 10, fish_trout: 8, fish_sardine: 14, fish_mackerel: 12, fish_cod: 6, sea_shell: 8, river_shell: 5, wood: 4, common_pearl: 8 } },
   { id: 'stonehelm_lake', name: 'Horské jezero', region: 'Stonehelm Range', water: 'jezero', minLevel: 20, metal: 'hook',
     table: { fish_perch: 18, fish_carp: 18, fish_pike: 18, fish_catfish: 14, fish_trout: 12, river_shell: 9, common_pearl: 6, quality_pearl: 4, fish_golden_carp: 1, tough_fish_scale: 8 } },
   { id: 'frost_lake', name: 'Ledové jezero', region: 'Frostlands', water: 'jezero', minLevel: 25, metal: 'hook', element: 'led',

@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import WorldHero from '../entities/WorldHero.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
+import { applyKarmaShade } from '../systems/KarmaShade.js';
 import { bindBusinessState, onDiplomacyXp, diplomacyLevel, getShop, PROPERTIES, propertyLevel } from '../systems/DiplomacySystem.js';
 import { TILE_SIZE, TILE_TYPES } from '../data/tiles.js';
 import { createPartyHud } from '../ui/partyHud.js';
 import { createQuestTracker } from '../ui/questTracker.js';
 import { huntMark, HUNT_REGION, HUNT_LODGE } from '../systems/HuntingSystem.js';
-import { QUEST_MARK_GOLD, QUEST_STATUS, QUESTS, getQuestStatus, trackedQuest, questTarget, worldQuestMarks, questEndBuildings, completePassiveQuests, storyCaveQuest, storyCaveFind } from '../systems/QuestSystem.js';
+import { QUEST_MARK_GOLD, QUEST_STATUS, QUESTS, getQuestStatus, trackedQuest, questTarget, worldQuestMarks, questEndBuildings, completePassiveQuests, storyCaveQuest, storyCaveFind, syncLightDarkFromStory } from '../systems/QuestSystem.js';
 import { canTravelToRegion, isRegionUnlocked, regionRequirementMissing } from '../systems/RegionSystem.js';
+import { stoneReachable } from '../systems/TeleportSystem.js';
 import { loadWorldMap, encounterZoneAt, areaAt } from '../data/maps/index.js';
 import { locationById, normalizeFishing, fishingLevel, fishingSpotKey, spotStatus, formatSpotWait } from '../systems/FishingSystem.js';
 import { createCardTabBar, CARD_FOR_TAB, tabRect } from '../ui/cardTabBar.js';
@@ -125,6 +127,8 @@ export default class WorldScene extends Phaser.Scene {
     normalizeHerbalism(this.state);
     normalizeCooking(this.state);
     normalizeAlchemy(this.state);
+    // Světlo a Temná magie podle už vyhraných příběhových soubojů (starší hry).
+    syncLightDarkFromStory(this.state);
     this.state.region ??= 'Greenvale';
   }
 
@@ -223,6 +227,7 @@ export default class WorldScene extends Phaser.Scene {
       this.questTracker?.refresh();
       this.updateGuides();
       this.discoverMapSpots();
+      applyKarmaShade(this.game, this.state); // nízká karma ztmaví obraz
       // Pasivní úkoly (Zápisky krotitele) se splní samy – po návratu ze souboje do světa.
       if (!this.cardOpen()) {
         for (const quest of completePassiveQuests(this.state)) {
@@ -806,6 +811,7 @@ export default class WorldScene extends Phaser.Scene {
 
     this.createCave();
     this.createMagicStones();
+    this.refreshCustomStones();
     this.createNpcMarkers();
     this.createFishingMarkers();
     this.createMiningMarkers();
@@ -1328,6 +1334,7 @@ export default class WorldScene extends Phaser.Scene {
         image = this.add.image(centerX + (sprite.offsetX ?? 0), south.y + sprite.offsetY, key).setOrigin(0.5, 1);
         image.setScale(sprite.pixelScale ?? (footprintWidth * sprite.scale) / image.width).setDepth(center.y);
         if (sprite.flipX) image.setFlipX(true);
+        if (building.sprite?.tint) image.setTint(building.sprite.tint); // ponuré domy (Shadow Realm)
         this.buildingImages.set(building.id, image);
         this.trackMapObject(image, `building-${building.id}`, building.name);
       } else {
@@ -1537,6 +1544,31 @@ export default class WorldScene extends Phaser.Scene {
     g.lineBetween(base.x - 12, base.y - h * 0.3, base.x + 12, base.y - h * 0.3);
   }
 
+  // Vlastní kameny hrdiny (talent Přemístění, Kniha kouzel → Teleport): menší menhir se zlatou
+  // runou a jménem. Neblokuje cestu, teleport k němu jde jen z Knihy kouzel.
+  refreshCustomStones() {
+    for (const o of this.customStoneObjects ?? []) o.destroy();
+    this.customStoneObjects = [];
+    const region = this.state.region || 'Greenvale';
+    for (const stone of this.state.customStones ?? []) {
+      if (stone.region !== region) continue;
+      const base = this.iso.toScreen((stone.x + 0.5) * TILE_SIZE, (stone.y + 0.5) * TILE_SIZE);
+      const g = this.add.graphics().setDepth(base.y + 10);
+      const w = 18, h = 64;
+      g.fillStyle(0xffd76a, 0.16).fillEllipse(base.x, base.y + 4, 96, 36);
+      g.fillStyle(0x000000, 0.28).fillEllipse(base.x + 5, base.y + 5, 56, 20);
+      const body = [{ x: base.x - w, y: base.y }, { x: base.x + w, y: base.y }, { x: base.x + w * 0.7, y: base.y - h }, { x: base.x - w * 0.6, y: base.y - h - 6 }];
+      g.fillStyle(0x7a7066, 1).fillPoints(body, true);
+      g.fillStyle(0x9a8f84, 1).fillPoints([{ x: base.x - w, y: base.y }, { x: base.x - 2, y: base.y }, { x: base.x - 3, y: base.y - h - 3 }, { x: base.x - w * 0.6, y: base.y - h - 6 }], true);
+      g.lineStyle(2, 0x3a3640, 0.8).strokePoints(body, true);
+      g.lineStyle(3, 0xffd76a, 1).strokeCircle(base.x, base.y - h * 0.55, 7);
+      g.lineBetween(base.x, base.y - h * 0.55 - 13, base.x, base.y - h * 0.55 + 13);
+      const label = cardText(this, base.x, base.y - h - 34, stone.name, { size: 18, bold: true, color: '#ffd76a', originX: 0.5 }).setDepth(base.y + 11);
+      this.customStoneObjects.push(g, label);
+      this.uiCamera?.ignore?.([g, label]);
+    }
+  }
+
   // Ostrovní portál: krystalový obelisk na runovém kruhu, fialová záře.
   drawIslandPortal(spot) {
     const base = this.iso.toScreen(spot.x, spot.y);
@@ -1604,7 +1636,7 @@ export default class WorldScene extends Phaser.Scene {
   // Seznam cílů: všechny aktivované kameny kromě tohoto. Klik = teleport zdarma.
   openStoneMenu(spot, portal = null) {
     const region = this.state.region || 'Greenvale';
-    const targets = portal?.targets ?? (this.state.magicStoneSites ?? []).filter((s) => !(s.region === region && s.x === spot.tileX && s.y === spot.tileY));
+    const targets = portal?.targets ?? (this.state.magicStoneSites ?? []).filter((s) => !(s.region === region && s.x === spot.tileX && s.y === spot.tileY) && stoneReachable(this.state, s));
     if (!targets.length) {
       this.showWorldMessage('Zatím nemáš aktivovaný jiný magický kámen. Najdi a aktivuj další.');
       return;

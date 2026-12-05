@@ -163,7 +163,16 @@ export const AZURE_COAST_MAP = {
     { id: 'azure_healer', name: 'Dům léčitelky', x: 50, y: 62, width: 3, height: 3, door: { x: 53, y: 64 }, sprite: { file: 'house-blue', scale: 1.5, flipX: false, offsetX: -56, offsetY: 1 } },
     { id: 'azure_smithy', name: 'Lodní kovárna', x: 57, y: 64, width: 4, height: 4, door: { x: 61, y: 66 }, sprite: { file: 'smithy', scale: 1.4, flipX: false, offsetX: 32, offsetY: -13 } },
     { id: 'azure_warehouse', name: 'Přístavní dílna', x: 56, y: 72, width: 4, height: 3, door: { x: 60, y: 74 }, sprite: { file: 'warehouse', scale: 1.5, flipX: true, offsetX: -26, offsetY: -10 } },
-    { id: 'azure_house', name: 'Dům starého kapitána', x: 50, y: 69, width: 3, height: 3, door: { x: 53, y: 70 }, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: -6, offsetY: -30 } }
+    { id: 'azure_house', name: 'Dům starého kapitána', x: 50, y: 69, width: 3, height: 3, door: { x: 53, y: 70 }, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: -6, offsetY: -30 } },
+    // Kulisové domy bez interiéru (dveře nemají – nejde do nich vstoupit).
+    { id: 'azure_decor_house_1', name: 'Dům', x: 45, y: 66, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'azure_decor_house_2', name: 'Dům', x: 44, y: 55, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'azure_decor_house_3', name: 'Dům', x: 51, y: 49, width: 3, height: 3, decor: true, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'azure_decor_house_4', name: 'Dům', x: 66, y: 56, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'azure_decor_house_5', name: 'Dům', x: 60, y: 49, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'azure_decor_house_6', name: 'Dům', x: 40, y: 64, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'azure_decor_house_7', name: 'Dům', x: 44, y: 71, width: 3, height: 3, decor: true, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'azure_decor_house_8', name: 'Dům', x: 66, y: 51, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } }
   ],
   points: [],
   // Louky setkání podle plánu výskytu (src/data/regionEncounters.json), úroveň roste od vstupní brány.

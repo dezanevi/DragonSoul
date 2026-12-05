@@ -414,6 +414,15 @@ export function learnBondSkill(monster) {
   return learnSkill(monster, skillId);
 }
 
+// Pouto kleslo pod 100 (Temná magie rozbila Soulbound): monstrum ztratí Bond schopnost.
+// Vrací id zapomenutých schopností.
+export function forgetBondSkills(monster) {
+  if (!monster || !Array.isArray(monster.skills)) return [];
+  const lost = monster.skills.filter((id) => getSkill(id)?.bondOnly);
+  if (lost.length) monster.skills = monster.skills.filter((id) => !lost.includes(id));
+  return lost;
+}
+
 export function getMonsterSkills(monster) {
   if (!monster || !Array.isArray(monster.skills)) {
     return [];

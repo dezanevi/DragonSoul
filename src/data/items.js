@@ -16,6 +16,7 @@ import { ALCHEMY_INTERMEDIATES, ALCHEMY_RECIPES, alchemyOutputId, describeAlchem
 import { SMITHING_INTERMEDIATES, SMITHING_RECIPES, SMITHING_SET_TIERS, smithingOutputId, describeSmithing, describeGearBonus } from './smithing.js';
 import { MINING_MATERIALS, MINING_RARITY, PICKAXES, MINING_TOOLS, RARE_FINDS, TIER_LABEL } from './mining.js';
 import { HERB_CATALOG, HERB_RARITY, HERB_SITES, SICKLES, SICKLE_EFFECTS, HERB_RARE_FINDS, HERB_TIER_LABEL, ITEM_RARITY, BIOMES } from './herbalism.js';
+import { ACT_TWO_ITEMS } from './actTwoQuests.js';
 import { CRAFTING_INTERMEDIATES, CRAFTING_RECIPES, ALL_CRAFTING, craftingOutputId, describeCrafting } from './crafting.js';
 
 export const ITEM_CATEGORIES = [
@@ -111,6 +112,8 @@ const KEY_ITEMS = [
   item('bloodline_list', 'Seznam rodů', 'keys', 'icons01_028', 'Stovky jmen rodů se světlem v krvi, všechna přeškrtnutá. Dole: „Rod zlatého lva – vyhlazen. Záblesk ve Verdant Forest – ověřit.“', { stack: 1, rarity: 'epic' }),
   item('maid_diary', 'Služčin deník', 'keys', 'icons01_027', 'Zažloutlý deník služebné z královského hradu, nalezený v hrobce uprchlíků u Severní oázy.', { stack: 1, rarity: 'rare' }),
   item('wind_feather', 'Pero větru', 'keys', 'icons01_039', 'Pero z oltáře Svatyně větru. Je lehčí než vzduch a pořád se chvěje, jako by ho nesl vítr.', { stack: 1, rarity: 'epic' }),
+  // Příběh úr. 40–70 (data/actTwoQuests.js).
+  ...ACT_TWO_ITEMS.map(([id, name, desc, icon, rarity]) => item(id, name, 'keys', icon, desc, { stack: 1, rarity })),
   item('dragon_seal', 'Dračí pečeť', 'keys', 'icons01_031', 'Otevře příběhovou bránu nebo přístup k dračímu místu.', { stack: 1, rarity: 'legendary' }),
   item('teleport_crystal', 'Krystal pro teleportaci', 'keys', 'icons01_039', 'Aktivuje či opravuje magický kámen pro budoucí rychlé cestování.', { rarity: 'rare' })
 ];

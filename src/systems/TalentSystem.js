@@ -110,7 +110,9 @@ export function normalizeTalentProgress(state) {
     pointsAvailable: Math.max(0, pointsEarned - pointsSpent),
     investments,
     // Škola zvolená talentem Elementární soustředění (Kouzelník III).
-    focusSchool: typeof progress.focusSchool === "string" ? progress.focusSchool : null
+    focusSchool: typeof progress.focusSchool === "string" ? progress.focusSchool : null,
+    // Počet placených resetů talentů (cena se s každým zdvojnásobí).
+    resets: safeInteger(progress.resets)
   };
 
   return state.talentProgress;
@@ -233,6 +235,47 @@ export function investTalent(state, talentId, options = {}, events = null) {
   return { ok: true, completed, finalTalent: completed ? tree.final : null };
 }
 
+// Reset talentů (Lovec Bram ve Verdant Forest): vrátí všechny body i specializaci, hráč si
+// stromy rozdá znovu. Cena 100 zlata, každý další reset dvojnásobek (200, 400, 800…).
+export const TALENT_RESET_BASE_COST = 100;
+export function talentResetCost(state) {
+  const resets = safeInteger(state?.talentProgress?.resets);
+  return TALENT_RESET_BASE_COST * 2 ** resets;
+}
+
+export function canResetTalents(state) {
+  const progress = normalizeTalentProgress(state);
+  if (!progress) return { ok: false, reason: 'Chybí stav hry.' };
+  if (!progress.specialization && progress.pointsSpent <= 0) return { ok: false, reason: 'Nemáš žádné talenty k resetu.' };
+  const cost = talentResetCost(state);
+  if ((Number(state.gold) || 0) < cost) return { ok: false, reason: tr('Reset talentů stojí {cost} zlata.', { cost }), cost };
+  return { ok: true, cost };
+}
+
+export function resetTalents(state, events = null) {
+  const check = canResetTalents(state);
+  if (!check.ok) return check;
+  const progress = state.talentProgress;
+  // Rozšířená mana se přičetla k maximu při koupi – teď ji zase odebrat.
+  let mana = 0;
+  for (const [talentId, rank] of TALENT_TREES.flatMap((tree) => Object.entries(progress.investments[tree]))) {
+    mana += (TALENT_INDEX.get(talentId)?.talent.effect?.maxMana || 0) * (Number(rank) || 0);
+  }
+  if (mana) {
+    state.maxMp = Math.max(0, (Number(state.maxMp) || 0) - mana);
+    state.mp = Math.min(state.maxMp, Number(state.mp) || 0);
+  }
+  state.gold = (Number(state.gold) || 0) - check.cost;
+  progress.investments = createEmptyInvestments();
+  progress.pointsSpent = 0;
+  progress.pointsAvailable = progress.pointsEarned;
+  progress.specialization = null;
+  progress.focusSchool = null;
+  progress.resets = safeInteger(progress.resets) + 1;
+  events?.emit(TALENTS_CHANGED, { type: 'reset' });
+  return { ok: true, cost: check.cost, points: progress.pointsEarned };
+}
+
 // Souhrn všech účinků talentů a pasivního bonusu specializace.
 // Bonusy stejného typu se sčítají (procenta jako desetinná čísla).
 // Recept za talent (kategorie Řemeslník): jen pro specializaci Řemeslník a od dané hodnosti
@@ -262,6 +305,7 @@ export function getTalentBonuses(state) {
     spellDamage: 0,
     focusSchoolDamage: 0,
     manaCostReduction: 0,
+    utilityCostReduction: 0,
     masteryExpBonus: 0,
     otherSchoolsExpBonus: 0,
     fishingBonusChance: 0,
@@ -349,6 +393,7 @@ export function getSpellManaCost(state, spell) {
   return Math.max(1, Math.round((Number(spell?.manaCost) || 0) * (1 - reduction)));
 }
 
+// Cena užitkového kouzla (teleport) po slevě z talentu Úspora pro cestovatele, nikdy pod 1 MP.
 // Násobek zkušeností školy magie z talentů.
 export function getMasteryExpMultiplier(state, school) {
   const bonus = getTalentBonuses(state);

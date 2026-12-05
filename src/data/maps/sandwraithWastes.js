@@ -163,7 +163,15 @@ export const SANDWRAITH_WASTES_MAP = {
     { id: 'sandwraith_healer', name: 'Dům léčitelky z oázy', x: 48, y: 62, width: 3, height: 3, door: { x: 51, y: 63 }, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 3, offsetY: -30 } },
     { id: 'sandwraith_smithy', name: 'Pouštní kovárna', x: 62, y: 58, width: 4, height: 4, door: { x: 64, y: 62 }, sprite: { file: 'smithy', scale: 1.4, flipX: true, offsetX: -32, offsetY: -13 } },
     { id: 'sandwraith_alchemist', name: 'Alchymistova karavana', x: 53, y: 66, width: 3, height: 3, door: { x: 56, y: 67 }, sprite: { file: 'alchemist', scale: 1.4, flipX: false, offsetX: -10, offsetY: -13 } },
-    { id: 'sandwraith_house', name: 'Dům karavaníka', x: 63, y: 66, width: 3, height: 3, door: { x: 65, y: 69 }, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 43, offsetY: 4 } }
+    { id: 'sandwraith_house', name: 'Dům karavaníka', x: 63, y: 66, width: 3, height: 3, door: { x: 65, y: 69 }, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 43, offsetY: 4 } },
+    // Kulisové domy bez interiéru (dveře nemají – nejde do nich vstoupit).
+    { id: 'sandwraith_decor_house_1', name: 'Dům', x: 52, y: 48, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'sandwraith_decor_house_2', name: 'Dům', x: 43, y: 58, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'sandwraith_decor_house_3', name: 'Dům', x: 44, y: 53, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'sandwraith_decor_house_4', name: 'Dům', x: 60, y: 48, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'sandwraith_decor_house_5', name: 'Dům', x: 44, y: 65, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'sandwraith_decor_house_6', name: 'Dům', x: 50, y: 71, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'sandwraith_decor_house_7', name: 'Dům', x: 46, y: 48, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } }
   ],
   points: [],
   // Louky setkání podle plánu výskytu (src/data/regionEncounters.json), úroveň roste od vstupní brány.

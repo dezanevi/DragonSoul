@@ -9,8 +9,7 @@ import {
   normalizeUnlockedRegions
 } from './RegionSystem.js';
 import { normalizeHeroStats } from './HeroProgressionSystem.js';
-import spellRows from '../data/spells.json';
-import { normalizeMagicSchools, unlockMagicSchool } from './MagicMasterySystem.js';
+import { normalizeMagicSchools, unlockMagicSchool, syncSpellbook } from './MagicMasterySystem.js';
 import { HERO_ATTRIBUTE_DEFAULTS, normalizeHeroAttributes, syncIntellectMana } from './HeroStatsSystem.js';
 import {
   createInitialTalentProgress,
@@ -273,15 +272,8 @@ data.unlockedRegions = normalizeUnlockedRegions(
       }
       syncIntellectMana(data);
 
-      // Kouzla, na která už hrdina má mistrovství (např. nově přidaná
-      // podpůrná kouzla), patří do Spellbooku – stejně jako při postupu školy.
-      for (const spell of spellRows) {
-        if (!data.magicMastery[spell.school]?.unlocked) continue;
-        const level = Number(data.magicMastery[spell.school]?.level) || 0;
-        if ((Number(spell.requiredMastery) || 0) <= level && !data.spellbook.includes(spell.id)) {
-          data.spellbook.push(spell.id);
-        }
-      }
+      // Kouzla podle úrovní škol (nová kouzla přibudou, zrušená zmizí).
+      syncSpellbook(data);
 
       return data;
     } catch (error) {

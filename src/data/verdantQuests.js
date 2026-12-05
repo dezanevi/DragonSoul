@@ -107,7 +107,7 @@ export const GREENVALE_SIDE_QUESTS = {
     requires: AFTER_HISTORY,
     rewardGold: 30,
     rewardXp: [heroXp(180), { prof: 'alchemy', amount: 150 }],
-    goals: [{ key: 'craft:alchemy:L001', need: 3, text: 'Uvař 3× Menší léčivý tonik na Alchymistickém stole', target: G_ALCHEMIST, craftItem: 'minor_healing_tonic' }],
+    goals: [{ key: 'craft:alchemy:L001', need: 3, text: 'Uvař 3× Menší léčivý tonik na Alchymistickém stole', target: G_ALCHEMIST, craftItem: 'minor_healing_tonic', handIn: 'minor_healing_tonic' }],
     giverTarget: G_HEALER,
     flags: flags('forestRemedy'),
     dialog: {
@@ -157,7 +157,7 @@ export const GREENVALE_SIDE_QUESTS = {
     requires: AFTER_HISTORY,
     rewardGold: 35,
     rewardXp: [heroXp(180), { prof: 'smithing', amount: 150 }],
-    goals: [{ key: 'craft:smithing:sm_iron_ingot', need: 3, text: 'Vykovej 3× Železný ingot u výhně (Kovárna)', target: G_SMITHY, craftItem: 'sm_iron_ingot' }],
+    goals: [{ key: 'craft:smithing:sm_iron_ingot', need: 3, text: 'Vykovej 3× Železný ingot u výhně (Kovárna)', target: G_SMITHY, craftItem: 'sm_iron_ingot', handIn: 'sm_iron_ingot' }],
     giverTarget: G_SMITHY,
     flags: flags('smithBlades'),
     dialog: {
@@ -397,7 +397,7 @@ export const VERDANT_QUESTS = {
     requires: ['verdant_greenwood'],
     rewardGold: 40,
     rewardXp: [heroXp(300), { prof: 'herbalism', amount: 150 }],
-    goals: [{ key: 'herb:moss_root', need: 3, text: 'Nasbírej 3× Mechový kořen (Mechová rokle, zelený kruh)', target: { type: 'herbSite', site: 'H22', label: 'Mechová rokle', region: VF } }],
+    goals: [{ key: 'herb:moss_root', need: 3, text: 'Nasbírej 3× Mechový kořen (Mechová rokle, zelený kruh)', target: { type: 'herbSite', site: 'H22', label: 'Mechová rokle', region: VF }, handIn: 'moss_root' }],
     giverTarget: V_HERMIT,
     flags: flags('verdantRoots'),
     dialog: {

@@ -10,7 +10,7 @@ import spellRows from '../data/spells.json';
 import { SaveSystem } from './SaveSystem.js';
 import { applyHeroLevelUp } from './HeroProgressionSystem.js';
 import { normalizeTalentProgress } from './TalentSystem.js';
-import { MAGIC_SCHOOLS } from './MagicMasterySystem.js';
+import { MAGIC_SCHOOLS, MAX_MASTERY_LEVEL } from './MagicMasterySystem.js';
 import { createMonster } from './MonsterSystem.js';
 import { addItem, getItemCount, INVENTORY_PAGE_SIZE } from './InventorySystem.js';
 import { ALL_COOKING } from '../data/cooking.js';
@@ -24,7 +24,7 @@ import { getItem, ITEMS } from '../data/items.js';
 import { QUESTS } from './QuestSystem.js';
 
 export const TEST_HERO_LEVEL = 100;
-const MAX_MASTERY_LEVEL = 4;
+// MAX_MASTERY_LEVEL z MagicMasterySystem (6).
 const PROFESSION_LEVEL = 100;
 const PROFESSIONS = ['herbalism', 'alchemy', 'mining', 'fishing', 'cooking', 'smithing', 'crafting', 'diplomacy'];
 const STACK_QTY = 99;

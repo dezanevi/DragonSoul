@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
-import { REGIONS, isRegionUnlocked, ALL_REGIONS_OPEN_FOR_TESTING } from '../systems/RegionSystem.js';
+import { REGIONS, regionOpen } from '../systems/RegionSystem.js';
 import { loadWorldMap } from '../data/maps/index.js';
 import { TILE_SIZE, TILE_BY_CHAR } from '../data/tiles.js';
 import { CARD_PANEL, cardText, cardButton, drawCardFrame, cardCloseButton, uiTitle } from '../ui/fantasyCard.js';
@@ -318,7 +318,7 @@ export default class WorldMapScene extends Phaser.Scene {
     const labels = [];
     for (const p of placed) {
       const id = p.region.id;
-      const unlocked = ALL_REGIONS_OPEN_FOR_TESTING || isRegionUnlocked(this.state, id);
+      const unlocked = regionOpen(this.state, id) || id === current;
       const image = this.add.image(p.x, p.y, regionTexture(this, p.map)).setOrigin(0).setScale(PX_PER_TILE);
       if (!unlocked) image.setTint(0x777777);
       const isHere = id === current;
@@ -405,7 +405,6 @@ export default class WorldMapScene extends Phaser.Scene {
       legend.fillStyle(color, 1).fillCircle(x, ly + 12, 7);
       (cardText(this, x + 16, ly + 2, label, { size: 17, color: '#dbe6f3' }));
     });
-    if (ALL_REGIONS_OPEN_FOR_TESTING) cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 14, 'test: všechny regiony průchozí', { size: 17, color: '#dbe6f3', originX: 1, originY: 1, strokeThickness: 4 });
     cardText(this, AREA.x + 24, AREA.y + AREA.h - 14, 'Najeď na oblast – úrovně monster. Klikni – náhled oblasti.', { size: 18, color: '#fff2c8', originY: 1, strokeThickness: 4 });
     this.worldLayer = this.add.container(0, 0, this.children.list.filter((o) => !before.has(o)));
 

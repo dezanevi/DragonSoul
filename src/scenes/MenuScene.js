@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
+import { applyKarmaShade } from '../systems/KarmaShade.js';
 import { cardText, cardButton, uiWindow, uiTitle, nineImage, openCardModal, uiToast } from '../ui/fantasyCard.js';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
 import { tr, getLang } from '../i18n/lang.js';
@@ -21,6 +22,7 @@ export default class MenuScene extends Phaser.Scene {
   }
 
 create(data) {
+  applyKarmaShade(this.game, null); // v menu normální obraz
   const saved = SaveSystem.load();
   this.menuState = data?.state ?? saved ?? null;
 

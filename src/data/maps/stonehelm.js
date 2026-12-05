@@ -204,7 +204,17 @@ export const STONEHELM_MAP = {
     { id: 'stonehelm_healer', name: 'Dům ranhojičky', x: 49, y: 61, width: 3, height: 3, door: { x: 52, y: 62 }, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: -6, offsetY: -30 } },
     { id: 'stonehelm_warehouse', name: 'Řemeslná dílna', x: 60, y: 66, width: 4, height: 3, door: { x: 64, y: 68 }, sprite: { file: 'warehouse', scale: 1.5, flipX: true, offsetX: -26, offsetY: -10 } },
     { id: 'stonehelm_house', name: 'Dům starého horníka', x: 66, y: 67, width: 3, height: 3, door: { x: 68, y: 70 }, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 43, offsetY: 4 } },
-    { id: 'stonehelm_hut', name: 'Opuštěná chata', x: 101, y: 73, width: 3, height: 3, door: { x: 104, y: 74 }, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 3, offsetY: -30 } }
+    // Poustevna (ručně): poustevník Radomír naučí magii Země (data/magicTeachers.js).
+    { id: 'stonehelm_hermitage', name: 'Poustevna', x: 38, y: 47, width: 3, height: 3, door: { x: 41, y: 48 }, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 3, offsetY: -30 } },
+    { id: 'stonehelm_hut', name: 'Opuštěná chata', x: 101, y: 73, width: 3, height: 3, door: { x: 104, y: 74 }, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 3, offsetY: -30 } },
+    // Kulisové domy bez interiéru (dveře nemají – nejde do nich vstoupit).
+    { id: 'stonehelm_decor_house_1', name: 'Dům', x: 64, y: 56, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'stonehelm_decor_house_2', name: 'Dům', x: 45, y: 57, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'stonehelm_decor_house_3', name: 'Dům', x: 62, y: 51, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'stonehelm_decor_house_4', name: 'Dům', x: 49, y: 49, width: 3, height: 3, decor: true, sprite: { file: 'house-green', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'stonehelm_decor_house_5', name: 'Dům', x: 44, y: 65, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'stonehelm_decor_house_6', name: 'Dům', x: 54, y: 48, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'stonehelm_decor_house_7', name: 'Dům', x: 59, y: 71, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } }
   ],
   points: [],
   // Louky setkání podle plánu výskytu (src/data/regionEncounters.json), úroveň roste od vstupní brány.

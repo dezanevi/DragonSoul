@@ -6,6 +6,8 @@
 //
 // Znaky viz src/data/tiles.js (s písek, c krystalická půda – pole setkání, ~ voda, D molo, G brána,
 // P ostrovní portál).
+// Ručně (kostra příběhu úr. 58–65): jeskyně stoupenců na Mlžném ostrůvku (64,98) a na Astrálním ostrově (70,24)
+// i se skalním výběžkem – po novém spuštění tools/mystic-isles.mjs je dokreslit znovu.
 // Ostrůvky spojují ostrovní portály (islandPortals): z kteréhokoli portálu se jde přenést na jiný.
 
 // Skupina žil: skála na poli (x, y) a kolem ní 4 naleziště téhož druhu (S, J, Z, V).
@@ -36,10 +38,10 @@ export const MYSTIC_ISLES_MAP = {
     'sssssssss~~~~~~~~ccccccccccccccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ccccc~~~~~~~~~~~~~~~~~~~~~~~cccc~~~~~~~~~~~',
     'sssssssss~~~~~~~cccccccccccccccccc~~~~~~~~~~~~~~~~~~~~~~~~ccccccccccccccccccc~~~~~~~~~~~~~~~~~~~ccccccccc~~~~~~~~~',
     'sssssssss~~~~~~cccccccccPccccccccc~~~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccc~~~~~~~~~~~~~~~~cccccccccccc~~~~~~~~',
-    'sssssssss~~~~~~ccccccccccccccccccc~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccc~~~~~~~~~~~~~~~~ccccccccccccc~~~~~~~',
-    'sssssssss~~~~~~cccccccccccccccccc~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccccc~~~~~~~~~~~~~~~ccccccccccccc~~~~~~~',
-    'sssssssss~~~~~~cccccccccccccccccc~~~~~~~~~~~~~~~~~~cccccccccccccccccccccccccccc~~~~~~~~~~~~~~cccccccccccccc~~~~~~~',
-    'ssssssss~~~~~~~cccccccccccccccccc~~~~~~~~~~~~~~~~~~cccccccccccccccccccccccccccc~~~~~~~~~~~~~~cccccccccccccc~~~~~~~',
+    'sssssssss~~~~~~ccccccccccccccccccc~~~~~~~~~~~~~~~~~~~cccccccccccccccc^^ccccccc~~~~~~~~~~~~~~~~ccccccccccccc~~~~~~~',
+    'sssssssss~~~~~~cccccccccccccccccc~~~~~~~~~~~~~~~~~~~cccccccccccccccc^^^cccccccc~~~~~~~~~~~~~~~ccccccccccccc~~~~~~~',
+    'sssssssss~~~~~~cccccccccccccccccc~~~~~~~~~~~~~~~~~~cccccccccccccccc^^^ccccccccc~~~~~~~~~~~~~~cccccccccccccc~~~~~~~',
+    'ssssssss~~~~~~~cccccccccccccccccc~~~~~~~~~~~~~~~~~~cccccccccccccccc^^cCcccccccc~~~~~~~~~~~~~~cccccccccccccc~~~~~~~',
     'ssssssss~~~~~~~ccccccccccccccccc~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccccccc~~~~~~~~~~~~~cccccccPccccccc~~~~~~~',
     'ssssssss~~~~~~~cccccccccccccccc~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccccccc~~~~~~~~~~~~~ccccccccccccccc~~~~~~~',
     'sssssss~~~~~~~~cccccccccccccc~~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccccccc~~~~~~~~~~~~~~ccccccccccccccc~~~~~~~',
@@ -110,10 +112,10 @@ export const MYSTIC_ISLES_MAP = {
     'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
     'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
     'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ccccccccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
-    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
-    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
-    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~cccccccccccccccccccccccccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
-    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ccccccccccccccccccccccccccccc~~~~~~~~~~~~~~~~~~~~~ccccc~~~~~~~~~~~~~~~~~',
+    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ccccccccccccccccc^^cccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~cccccccccccccccccc^^^cccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~cccccccccccccccccc^^^ccccccc~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~',
+    'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ccccccccccccccccccc^^cCcccccc~~~~~~~~~~~~~~~~~~~~~ccccc~~~~~~~~~~~~~~~~~',
     'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~cccccccccccccccccccccccccccccc~~~~~~~~~~~~~~~~~~cccccccccc~~~~~~~~~~~~~~',
     'sssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~cccccccccccccccPcccccccccccccc~~~~~~~~~~~~~~~~~cccccccccccc~~~~~~~~~~~~~',
     'ssssssssssss~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~cccccccccccccccccccccccccccccc~~~~~~~~~~~~~~~~~ccccccccccccc~~~~~~~~~~~~',
@@ -157,7 +159,17 @@ export const MYSTIC_ISLES_MAP = {
     { x: 64, y: 29, name: 'Astrální ostrov', zone: 'mystic_isle_7' },
     { x: 99, y: 25, name: 'Hvězdná zahrada', zone: 'mystic_isle_8' }
   ],
-  buildings: [],
+  // Kulisové domy bez interiéru: rybářská osada na pobřeží a chýše poustevníků na ostrovech.
+  buildings: [
+    { id: 'mystic_decor_house_1', name: 'Dům', x: 8, y: 103, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'mystic_decor_house_2', name: 'Dům', x: 8, y: 98, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'mystic_decor_house_3', name: 'Dům', x: 51, y: 100, width: 3, height: 3, decor: true, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'mystic_decor_house_4', name: 'Dům', x: 46, y: 101, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'mystic_decor_house_5', name: 'Dům', x: 39, y: 54, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'mystic_decor_house_6', name: 'Dům', x: 58, y: 31, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'mystic_decor_house_7', name: 'Dům', x: 58, y: 26, width: 3, height: 3, decor: true, sprite: { file: 'house-green', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'mystic_decor_house_8', name: 'Dům', x: 82, y: 61, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } }
+  ],
   decor: [
     ['oreRock', 65, 80, 'N30'],
     ['oreRock', 93, 102, 'N30'],

@@ -88,13 +88,17 @@ export function applyStatusEffect(target, effect, source = null) {
     (entry) => entry.id === effect.id
   );
 
+  // damage = pevné poškození za tah (Rozžhavený uhlík); jinak procento z max. HP.
+  const fixedDamage = Math.max(0, Math.floor(Number(effect.damage) || 0));
   if (existing) {
     // Efekt se nesčítá; jeho trvání se obnoví nejméně na stanovenou dobu.
     existing.remaining = Math.max(existing.remaining, duration);
+    if (fixedDamage > (existing.damage ?? 0)) existing.damage = fixedDamage;
   } else {
     target.statusEffects.push({
       id: effect.id,
-      remaining: duration
+      remaining: duration,
+      ...(fixedDamage ? { damage: fixedDamage } : {})
     });
   }
 
@@ -124,10 +128,9 @@ export function processStatusEffects(unit) {
       effect.id === 'bleed'
     ) {
       const damageRate = effect.id === 'bleed' ? 0.04 : 0.06;
-      const damage = Math.max(
-        1,
-        Math.ceil(unit.maxHp * damageRate)
-      );
+      const damage = effect.damage
+        ? effect.damage
+        : Math.max(1, Math.ceil(unit.maxHp * damageRate));
 
       unit.hp = Math.max(0, unit.hp - damage);
 

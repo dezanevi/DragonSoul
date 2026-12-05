@@ -146,8 +146,8 @@ export const TALENT_TREES = [
       {
         name: 'Užitková magie',
         talents: [
-          { id: 'stone_paths', name: 'Mistr kamenných cest', text: '1. hodnost: teleport k nejbližšímu aktivovanému magickému kameni; další hodnosti −5 % ceny teleportu (nejvýš −20 %).', effect: { teleportCostReduction: 0.05 }, needsSystem: 'magické kameny a teleport' },
-          { id: 'traveler_thrift', name: 'Úspora pro cestovatele', text: 'Cena užitkových kouzel (např. teleportu) −2 % za hodnost (nejvýš −10 %, nikdy pod 1 MP).', effect: { utilityCostReduction: 0.02 }, needsSystem: 'užitková kouzla' }
+          { id: 'stone_paths', name: 'Přemístění', text: 'Každá hodnost = 1 vlastní magický kámen. V Knize kouzel (Teleport) ho postavíš tam, kde stojíš (10× Křišťálový střep), pojmenuješ a pak se k němu kdykoli přeneseš.' },
+          { id: 'traveler_thrift', name: 'Úspora pro cestovatele', text: 'Teleport: 10 % za hodnost, že se Soul Crystal nespotřebuje (nejvýš 50 %).', effect: { utilityCostReduction: 0.1 } }
         ]
       },
       {

@@ -1,5 +1,5 @@
 import { SKILL_XP_RATE } from '../data/skillXp.js';
-import { unlockMagicSchool } from './MagicMasterySystem.js';
+import { raiseLightDark, lightDarkLevelFromStory } from './MagicMasterySystem.js';
 import { getItemCount, removeItem, addItem } from './InventorySystem.js';
 import { addAlchemyXp, normalizeAlchemy } from './AlchemySystem.js';
 import { grantQuestXp, addDiplomacyXp } from './DiplomacySystem.js';
@@ -10,12 +10,14 @@ import { addMiningXp, normalizeMining } from './MiningSystem.js';
 import { addCookingXp, normalizeCooking } from './CookingSystem.js';
 import { addCraftingXp, normalizeCrafting } from './CraftingSystem.js';
 import { addHeroExp } from './HeroProgressionSystem.js';
-import { unlockRegion } from './RegionSystem.js';
+import { unlockRegion, setQuestDefeatedCheck } from './RegionSystem.js';
 import { getItem } from '../data/items.js';
 import { questCounter } from './QuestCounters.js';
 import { CRAFT_QUESTS } from '../data/craftQuests.js';
 import { STORY_SIDE_QUESTS } from '../data/verdantQuests.js';
 import { MOUNTAIN_QUESTS } from '../data/mountainQuests.js';
+import { LEVEL_QUESTS } from '../data/levelQuests.js';
+import { ACT_TWO_QUESTS } from '../data/actTwoQuests.js';
 import { FISH } from '../data/fishing.js';
 import { HERB_SITES } from '../data/herbalism.js';
 import { tr } from '../i18n/lang.js';
@@ -58,14 +60,8 @@ const ownedMonsters = (state) => [...(state?.party ?? []), ...(state?.monsterSto
 const trainingSpent = (state) => ownedMonsters(state).reduce((sum, m) =>
   sum + Object.values(m?.trainingPoints ?? {}).reduce((a, v) => a + (Number(v) || 0), 0), 0);
 const spellsCast = (state) => Number(state?.flags?.spellsCast) || 0;
-const airMastery = (state) => state?.magicMastery?.air ?? { level: 0, exp: 0 };
 const setBase = (state, questId, value) => { state.questBase ??= {}; state.questBase[questId] = value; };
 const sinceBase = (state, questId, value) => value - (Number(state?.questBase?.[questId]) || 0);
-
-// Druhý živel (odměna úkolu Druhá škola) – hráč si vybere u Mága. Světlo v nabídce není:
-// probudí se příběhem po souboji s orčím válečníkem (BattleScene.winBattle).
-// Stín (dark) se na začátku vybrat nedá – přidá se později po příběhovém úkolu (zatím neurčeno).
-export const SECOND_SCHOOL_OPTIONS = ['fire', 'water', 'earth'];
 
 export const QUEST_STATUS = {
   notStarted: 'notStarted',
@@ -104,7 +100,7 @@ export const QUESTS = {
     reward: '30 zlata a 30 XP hrdiny navíc.', // cestu do Verdant Forest povolí Mág (Slova umírajícího)
     // Starosta úkol nabídne až po základních úkolech (seznam Demo, úkoly 1–9).
     requires: ['greenvale_mage_intro', 'greenvale_visit_healer', 'greenvale_healer_herbs', 'greenvale_first_hunt',
-      'greenvale_new_companion', 'greenvale_training', 'greenvale_spell_song', 'greenvale_second_school'],
+      'greenvale_new_companion', 'greenvale_training', 'greenvale_spell_song'],
     rewardGold: 30,
     rewardXp: { prof: 'hero', amount: 30 },
     region: 'Greenvale',
@@ -373,40 +369,9 @@ export const QUESTS = {
       offer: ['Vítr tě poslouchá, jen ho musíš zavolat. V příštím souboji použij kouzlo – tlačítko Kouzla. Mana se obnoví odpočinkem.'],
       active: ['Kouzla v souboji, na nepřítele. Pak přijď.'],
       ready: ['Cítil jsem to až sem. Vzduch tě přijal.'],
-      done: ['Hvězdy prozradí mnohé. Další školy magie tě naučím, až na to budeš připraven.']
+      done: ['Hvězdy prozradí mnohé. Další živly tě naučí jiní – Vodu starý rybář Ota ve Verdant Forest, Zemi poustevník ve Stonehelmu a Oheň jeden starý muž v karavanním hostinci v Sandwraithu.']
     }
   },
-  // 9 – Mág: Vzduch na 2. úroveň mistrovství, pak volba druhé školy magie.
-  greenvale_second_school: {
-    id: 'greenvale_second_school',
-    title: 'Druhá škola',
-    brief: 'Zvládni magii Vzduchu na 2. úroveň mistrovství a vyber si u Mága druhý živel.',
-    giver: 'Mág v Hvězdárně',
-    description: 'Mág tě naučí druhou školu magie, až zvládneš první. Mistrovství roste každým sesláním kouzla.',
-    objective: 'Vzduch na 2. úroveň mistrovství.',
-    objectiveText: (state) => {
-      const air = airMastery(state);
-      return (Number(air.level) || 0) >= 2 ? 'Vzduch má 2. úroveň mistrovství.' : tr('Sesílej kouzla Vzduchu v soubojích: mistrovství {exp}/40 XP do 2. úrovně.', { exp: Number(air.exp) || 0 });
-    },
-    returnTo: 'Vrať se za Mágem do Hvězdárny a vyber si druhý živel.',
-    reward: '25 zlata a druhá škola magie podle tvé volby.',
-    region: 'Greenvale',
-    requires: ['greenvale_spell_song'],
-    rewardGold: 25,
-    objectiveCheck: (state) => (Number(airMastery(state).level) || 0) >= 2,
-    // Ukazatel v HUD: XP mistrovství Vzduchu do 2. úrovně (po jejím dosažení plný).
-    progress: (state) => ({ have: (Number(airMastery(state).level) || 0) >= 2 ? 40 : Number(airMastery(state).exp) || 0, need: 40, unit: 'XP' }),
-    giverTarget: { type: 'building', id: 'greenvale_observatory', label: 'Hvězdárna' },
-    objectiveTarget: { type: 'meadow', label: 'Louka' },
-    flags: { accepted: 'secondSchoolAccepted', objective: 'secondSchoolReady', completed: 'secondSchoolDone' },
-    dialog: {
-      offer: ['Jeden živel je začátek. Až zvládneš Vzduch na druhou úroveň mistrovství, naučím tě další – oheň, vodu, nebo zemi. Vybereš si sám.'],
-      active: ['Každé kouzlo Vzduchu tě posune. Mistrovství uvidíš v Knize kouzel.'],
-      ready: ['Vzduch tě poslouchá. Je čas vybrat druhý živel.'],
-      done: ['Dva živly v jedné ruce. Pamatuj, že každý se hodí na jiného protivníka.']
-    }
-  },
-
   // Po Orčí hrozbě (zadá se sám, nejde odmítnout): umírající ork mluvil o Pánovi a světle, starosta
   // pošle hrdinu za Mágem. Mág vypráví historii draků a teprve on povolí cestu do Verdant Forest.
   greenvale_mage_history: {
@@ -438,6 +403,8 @@ export const QUESTS = {
         'Než temný drak padl, vložil svou moc do krystalů duše. Tvůj střep je jeden z nich. Kdysi krotil každý, kdo takový střep měl. Dnes je skoro všechny drží jeho stoupenci – a ten ork byl jedním z nich.',
         'Pamatuješ na proroctví, o kterém jsem ti říkal? Stoupenci ho znají taky. A teď vědí, že se v tobě probudilo světlo.',
         'Proč jdou právě po tobě, to pořád nevím. Kvůli jednomu střepu by tolik neriskovali.',
+        { emote: 'Mág ztiší hlas.', text: 'A ještě něco. Kde se probudí světlo, tam se probudí i jeho stín. Cítíš ho v sobě, že? Temnou magii.' },
+        'Je silná – silnější než cokoli, co jsem tě naučil. Ale každé její použití ti vezme kus duše. A tvoje monstra to ucítí první. Nepoužívej ji, jestli nemusíš.',
         { emote: 'Mág se podívá ustaraně.', text: 'V okolí se pohybuje víc stoupenců, než jsem myslel. Cítím je – a nelíbí se mi to.' },
         'Ve Verdant Forest prý mizí lovci. Zaslechl jsem to od obchodníků – a od Jeskynního úkrytu na severovýchodě stoupá kouř. Zastav se v Hostinci U Zeleného hvozdu, tam budou vědět víc.',
         { emote: 'Mág mluví klidně, ale prsty mu nervózně bubnují o desku stolu.', text: 'Jestli tam jsou stoupenci, přines mi jejich rozkazy. Musíme vědět, co hledají a kdo je poslal.' },
@@ -500,14 +467,18 @@ export const QUESTS = {
   ...STORY_SIDE_QUESTS,
 
   // ------------------------------------------------ příběh úr. 25–40: Stonehelm a Sandwraith (data/mountainQuests.js)
-  ...MOUNTAIN_QUESTS
+  ...MOUNTAIN_QUESTS,
+  ...LEVEL_QUESTS,
+
+  // ------------------------------------------------ příběh úr. 40–70: Skyreach, Mystic Isles, Shadow Realm (data/actTwoQuests.js)
+  ...ACT_TWO_QUESTS
 };
 
 // ------------------------------------------------ hlavní příběh × vedlejší úkoly
 // Hlavní linka = poslední příběhový úkol (MAIN_STORY_END) a všechno, co je k němu nutné:
 // úkoly z `requires` a úkoly, po kterých se zadá jako `followUp`. Nový příběhový úkol stačí
 // přidat na konec řetězu a přepsat MAIN_STORY_END. Ručně jde úkol zařadit polem `main: true/false`.
-export const MAIN_STORY_END = ['sandwraith_report'];
+export const MAIN_STORY_END = ['sr_death_knight'];
 const MAIN_QUESTS = (() => {
   const before = {};
   for (const q of Object.values(QUESTS)) if (q.followUp) (before[q.followUp] ??= []).push(q.id);
@@ -538,6 +509,8 @@ export const goalHave = (state, questId, goal) => {
     const later = QUESTS[questId]?.goals?.find((g) => g.key === goal.doneWith);
     if (later && rawGoalHave(state, questId, later.key) >= later.need) return goal.need;
   }
+  // handIn: předmět se odevzdává – počítá se jen to, co má hráč u sebe (prodaný tonik nestačí).
+  if (goal.handIn) return Math.min(have, getItemCount(state, goal.handIn));
   return have;
 };
 const goalsMet = (state, quest) => quest.goals.every((g) => goalHave(state, quest.id, g) >= g.need);
@@ -592,6 +565,7 @@ export function questNeededItems(state) {
     if (status !== QUEST_STATUS.active && status !== QUEST_STATUS.ready) continue;
     if (quest.deliver) ids.add(quest.deliver.id);
     if (quest.objectiveItem) ids.add(quest.objectiveItem.id);
+    for (const goal of quest.goals ?? []) if (goal.handIn) ids.add(goal.handIn);
     if (status === QUEST_STATUS.active) for (const step of quest.steps ?? []) if (step.item) ids.add(step.item);
     if (status === QUEST_STATUS.active && quest.goals) for (const need of currentQuestGoal(state, quest.id)?.needs ?? []) for (const id of need.anyOf ?? [need.item]) ids.add(id);
   }
@@ -758,11 +732,17 @@ export function assignFollowUpQuests(state) {
   // Navazující úkol (followUp), který se v nějaké hře nezadal (např. hotový předchozí úkol).
   for (const quest of Object.values(QUESTS)) {
     const next = quest.followUp && QUESTS[quest.followUp];
-    if (!next || !state.flags[quest.flags.completed] || getQuestStatus(state, next.id) !== QUEST_STATUS.notStarted) continue;
+    if (!next || !state.flags[quest.flags.completed] || getQuestStatus(state, next.id) !== QUEST_STATUS.notStarted || !followUpReady(state, quest)) continue;
     acceptQuest(state, next.id);
     added.push(next);
   }
   return added;
+}
+
+// waitRequiresFollowUp (tři sluje ve Skyreach): navazující úkol až po všech úkolech z jeho requires.
+function followUpReady(state, quest) {
+  if (!quest.waitRequiresFollowUp) return true;
+  return (QUESTS[quest.followUp]?.requires ?? []).every((id) => state.flags?.[QUESTS[id]?.flags.completed]);
 }
 
 export function markQuestObjective(state, questId) {
@@ -777,6 +757,7 @@ export function completeQuest(state, questId) {
   state.flags[quest.flags.completed] = true;
   if (state.trackedQuest === questId) state.trackedQuest = null; // dokončený úkol se přestane sledovat
   if (quest.deliver) removeItem(state, quest.deliver.id, quest.deliver.qty); // odevzdaný výrobek
+  for (const goal of quest.goals ?? []) if (goal.handIn) removeItem(state, goal.handIn, Math.min(goal.need, getItemCount(state, goal.handIn))); // odevzdané výrobky a suroviny
   if (quest.mageCrystal) { // zbylé Mágovy krystaly si Mág vezme zpět
     const left = getItemCount(state, 'mage_crystal');
     if (left > 0) removeItem(state, 'mage_crystal', left);
@@ -800,29 +781,34 @@ export function completeQuest(state, questId) {
   if (questId === 'greenvale_cave_slime') assignFollowUpQuests(state);
   if (questId === 'greenvale_mage_history') { unlockRegion(state, 'Verdant Forest'); assignFollowUpQuests(state); }
   // Navazující úkol se zadá sám (např. Bedna ze zátoky → Pašeráci duší u starosty).
-  if (quest.followUp && QUESTS[quest.followUp] && getQuestStatus(state, quest.followUp) === QUEST_STATUS.notStarted) acceptQuest(state, quest.followUp);
+  if (quest.followUp && QUESTS[quest.followUp] && getQuestStatus(state, quest.followUp) === QUEST_STATUS.notStarted && followUpReady(state, quest)) acceptQuest(state, quest.followUp);
   // Druhá škola: živel si hráč vybere u Mága (chooseSecondSchool).
-  if (questId === 'greenvale_second_school') state.flags.secondSchoolPending = true;
 }
 
-// Pasivní úkoly (Zápisky krotitele): splněné se dokončí a odmění samy. Vrací dokončené úkoly.
+// Pasivní úkoly (Zápisky krotitele) a autoComplete (příběh úr. 40–70 bez cesty zpět): splněné se dokončí a odmění samy. Vrací dokončené úkoly.
 export function completePassiveQuests(state) {
   recountCraftedOnlyGoals(state);
   assignFollowUpQuests(state); // starší hry: pasivní úkol se zadá i bez návštěvy Mága
   const done = [];
   for (const quest of Object.values(QUESTS)) {
-    if (!quest.passive || getQuestStatus(state, quest.id) !== QUEST_STATUS.ready) continue;
+    if (!(quest.passive || quest.autoComplete) || getQuestStatus(state, quest.id) !== QUEST_STATUS.ready) continue;
     completeQuest(state, quest.id);
     done.push(quest);
   }
   return done;
 }
 
-// Odměna úkolu Druhá škola: odemkne zvolenou školu magie.
-export function chooseSecondSchool(state, school) {
-  if (!state?.flags?.secondSchoolPending || !SECOND_SCHOOL_OPTIONS.includes(school)) return null;
-  state.flags.secondSchoolPending = false;
-  return unlockMagicSchool(state, school);
+// Světlo a Temná magie: úroveň podle příběhových soubojů (orčí válečník, tábor stoupenců,
+// Opuštěný důl, Rytíř smrti). Událost platí, jakmile je souboj vyhraný (úkol k odevzdání nebo
+// hotový). Vrací { level, before, added } – added = nově naučená kouzla.
+// Zámky oblastí (RegionSystem): souboj se stoupenci je vyhraný, když je úkol připravený k odevzdání nebo hotový.
+setQuestDefeatedCheck((state, questId) => [QUEST_STATUS.ready, QUEST_STATUS.done].includes(getQuestStatus(state, questId)));
+
+export function syncLightDarkFromStory(state) {
+  const before = Number(state?.magicMastery?.light?.level) || 0;
+  const level = lightDarkLevelFromStory(state, (id) => [QUEST_STATUS.ready, QUEST_STATUS.done].includes(getQuestStatus(state, id)));
+  const added = level > 0 ? raiseLightDark(state, level, { exact: true }) : [];
+  return { level: Number(state?.magicMastery?.light?.level) || level, before, added };
 }
 
 // Úkol jde přijmout až po úkolech v requires (např. další část řemeslné linie, Orčí hrozba

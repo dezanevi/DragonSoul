@@ -19,7 +19,7 @@ const REGION_RECIPES = {
   'Stonehelm Range': { size: REGION_SIZE, base: 'g', feats: [['^', 0.22, 0.9], ['R', 0.08, 0.3], ['S', 0.05, 0.6]], edge: '^', cave: true },
   Frostlands: { size: REGION_SIZE, base: '*', feats: [['S', 0.12, 0.75], ['R', 0.04, 0.2], ['~', 0.08, 0.95]], edge: '~' },
   'Skyreach Citadel': { size: REGION_SIZE, base: '.', zone: ',', zoneShare: 0.5, feats: [['T', 0.06, 0.6], ['R', 0.03, 0.2]], edge: '^', citadel: true },
-  'Shadow Realm': { size: REGION_SIZE, base: 'd', feats: [['T', 0.1, 0.7], ['R', 0.06, 0.3], ['^', 0.08, 0.9]], edge: '^' },
+  'Shadow Realm': { size: REGION_SIZE, base: 'd', feats: [['T', 0.1, 0.7], ['R', 0.06, 0.3], ['^', 0.08, 0.9]], edge: '^', cave: true, houses: 0x8f7fa3 }, // jeskyně Rytíře smrti (příběh úr. 70); houses = kulisové domy na parcelách (barva tónu)
   "Dragon's Nest": { size: REGION_SIZE, base: 'a', feats: [['L', 0.14, 0.9], ['R', 0.08, 0.3], ['^', 0.08, 0.9]], edge: '^' },
   'Sandwraith Wastes': { size: REGION_SIZE, base: 's', feats: [['R', 0.06, 0.3], ['#', 0.04, 0.9], ['~', 0.03, 0.95], ['T', 0.02, 0.8]], edge: '^' },
   'Azure Coast': { size: REGION_SIZE, base: '.', zone: ',', zoneShare: 0.35, feats: [['T', 0.1, 0.7], ['R', 0.03, 0.2]], edge: '~', coast: true },
@@ -210,7 +210,9 @@ export function generateRegionMap(regionId, neighborExits = () => []) {
     spawn: { x: cx, y: cy },
     towns: [town],
     npcs,
-    buildings: [],
+    // Kulisové domy bez interiéru na stavebních parcelách (recipe.houses = barevný tón obrázku).
+    buildings: recipe.houses ? plots.map((plot, i) => ({ id: `${regionId.toLowerCase().replace(/\W+/g, '-')}_decor_house_${i + 1}`, name: 'Dům', x: plot.x, y: plot.y, width: 3, height: 3, decor: true,
+      sprite: { file: ['house-thatch', 'house-red', 'house-blue', 'house-green'][i % 4], scale: 1.5, flipX: i % 2 === 1, offsetX: 0, offsetY: 0, tint: recipe.houses } })) : [],
     decor: [],
     points: [],
     exits,

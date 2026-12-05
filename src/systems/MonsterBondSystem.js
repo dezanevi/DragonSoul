@@ -22,7 +22,9 @@ export function getBondLevel(value) {
   return BOND_LEVELS[0].name;
 }
 
-export function changeMonsterBond(monster, amount, reason = '') {
+// options.breakSoulbound: pokles platí i pro Soulbound (Temná magie) – monstrum pak ztratí
+// Bond schopnost, ale až po souboji (BattleScene → forgetBondSkills).
+export function changeMonsterBond(monster, amount, reason = '', { breakSoulbound = false } = {}) {
   if (!monster) {
     return {
       oldValue: 0,
@@ -35,8 +37,8 @@ export function changeMonsterBond(monster, amount, reason = '') {
   const oldValue = Math.max(0, Math.min(100, Number(monster.bond) || 0));
   const oldLevel = getBondLevel(oldValue);
 
-  // Soulbound (100) je trvalý: prohra ani omdlení důvěru už nesníží.
-  if (oldValue >= 100) {
+  // Soulbound (100) je trvalý: prohra ani omdlení důvěru už nesníží – jen Temná magie.
+  if (oldValue >= 100 && !(breakSoulbound && amount < 0)) {
     monster.bond = 100;
     return { oldValue, newValue: 100, oldLevel, newLevel: oldLevel, levelUp: false, bondSkillResult: null };
   }

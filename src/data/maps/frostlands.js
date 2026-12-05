@@ -158,7 +158,16 @@ export const FROSTLANDS_MAP = {
     { id: 'frostlands_stall', name: 'Stánek s kožešinami', x: 63, y: 49, width: 3, height: 2, door: { x: 66, y: 50 }, sprite: { file: 'stall-pots', scale: 1.3, flipX: true, offsetX: 10, offsetY: -3 } },
     { id: 'frostlands_healer', name: 'Dům léčitelky', x: 54, y: 54, width: 3, height: 3, door: { x: 57, y: 56 }, sprite: { file: 'house-blue', scale: 1.5, flipX: false, offsetX: -56, offsetY: 1 } },
     { id: 'frostlands_lodge', name: 'Chata lovce kožešin', x: 61, y: 53, width: 3, height: 3, door: { x: 63, y: 56 }, sprite: { file: 'hunter-lodge', scale: 1.5, flipX: true, offsetX: 23, offsetY: 2 } },
-    { id: 'frostlands_smithy', name: 'Severní kovárna', x: 65, y: 52, width: 3, height: 3, door: { x: 68, y: 54 }, sprite: { file: 'smithy', scale: 1.3, flipX: false, offsetX: -28, offsetY: 17 } }
+    { id: 'frostlands_smithy', name: 'Severní kovárna', x: 65, y: 52, width: 3, height: 3, door: { x: 68, y: 54 }, sprite: { file: 'smithy', scale: 1.3, flipX: false, offsetX: -28, offsetY: 17 } },
+    // Kulisové domy bez interiéru (dveře nemají – nejde do nich vstoupit).
+    { id: 'frostlands_decor_house_1', name: 'Dům', x: 62, y: 60, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'frostlands_decor_house_2', name: 'Dům', x: 50, y: 56, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'frostlands_decor_house_3', name: 'Dům', x: 67, y: 46, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'frostlands_decor_house_4', name: 'Dům', x: 67, y: 58, width: 3, height: 3, decor: true, sprite: { file: 'house-green', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'frostlands_decor_house_5', name: 'Dům', x: 49, y: 51, width: 3, height: 3, decor: true, sprite: { file: 'house-thatch', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'frostlands_decor_house_6', name: 'Dům', x: 71, y: 53, width: 3, height: 3, decor: true, sprite: { file: 'house-blue', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } },
+    { id: 'frostlands_decor_house_7', name: 'Dům', x: 52, y: 41, width: 3, height: 3, decor: true, sprite: { file: 'house-red', scale: 1.5, flipX: false, offsetX: 0, offsetY: 0 } },
+    { id: 'frostlands_decor_house_8', name: 'Dům', x: 56, y: 64, width: 3, height: 3, decor: true, sprite: { file: 'house-green', scale: 1.5, flipX: true, offsetX: 0, offsetY: 0 } }
   ],
   points: [],
   // Louky setkání podle plánu výskytu (src/data/regionEncounters.json), úroveň roste od vstupní brány.

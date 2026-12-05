@@ -139,6 +139,11 @@ const SITE_ROWS = [
   ['H35', 'Žhavá rokle', "Dragon's Nest", 'volcanic', 'dragon_fern', 'fire_sage'],
   ['H36', 'Popel fénixe', "Dragon's Nest", 'volcanic', 'phoenix_bloom', 'dragon_fern'],
   ['H37', 'Prastará svatyně', "Dragon's Nest", 'ancient', 'elder_tree_bud', 'blood_thorn'],
+  // Lesní mýtiny v Greenvale – Svítící list (do receptů na úrovni Greenvale).
+  ['H38', 'Lesní mýtina', 'Greenvale', 'forest', 'mat_svitici_list', 'forest_sage'],
+  ['H39', 'Lesní mýtina', 'Greenvale', 'forest', 'mat_svitici_list', 'forest_sage'],
+  ['H40', 'Lesní mýtina', 'Greenvale', 'forest', 'mat_svitici_list', 'forest_sage'],
+  ['H41', 'Lesní mýtina', 'Greenvale', 'forest', 'mat_svitici_list', 'forest_sage'],
   // Záhony statku: kultivované, obnova 10 min, bez vedlejších a vzácných nálezů, poloviční XP.
   ['Z01', 'Záhon statku – Léčivé byliny', 'Greenvale', 'cultivated', 'healing_herbs', null],
   ['Z02', 'Záhon statku – Čistící byliny', 'Greenvale', 'cultivated', 'cleansing_herbs', null],

@@ -5,8 +5,14 @@ import { EN_ITEM_NAMES } from './en-items.js';
 import { EN_UI } from './en-ui.js';
 import { EN_WORLD } from './en-world.js';
 import { EN_HERO } from './en-hero.js';
+import { EN_MAGIC } from './en-magic.js';
+import { EN_LEVEL_QUESTS } from './en-level-quests.js';
+import { EN_ACT_TWO } from '../data/actTwoQuests.js';
 
 export const EN = {
+  ...EN_MAGIC,
+  ...EN_LEVEL_QUESTS,
+  ...EN_ACT_TWO,
   ...EN_HERO,
   ...EN_WORLD,
   ...EN_ITEM_NAMES,
@@ -107,6 +113,7 @@ export const EN = {
   'Vzduch': 'Air',
   'Světlo': 'Light',
   'Temnota': 'Darkness',
+  'Temná magie': 'Dark magic',
   'Zlato': 'Gold',
   'Oblast': 'Region',
   'Magické kameny': 'Magic stones',

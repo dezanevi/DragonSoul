@@ -125,15 +125,15 @@ export const GREENVALE_MAP = {
     '~^^TSTTTSTTTTSTTSST.::::.STTTSST^STSSTTSSTSTSTTSTS..::::..............###:::::....::::..^~~~~~~~~~~~~~~~~^^STTTST^',
     '^^^STTTTTTTTSRSTTS..:::,.TTTTSSTTSSSTSRTTSTSSTTTTT.:::::......T.......##############:::.^^^^~~~~~~~~~~~~^^TTTTTTT^',
     '^^^TTS,,,,TTSTSSS..:::,,,,TSTSTSSSTTSSTSTSSSTSRTTT..::::...............#############::::.TS^~~~~~~~~~~~^^TSSTTTST^',
-    '^^TTT,,,,,,,TTST..::::,,,,STRTTSTSTSSSSSSTSTSSSTSRS.::::::...............:.......S#####:...^^^^~~~~~~^^^TTSTTSTTS^',
-    '^^TS,,,,,,,,TTR..::::,,,,,,,TTSSTSSSTTSTSSSTTSSSTTT.::::.gggggggggggggggg:gggggRgS########..TS^^^^^^^^TTTSRSSSTTS^',
-    '^^ST,,,,,,,,ST..::::,,,,,,,,SSTTSRTRTTRTT^^TST.SSTS...::.ggggggggggggggggggggggRgTS..######...STSSTTSSSSRTTTTSTTT^',
-    '^^TT,,,,,,,,S..::::,,,,,,,,,SSTSSTSSSSTTTT^^T...TTTSS.::.gggggggggggggggggggggg^^^^^^..:#####..SSSSRSTSSSSSTSSSTR^',
-    '^^S,,,,,,,,,..::::,,,,,,,,,,TTTTTSSSTSTSTST^^............gggggggggggggggggggggg^^^~~^R.::#####..TSRTSTSSTTTTSTTTT^',
-    '^^^,,,,,,,,,:::::::::,,,,,,,SRTSRTTSTSRRTTT^^^^.TSSST^^^^^ggggggggRgggggggggggg^^~~~^S.....####...TTTSRSTSSTSSTTT^',
+    '^^TTT,,,,,,,TTST..::::,,,,STRTTSTSTSSSSSSTSTSSSTSRS.::::::RRRRRRRRRRRRRRR:RRRRRRRS#####:...^^^^~~~~~~^^^TTSTTSTTS^',
+    '^^TS,,,,,,,,TTR..::::,,,,,,,TTSSTSSSTTSTSSSTTSSSTTT.::::Rgggggggggggggggg:gggggRgS########..TS^^^^^^^^TTTSRSSSTTS^',
+    '^^ST,,,,,,,,ST..::::,,,,,,,,SSTTSRTRTTRTT^^TST.SSTS...::RggggggggggggggggggggggRgTS..######...STSSTTSSSSRTTTTSTTT^',
+    '^^TT,,,,,,,,S..::::,,,,,,,,,SSTSSTSSSSTTTT^^T...TTTSS.::Rgggggggggggggggggggggg^^^^^^..:#####..SSSSRSTSSSSSTSSSTR^',
+    '^^S,,,,,,,,,..::::,,,,,,,,,,TTTTTSSSTSTSTST^^...........Rgggggggggggggggggggggg^^^~~^R.::#####..TSRTSTSSTTTTSTTTT^',
+    '^^^,,,,,,,,,:::::::::,,,,,,,SRTSRTTSTSRRTTT^^^^.TSSST^^^^^ggggggggggggggggggggg^^~~~^S.....####...TTTSRSTSSTSSTTT^',
     '^^^,,,,,,,,,::::::::::,,,,,STSTTTSSTTSSTTSS^~~^^STTT^^^^^^^gggRgggggggggggggggR^~~~~^TSSTT..#####..TTSTSRSTSTTTSS^',
     '^^S,,,,,,,,:::.....::::,,,,STRSSSSSSTTTTTST^~~~^^^^^^~~~^^^^RR^^^gggggggggggggR^~~~~^STSTTS..#####...TSTTTTTTTSTR^',
-    '^^TT,,,,,,::...SSS..::::,,.SSSSSSSTTSTTSSTS^^~~~^^~~~~~~~^^^^^^^^^ggRRggRggggR^^~~~~^SSTTTSS...#####..STSSTSSTTST^',
+    '^^TT,,,,,,::...SSS..::::,,.SSSSSSSTTSTTSSTS^^~~~^^~~~~~~~^^^^^^^^^gggRggRggggR^^~~~~^SSTTTSS...#####..STSSTSSTTST^',
     '^^SS,,,,,::..TTRRST..:::::...RSSSTSSTTTTSTS^~~~~~~~~~~~~~~^^^^^^~^^^^^^^^^^^^^^~~~~~^STTSTTTTS..#####..STSSTSSSSS^',
     '^^TTSTRT.:...STTTRSS..::::::..SRSRRTTTSSTTS^^~~~~~~~~~~~~~~^^^~~~~^^^^^^^^~~^^~~~~~~^TSSTSSTTTT..#####..STSSTTSST^',
     '^STSTTRS.:::.TTTSSSTS...:::::..STTSSTTSTSTST^~~~~~~~~~~~~~~~~~~~~~~~^^^^^~~~~~~~~~~~^^^SSSTSRTST...####.TTSSSRSST^',
@@ -153,9 +153,9 @@ export const GREENVALE_MAP = {
     '~~~^^^^~:,,,,,,^^~~~~~~~~~~~^^ST...~~~~.::,,,,,,^~~~~~~~^^^^^^^~~~~~~~~~~~~~~^^TSTSRTSTTTSSSST,,,,,,,##,,,,,,,,,,^',
     '~~^^~~~~:,,,,,,,^~~~~~~~~~~~~^^^...~~~~..::,,,T^^~~~~~~~~~^^^^~~~~~~~~~~~~~~^^SSSSTTSTTTTTTRTT,,,,,,##.,,,,,,,,,,^',
     '^^^^^~~::,,,,,,,^^~~~~~~~~~~~~~^^.,,,,,,,.:,,^^^~~~~~~~~~~~^^~~~~~~~~~~~~~~^^STTTTTTSSTSTSTSSSSST.###..,,,,,,,,TS^',
-    '^ggg^^^:,,,,,,,,,^^~~~~~~~~~~~~~^.,,,,,,,,^^^^~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^SSSSTTSSTTTRSSTTSTTSS.##..ST,,,,,,STS^',
-    '^gggggggg,,,,,,,,,^^~~~~~~~~~~~~^^,,,,,,,,^~~~~~~~~~~~~~~~~~~~~~~~~^^^^SSTTTSTTTSSSSSTTTTSSSTTSTT.##.TTTT,,,,TTTS^',
-    '^^ggggggg,,,,,,,,,,^^~~~~~~~~~~~~^,,,,,,,^^~~~~~~~~~~~~~~~~~~~~~~^^^TTTSSSSTSTSSSSSTTSSSSTTTSTSTT.##MSTTTTTTSTTST^',
+    '^ggg^^^:RR,,,,,,,^^~~~~~~~~~~~~~^.,,,,,,,,^^^^~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^SSSSTTSSTTTRSSTTSTTSS.##..ST,,,,,,STS^',
+    '^ggggggggR,,,,,,,,^^~~~~~~~~~~~~^^,,,,,,,,^~~~~~~~~~~~~~~~~~~~~~~~~^^^^SSTTTSTTTSSSSSTTTTSSSTTSTT.##.TTTT,,,,TTTS^',
+    '^^gggggggR,,,,,,,,,^^~~~~~~~~~~~~^,,,,,,,^^~~~~~~~~~~~~~~~~~~~~~~^^^TTTSSSSTSTSSSSSTTSSSSTTTSTSTT.##MSTTTTTTSTTST^',
     '~^ggggggg^,,,,,,,,,^^~~~~~~~~~~~~^^,,,,^^^~~~~~~~~~~~~~~~~~~~~~~^^TSSTSTSRSTTSSRSTRTSTTSSSRSRTTST.##.STSTSTSTRSST^',
     '^^gggggg^^^^,,,,,,^^~~~~~~~~~~~~~~^^,,^^~~~~~~~~~~~~~~~~~~~~~~^^^SSTTTSTSSTSTSTTSTTRSTSTSSRRSSST..##.STSTTTTTRTST^',
     '^^^^^^^^^~~^^^^^^^^~~~~~~~~~~~~~~~~^^^^~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^###^^^^^^^^^^^^^^'
@@ -261,7 +261,7 @@ export const GREENVALE_MAP = {
     // Skály nalezišť v lomu (pole x, y; obarvené podle suroviny) – kolem každé 4 naleziště.
     ['oreRock',71,91,'N01'], ['oreRock',76,90,'N33'], ['oreRock',67,91,'N37'], ['oreRock',71,94,'N34'], ['oreRock',75,94,'N36'],
     ['oreRock',67,94,'N02'], ['oreRock',63,91,'N39'], ['oreRock',59,91,'N03'], ['oreRock',60,93,'N27'],
-    ['oreRock',5,118,'N16'], ['oreRock',8,117,'N33'], // Opuštěný lom
+    ['oreRock',3,119,'N16'], ['oreRock',6,118,'N33'], // Opuštěný lom: ametyst v JZ koutě, uhlí na východě s volným okolím
     ['plant',86.8,55.6,2], ['signpost',64.5,63.5,0],
     ['signpost',54.5,59.5,0], ['signpost',67.5,54.5,0]
   ],
@@ -301,8 +301,8 @@ export const GREENVALE_MAP = {
     ...oreGroup('N27', 60, 93), // Krystalová puklina, úr. 10
     // Opuštěný lom na jihozápadě: žíla vyřazená z hlavního lomu (nad úr. 10) a jediné
     // vzácné naleziště od úrovně 90 (jen jedno pole, bez skály).
-    ...oreGroup('N16', 5, 118), // Ametystová dutina, úr. 18
-    ...oreGroup('N33', 8, 117), // Uhelná sloj, úr. 1 (uhlí do všech lomů)
+    ...oreGroup('N16', 3, 119), // Ametystová dutina, úr. 18 – v jihozápadním koutě
+    ...oreGroup('N33', 6, 118), // Uhelná sloj, úr. 1 (uhlí do všech lomů)
     {deposit: 'N11', x: 2, y: 116, rare: true} // Žíla dračího železa, úr. 92 – vzácné, jedno naleziště
   ],
 
@@ -336,7 +336,7 @@ export const GREENVALE_MAP = {
   ],
 
   // Naleziště Sběru bylin (src/data/herbalism.js) – v Greenvale jen bylinky do úrovně 10:
-  // divoká naleziště H01–H07, zahrádky domů G01–G12 a záhony uvnitř ohrady statku (Z01–Z03,
+  // divoká naleziště H01–H07, Svítící list na lesních mýtinách H38–H41, zahrádky domů G01–G12 a záhony uvnitř ohrady statku (Z01–Z03,
   // L01–L09 a Hustý bylinný porost SH1). Naleziště dalších oblastí přijdou s nimi.
   herbSpots: [
     {site: 'H01', x: 12, y: 117},
@@ -346,6 +346,11 @@ export const GREENVALE_MAP = {
     {site: 'H05', x: 22, y: 21},
     {site: 'H06', x: 98, y: 78},
     {site: 'H07', x: 82, y: 34},
+    // Lesní mýtiny (vedle polí vzácných nálezišť z rareSpots) – Svítící list.
+    {site: 'H38', x: 17, y: 78},
+    {site: 'H39', x: 32, y: 78},
+    {site: 'H40', x: 41, y: 71},
+    {site: 'H41', x: 47, y: 91},
     {site: 'G01', x: 77, y: 39},
     {site: 'G02', x: 72, y: 41},
     {site: 'G03', x: 63, y: 34},
