@@ -11,7 +11,7 @@ import { SKILL_XP_RATE } from '../data/skillXp.js';
 import { SaveSystem } from './SaveSystem.js';
 import { tr } from '../i18n/lang.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
-import { addCharismaXp, CHARISMA_XP_SHARE, ownShopMultiplier, npcBuyMultiplier } from './HeroStatsSystem.js';
+import { addCharismaXp, CHARISMA_XP_SHARE, ownShopMultiplier, npcBuyMultiplier, karmaPenalty } from './HeroStatsSystem.js';
 import { getItem } from '../data/items.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { itemValue, boughtValue } from './ItemValueSystem.js';
@@ -275,7 +275,7 @@ export function buyChance(state, shop, itemId, price, typeId) {
   const ratio = fair / Math.max(1, price);
   const priceFactor = Math.min(1.5, ratio ** (ratio < 1 ? 2 + 4 * share : 2));
   const sat = saturationModifier(marketSaturation(state, shop.region, cat));
-  const p = (itemPopularity(itemId) / 100) * pref * (region.mods[cat] ?? 1) * priceFactor * sat * CALIBRATION * ownShopMultiplier(state); // + Charisma
+  const p = (itemPopularity(itemId) / 100) * pref * (region.mods[cat] ?? 1) * priceFactor * sat * CALIBRATION * ownShopMultiplier(state) * (1 - karmaPenalty(state)); // + Charisma, − záporná karma
   const expert = hasEmployee(shop, 'expert') ? EMPLOYEE_EFFECTS.expertChance : 1; // Zkušený prodavač
   return Math.min(MAX_BUY_CHANCE, Math.max(0, p * expert));
 }

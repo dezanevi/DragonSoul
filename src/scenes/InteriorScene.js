@@ -42,6 +42,7 @@ import { isMagicSchoolUnlocked } from '../systems/MagicMasterySystem.js';
 import spellRows from '../data/spells.json';
 import { playComic } from './ComicScene.js';
 import { SC_NPC, SC_NPC_LINES, SC_QUESTS_BY_NPC, SC_TITLES } from '../data/actTwoQuests.js';
+import { karmaRemark } from '../data/karmaRemarks.js';
 const HEALER_QUEST = 'greenvale_visit_healer';
 const HEALER_HERBS_QUEST = 'greenvale_healer_herbs';
 const INTRO_QUEST = 'greenvale_mage_intro';
@@ -638,6 +639,7 @@ export default class InteriorScene extends Phaser.Scene {
     bindBusinessState(this.state);
     this.fromWorld = Boolean(data?.fromWorld);
     this.dialogLines = null;
+    this.karmaRemarked = new Set(); // poznámky o nízké karmě – jednou za návštěvu
     this.dialogIndex = 0;
     this.dialogSpeaker = '';
     this.afterDialog = null;
@@ -725,6 +727,8 @@ export default class InteriorScene extends Phaser.Scene {
   // u postavy v interiéru čeká úkol („!“ / „?“) nebo běží úvodní hláška – to má přednost.
   autoShopSpot() {
     if (!this.state.flags?.visitedShops?.[this.interiorId] || this.dialogLines || this.choiceObjects) return null;
+    // Nízká karma: obchodník nejdřív utrousí poznámku (rozhovor), obchod se sám neotevře.
+    if (karmaRemark(this.state, 0)) return null;
     if ((this.questMarkers ?? []).some(({ marker }) => marker.text)) return null;
     // Jen tržiště (stánky obchodníků, spot.shop). Bylinkářka, Rybář a Hornický mistr mají
     // úkoly a rozhovory – u nich se obchod sám neotevře (nabídka postavy).
@@ -2149,12 +2153,25 @@ export default class InteriorScene extends Phaser.Scene {
     this.hideSpotLabel();
     // Diplomacie: nový rozhovor dá XP, opakovaný stejný rozhovor už ne.
     grantDialogXp(this.state, speaker, lines);
+    lines = this.withKarmaRemark(speaker, lines);
     this.dialogSpeaker = speaker;
     this.dialogLines = lines;
     this.dialogPointerArmed = false;
     this.dialogIndex = 0;
     this.setDialogVisible(true);
     this.showDialogLine();
+  }
+
+  // Nízká karma (−25 a níž): postava na začátku rozhovoru jednou za návštěvu interiéru
+  // utrousí poznámku (data/karmaRemarks.js). Ne u myšlenek / replik hrdiny.
+  withKarmaRemark(speaker, lines) {
+    if (!speaker || speaker === 'Ty' || speaker === 'Ty (v duchu)') return lines;
+    this.karmaRemarked ??= new Set();
+    if (this.karmaRemarked.has(speaker)) return lines;
+    const remark = karmaRemark(this.state);
+    if (!remark) return lines;
+    this.karmaRemarked.add(speaker);
+    return [remark, ...lines];
   }
 
   // Replika může být i { who, text } – jiný mluvčí uprostřed rozhovoru (např. „Ty (v duchu)“) –

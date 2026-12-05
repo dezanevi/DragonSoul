@@ -190,6 +190,12 @@ export const npcSellMultiplier = (state) => 1 + heroCharisma(state) * 0.01;
 export const ownShopMultiplier = (state) => 1 + heroCharisma(state) * 0.015;
 export const charismaTameBonus = (state) => heroCharisma(state) * 0.005;
 
-// Cena u NPC po Charismatu (nákup vždy aspoň 1 zlatý, výkup se zaokrouhlí).
-export const npcBuyPrice = (state, price) => Math.max(1, Math.round(price * npcBuyMultiplier(state)));
+// ------------------------------------------------------------ Karma (skrytá)
+// Záporná karma zdražuje nákup u obchodníků a snižuje šanci na prodej ve vlastním obchodě:
+// karma −1 = 1 %, −100 a níž = 100 % (nákup za dvojnásobek, ve vlastním obchodě se neprodá nic).
+// Kladná karma nic nemění. Karma se hráči nezobrazuje.
+export const karmaPenalty = (state) => Math.min(1, Math.max(0, -(Number(state?.karma) || 0) / 100));
+
+// Cena u NPC po Charismatu a karmě (nákup vždy aspoň 1 zlatý, výkup se zaokrouhlí).
+export const npcBuyPrice = (state, price) => Math.max(1, Math.round(price * npcBuyMultiplier(state) * (1 + karmaPenalty(state))));
 export const npcSellPrice = (state, price) => (price > 0 ? Math.max(1, Math.round(price * npcSellMultiplier(state))) : 0);
