@@ -1079,7 +1079,14 @@ export default class InventoryScene extends Phaser.Scene {
       return {
         label: tr('{name}: {hp}/{max} HP → {after}/{max} (+{gain})', { name: m.name, hp, max, after, gain: after - hp })
           + (left > 0 ? tr(' · chybí ještě {left}', { left }) : tr(' · plné')),
-        run: (close) => { close(); this.useItem(index, i); }
+        // Po vyléčení se výběr otevře znovu (s novými HP), dokud je co léčit a z čeho.
+        run: (close) => {
+          close();
+          this.useItem(index, i);
+          const stillThere = this.state.inventory.slots[index]?.id === item.id;
+          const injured = party.some((p) => p.stats && p.currentHp > 0 && p.currentHp < p.stats.vitality);
+          if (stillThere && injured) this.openHealPicker(index, item, itemRestoreEffect(this.state, item));
+        }
       };
     }).filter(Boolean);
     const mp = Number(this.state.mp) || 0;

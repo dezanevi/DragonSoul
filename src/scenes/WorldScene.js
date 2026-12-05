@@ -137,6 +137,7 @@ export default class WorldScene extends Phaser.Scene {
     this.cullObjects = [];
     // Phaser instanci scény znovu používá (návrat ze souboje) – vynulovat stav.
     this.startingBattle = false;
+    this.travelling = false; // přechod do jiné oblasti (fadeOut před restartem scény)
     // Tečky a značky úkolů: objekty minulého běhu scény jsou zničené (po souboji tečky mizely).
     this.questTrail = null;
     // Panel party a tracker úkolů minulého běhu jsou zničené – bez vynulování by je
@@ -1456,6 +1457,10 @@ export default class WorldScene extends Phaser.Scene {
       return;
     }
     this.player.stop();
+    // Během stmívání už je nastavená nová oblast – nápověda brány by na okamžik ukázala
+    // „cesta je zatím uzavřená“ (brána vede do oblasti, ve které už „jsme“). Svět čeká.
+    this.travelling = true;
+    this.prompt?.setVisible(false);
     const from = this.state.region;
     this.state.region = gate.to;
     this.state.arrivalFrom = from;
@@ -1645,6 +1650,8 @@ export default class WorldScene extends Phaser.Scene {
 
   teleportToStone(target) {
     this.player.stop();
+    this.travelling = true;
+    this.prompt?.setVisible(false);
     this.savePosition();
     this.state.arrivalStone = { x: target.x, y: target.y };
     const changeRegion = target.region !== (this.state.region || 'Greenvale');
@@ -1794,17 +1801,21 @@ export default class WorldScene extends Phaser.Scene {
 
   // Hláška předaná z interiéru (např. nový úkol po přijetí – interiér se zavře).
   // Komiksová cutscéna po příběhovém souboji (state.pendingComic – BattleScene, caveBattle.comic).
-  playPendingComic() {
+  // Komiks, který se má teď přehrát (bez změny stavu), nebo null.
+  dueComic() {
+    if (this.state.pendingComic) return this.state.pendingComic;
     // Stín křídel nad Verdant Forest: jednou, při prvním příchodu do Verdant Forest po odevzdání
     // Rozkazu stoupenců Mágovi (úkol Pečeť temného plamene).
-    this.state.flags ??= {};
-    if (!this.state.pendingComic && !this.state.flags.wingShadowComic && (this.state.region || 'Greenvale') === 'Verdant Forest'
-      && getQuestStatus(this.state, 'verdant_orders_mage') === QUEST_STATUS.done) {
-      this.state.flags.wingShadowComic = true;
-      this.state.pendingComic = 'wing_shadow';
-    }
-    const id = this.state.pendingComic;
+    if (!this.state.flags?.wingShadowComic && (this.state.region || 'Greenvale') === 'Verdant Forest'
+      && getQuestStatus(this.state, 'verdant_orders_mage') === QUEST_STATUS.done) return 'wing_shadow';
+    return null;
+  }
+
+  playPendingComic() {
+    const id = this.dueComic();
     if (!id || this.scene.isActive('Comic')) return;
+    this.state.flags ??= {};
+    if (id === 'wing_shadow') this.state.flags.wingShadowComic = true;
     delete this.state.pendingComic;
     SaveSystem.save(this.state);
     this.player?.stop?.();
@@ -1854,7 +1865,14 @@ export default class WorldScene extends Phaser.Scene {
           + (left > 0 ? tr(' · chybí ještě {left}', { left }) : tr(' · plné'));
       }
       seen.add(item.id);
-      rows.push({ label, run: (close) => { close(); this.applyRefill(slotIndex, target); } });
+      // Okno po použití zůstane otevřené (znovu se otevře s novými hodnotami) – hráč může klikat
+      // opakovaně, dokud není plno nebo okno nezavře.
+      rows.push({ label, run: (close) => {
+        close();
+        if (!this.applyRefill(slotIndex, target)) return;
+        const full = monster ? monster.currentHp >= monster.stats.vitality : (Number(state.mp) || 0) >= (Number(state.maxMp) || 0);
+        if (!full) this.openRefill(target);
+      } });
     });
     this.player?.stop?.();
     this.refillOpen = true;
@@ -1890,6 +1908,7 @@ export default class WorldScene extends Phaser.Scene {
       this.showWorldMessage(tr(result.message));
     }
     this.partyHud?.refresh(true);
+    return result.ok;
   }
 
   // Mapa: sběrná místa (byliny, těžba, rybolov) se na mapě ukážou, až je hráč jednou uvidí na
@@ -2852,6 +2871,7 @@ export default class WorldScene extends Phaser.Scene {
     if (!this.player) return;
 
     this.cullGround();
+    if (this.travelling) return;
 
     if (this.editorActive) {
       this.updateEditorCamera();
@@ -2868,6 +2888,15 @@ export default class WorldScene extends Phaser.Scene {
     }
     // Okno potvrzení plavby lodí / doplnění HP a many: hrdina stojí, svět čeká na volbu.
     if (this.boatConfirmOpen || this.refillOpen) return;
+    // Čeká komiksová cutscéna (spustí se chvíli po načtení oblasti): hrdina se do té doby nehne.
+    if (this.dueComic()) {
+      this.player.stop?.();
+      this.prompt?.setVisible(false);
+      // Pojistka: kdyby komiks nespustilo načtení ani návrat z interiéru, spustí se sám.
+      this.comicWait = (this.comicWait ?? 0) + delta;
+      if (this.comicWait > 600) { this.comicWait = 0; this.playPendingComic(); }
+      return;
+    }
     this.updateTime(delta);
     if (this.wasUnderCard) {
       this.wasUnderCard = false;

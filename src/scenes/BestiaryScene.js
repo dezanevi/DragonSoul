@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import speciesRows from '../data/monsters.json';
+import { getMonsterSpecies, growthInfo } from '../systems/MonsterSystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem, SPECIES_DROPS } from '../data/items.js';
 import { RARITY } from '../data/fishing.js';
@@ -98,6 +99,8 @@ function speciesRegions(species) {
 const regionOptions = () => [null, ...REGIONS.map((r) => r.id).filter((id) => speciesRows.some((sp) => speciesRegions(sp).includes(id)))];
 const RARITY_OPTIONS = [null, ...Object.keys(RARITY).filter((key) => speciesRows.some((sp) => (sp.rarity ?? 'common') === key))];
 const elementOf = (species) => normalizeElement(species.element);
+// Jak se Bond schopnost získá (MonsterBondSystem) – tooltip u Bond schopnosti.
+const BOND_INFO = 'Bond schopnost: důvěra 0–100, roste o 2 za každé společné vítězství. Na 100 (Soulbound) se monstrum naučí Bond schopnost. Každých 20 důvěry +1 útok, každých 40 +1 obrana, od 80 +1 rychlost.';
 
 export default class BestiaryScene extends Phaser.Scene {
   constructor() {
@@ -221,6 +224,7 @@ export default class BestiaryScene extends Phaser.Scene {
   // ------------------------------------------------------------ vykreslení
 
   render() {
+    this.hideTip();
     this.content.removeAll(true);
     this.previewSprite = null;
     const discovered = speciesRows.filter((s) => this.isDiscovered(s)).length;
@@ -413,7 +417,12 @@ export default class BestiaryScene extends Phaser.Scene {
     const rarity = rarityOf(species);
     this.put(cardText(this, x, y, species.name, { size: 30, bold: true, color: rarity.color }));
     y += 46;
-    this.put(cardText(this, x, y, `${tr(cap(ELEMENT_NAMES[el] ?? el))} · ${tr(rarity.label)} · ${tr(species.region)}`, { size: 19, color: '#9fc4e6' }));
+    // Typ růstu druhu: statistiky za úroveň i potřebné XP (MonsterSystem.growthInfo).
+    const growth = growthInfo(getMonsterSpecies(species.id)?.growth);
+    const info = this.put(cardText(this, x, y, `${tr(cap(ELEMENT_NAMES[el] ?? el))} · ${tr(rarity.label)} · ${tr(species.region)} · `, { size: 19, color: '#9fc4e6' }));
+    // Typ růstu zlatě; najetí myší = vysvětlení (tooltip, ať nezabírá místo schopnostem).
+    const growthText = this.put(cardText(this, x + info.width, y, tr('růst {label}', { label: tr(growth.label) }), { size: 19, bold: true, color: '#ffd76a' }));
+    this.hoverTip(growthText.x, y, growthText.width, growthText.height, tr('Růst {label}: {note}', { label: tr(growth.label), note: tr(growth.note) }));
     y += 34;
     const desc = this.put(cardText(this, x, y, species.description ?? '', { size: 19, color: '#dbe6f3', wrap: w }));
     y += desc.height + 18;
@@ -465,8 +474,9 @@ export default class BestiaryScene extends Phaser.Scene {
     y += this.heading(x, y, colW, 'Schopnosti') + 10;
     const skills = speciesSkills(species);
     if (!skills.length) this.put(cardText(this, x + 16, y, 'Žádné známé schopnosti.', { size: 18, color: '#9fb3c8' }));
-    // Víc schopností (podpisová + Bond = 7) → hustší řádky, ať se vejdou do panelu.
-    const step = skills.length > 7 ? 31 : skills.length > 6 ? 35 : 44;
+    // Víc schopností (podpisová + Bond = 7) → hustší řádky, ať se vejdou do panelu (nikdy pod jeho okraj).
+    const room = DETAIL.y + DETAIL.h - 14 - y;
+    const step = Math.max(31, Math.min(skills.length > 7 ? 31 : skills.length > 6 ? 35 : 44, Math.floor(room / Math.max(1, skills.length))));
     const dense = step < 44;
     skills.forEach(({ level, skill }, i) => {
       const ry = y + i * step;
@@ -484,19 +494,34 @@ export default class BestiaryScene extends Phaser.Scene {
       const sub = isTamed ? tr('na úr. 10/20/40/80 výběr 1 ze 4') : `${isSignature ? tr('podpisová · ') : ''}${tr(SKILL_CATEGORY[skill.category] ?? skill.category)}${power}${reach}`;
       const subText = this.put(cardText(this, x + 76, ry + (step < 35 ? 13 : dense ? 15 : 22), sub, { size: step < 35 ? 13 : dense ? 14 : 15, color: isTamed ? '#8fd3a0' : '#9fc4e6' }));
       if (subText.width > colW - 80) subText.setScale((colW - 80) / subText.width);
+      // Bond schopnost: najetí myší vysvětlí, jak se získá (dřív text pod kořistí).
+      if (isBond) this.hoverTip(x, ry, colW, step - 6, BOND_INFO);
     });
-    const hasBond = skills.some((s) => s.level === 'bond');
+    this.renderDrops(species, rx, top, colW);
+  }
 
-    const dy = this.renderDrops(species, rx, top, colW);
-    // Jak se Bond schopnost získá (MonsterBondSystem) – pod kořistí, kde je místo.
-    let by = dy + 14;
-    if (hasBond) {
-      by += this.heading(rx, by, colW, 'Bond (důvěra)') + 8;
-      const bondText = this.put(cardText(this, rx, by,
-        'Důvěra 0–100, roste o 2 za každé společné vítězství. Na 100 (Soulbound) se monstrum naučí Bond schopnost. Každých 20 důvěry +1 útok, každých 40 +1 obrana, od 80 +1 rychlost.',
-        { size: 16, color: '#d9bff0', wrap: colW }));
-      by += bondText.height + 14;
-    }
+  // Tooltip po najetí myší na oblast (tmavý panel nad kartou, jako v kartě Party).
+  hoverTip(x, y, w, h, text) {
+    const zone = this.add.zone(x, y, w, h).setOrigin(0).setInteractive();
+    zone.on('pointerover', () => {
+      this.hideTip();
+      const tw = 460;
+      const label = cardText(this, 0, 0, text, { size: 18, color: '#f3e4bd', wrap: tw - 32 }).setDepth(902);
+      const th = label.height + 26;
+      const tx = Phaser.Math.Clamp(x, DETAIL.x + 10, DETAIL.x + DETAIL.w - tw - 10);
+      const ty = y - th - 8 > DETAIL.y ? y - th - 8 : y + h + 8;
+      label.setPosition(tx + 16, ty + 13);
+      const panel = this.add.graphics().setDepth(901);
+      roundBox(panel, tx, ty, tw, th, 0x08111d, 0.97, 0x8a6a30, 0.9, 1.5, 12);
+      this.tip = [panel, label];
+    });
+    zone.on('pointerout', () => this.hideTip());
+    this.put(zone);
+  }
+
+  hideTip() {
+    for (const o of this.tip ?? []) o.destroy();
+    this.tip = null;
   }
 
   // Kořist (klik = Databáze). Vrací y pod seznamem.

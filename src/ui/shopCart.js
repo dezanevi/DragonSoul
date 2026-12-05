@@ -13,6 +13,7 @@ import { RARITY } from '../data/fishing.js';
 import { describeGearBonus } from '../data/smithing.js';
 import { heroStatSuffix } from '../data/heroStatLabels.js';
 import { tr } from '../i18n/lang.js';
+import { buildComparePanel, canCompare, watchShift, COMPARE_HINT } from './gearCompare.js';
 import { isTool, toolDurabilityText, toolUseProblem } from '../systems/InventorySystem.js';
 
 // Kasa obchodníka (každý zvlášť): výkup od hráče z ní platí, nákupy hráče do ní přidávají
@@ -143,7 +144,7 @@ export function showTradeSummary(scene, { boughtLines, soldLines, start, end, xp
 export function shopItemHover(scene, layer, itemId, x, y, w, h) {
   const zone = scene.add.zone(x, y, w, h).setOrigin(0).setInteractive({ useHandCursor: true });
   zone.on('pointerover', (pointer) => showItemTip(scene, itemId, pointer.x + 18, pointer.y + 18));
-  zone.on('pointermove', (pointer) => scene.itemTip?.setPosition(...tipPosition(scene, pointer.x + 18, pointer.y + 18)));
+  zone.on('pointermove', (pointer) => positionTip(scene, pointer.x + 18, pointer.y + 18));
   zone.on('pointerout', () => hideItemTip(scene));
   zone.on('pointerdown', () => {
     hideItemTip(scene);
@@ -167,7 +168,7 @@ export function shopItemHover(scene, layer, itemId, x, y, w, h) {
 // kde klik vybírá slot. hint = text dole v okénku (null = bez nápovědy).
 export function attachItemTip(scene, zone, itemId, hint = null) {
   zone.on('pointerover', (pointer) => showItemTip(scene, itemId, pointer.x + 18, pointer.y + 18, hint));
-  zone.on('pointermove', (pointer) => scene.itemTip?.setPosition(...tipPosition(scene, pointer.x + 18, pointer.y + 18)));
+  zone.on('pointermove', (pointer) => positionTip(scene, pointer.x + 18, pointer.y + 18));
   zone.on('pointerout', () => hideItemTip(scene));
   zone.on('pointerdown', () => hideItemTip(scene));
   zone.once('destroy', () => hideItemTip(scene));
@@ -175,15 +176,36 @@ export function attachItemTip(scene, zone, itemId, hint = null) {
 }
 
 const TIP_W = 420;
-function tipPosition(scene, px, py) {
-  const h = scene.itemTip?.tipHeight ?? 160;
-  return [Math.min(px, scene.scale.width - TIP_W - 12), Math.min(py, scene.scale.height - h - 12)];
+// Umístí okénko u kurzoru; panel porovnání (Shift) vpravo od něj, u pravého okraje vlevo.
+function positionTip(scene, px, py) {
+  const tip = scene.itemTip;
+  if (!tip) return;
+  if (scene.itemTipArgs) Object.assign(scene.itemTipArgs, { px, py });
+  const cmp = tip.compare;
+  const h = Math.max(tip.tipHeight ?? 160, cmp?.panelH ?? 0);
+  const x = Math.min(px, scene.scale.width - TIP_W - 12);
+  const y = Math.max(12, Math.min(py, scene.scale.height - h - 12));
+  tip.setPosition(x, y);
+  if (cmp) cmp.x = x + TIP_W + 8 + cmp.panelW <= scene.scale.width - 12 ? TIP_W + 8 : -(cmp.panelW + 8);
 }
 
 function showItemTip(scene, itemId, px, py, hintText = 'Klik = Databáze (obchod zůstane otevřený)') {
   hideItemTip(scene);
   const item = getItem(itemId);
   if (!item) return;
+  scene.itemTipArgs = { itemId, px, py, hintText };
+  // Shift = porovnání s vybaveným předmětem ve stejném slotu (jednou na scénu).
+  if (!scene.itemTipShiftWatch) {
+    scene.itemTipShiftWatch = true;
+    scene.events.once('shutdown', () => { scene.itemTipShiftWatch = false; });
+    watchShift(scene, (held) => {
+      if (scene.shiftHeld === held) return;
+      scene.shiftHeld = held;
+      const a = scene.itemTipArgs;
+      if (scene.itemTip && a) showItemTip(scene, a.itemId, a.px, a.py, a.hintText);
+    });
+  }
+  const comparable = canCompare(itemId);
   const tip = scene.add.container(0, 0).setDepth(9400);
   const parts = [cardText(scene, 16, 12, item.name, { size: 22, bold: true, color: RARITY[item.rarity]?.color ?? '#f3e4bd', wrap: TIP_W - 32 })];
   let ty = 12 + parts[0].height + 6;
@@ -201,20 +223,26 @@ function showItemTip(scene, itemId, px, py, hintText = 'Klik = Databáze (obchod
     parts.push(t);
     ty += t.height + 6;
   }
-  const hint = hintText ? cardText(scene, 16, ty + 4, hintText, { size: 15, color: '#ffd76a' }) : null;
+  const hints = [hintText, comparable ? COMPARE_HINT : null].filter(Boolean).map((t) => tr(t)).join('\n');
+  const hint = hints ? cardText(scene, 16, ty + 4, hints, { size: 15, color: '#ffd76a' }) : null;
   if (hint) parts.push(hint);
   const h = ty + (hint ? hint.height + 4 : 0) + 14;
   const g = scene.add.graphics();
   g.fillStyle(0x08111d, 0.97).fillRoundedRect(0, 0, TIP_W, h, 10).lineStyle(2, 0xd6a23a, 0.9).strokeRoundedRect(0, 0, TIP_W, h, 10);
   tip.add([g, ...parts]);
   tip.tipHeight = h;
+  if (comparable && scene.shiftHeld) {
+    tip.compare = buildComparePanel(scene, scene.state, itemId);
+    if (tip.compare) tip.add(tip.compare);
+  }
   scene.itemTip = tip;
-  tip.setPosition(...tipPosition(scene, px, py));
+  positionTip(scene, px, py);
 }
 
 function hideItemTip(scene) {
   scene.itemTip?.destroy();
   scene.itemTip = null;
+  scene.itemTipArgs = null;
 }
 
 const GREEN = '#7fe08a';

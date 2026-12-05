@@ -39,6 +39,7 @@ import { questCraftList } from '../systems/QuestSystem.js';
 import { beginSkillXpBatch, endSkillXpBatch } from '../systems/SkillXpEvents.js';
 import { isNewRecipe, seeRecipe, newRecipeCount } from '../systems/NewRecipeSystem.js';
 import { newRecipeStar } from '../ui/craftLook.js';
+import { buildComparePanel, canCompare, watchShift, COMPARE_HINT } from '../ui/gearCompare.js';
 
 // Výrobní profese, které okno umí (Vaření = scéna Cooking, Alchymie = scéna Alchemy).
 const PROFESSIONS = {
@@ -122,6 +123,9 @@ export default class CookingScene extends Phaser.Scene {
       if (pointer.x > LIST.x && pointer.x < LIST.x + LIST.w) this.turnPage(dy > 0 ? 1 : -1);
     });
     this.detailLayer = this.add.container(0, 0);
+    // Shift = porovnání výrobku (výbavy) s tím, co má hrdina ve stejném slotu.
+    this.shiftHeld = false;
+    watchShift(this, (held) => { this.shiftHeld = held; this.renderCompare(); });
     this.messageText = cardText(this, DETAIL.x + 24, Y + H - 232, '', { size: 19, color: '#ffd76a', wrap: DETAIL.w - 48 });
     // Vlastní množství: − / počet / + / Max a tlačítko „Vyrobit ×N“.
     this.customQty = 1;
@@ -408,7 +412,18 @@ export default class CookingScene extends Phaser.Scene {
     this.listLayer.add(zone);
   }
 
+  // Panel porovnání vlevo od detailu (přes seznam receptů), jen při držení Shiftu.
+  renderCompare() {
+    this.comparePanel?.destroy();
+    this.comparePanel = null;
+    const recipe = this.cfg.all.find((r) => r.id === this.selectedId);
+    const output = recipe ? recipeOutput(this.cfg.prof, recipe) : null;
+    if (!this.shiftHeld || !output || !canCompare(output.id)) return;
+    this.comparePanel = buildComparePanel(this, this.state, output.id, DETAIL.x - 452, DETAIL.y, 440);
+  }
+
   renderDetail() {
+    this.renderCompare();
     this.detailLayer.removeAll(true);
     const recipe = this.cfg.all.find((r) => r.id === this.selectedId);
     this.updateQty();
@@ -454,6 +469,7 @@ export default class CookingScene extends Phaser.Scene {
       add(xpTier.factor >= 2 ? tr('Recept na tvé úrovni: zkušenosti ×2.') : tr('Recept o 1–3 úrovně pod tvou úrovní: zkušenosti ×1,5.'), { size: 17, bold: true, color: xpTier.color });
     }
     add(this.cfg.describe(recipe.effect), { size: 19, color: '#f3e4bd' });
+    if (output && canCompare(output.id)) add(COMPARE_HINT, { size: 16, color: '#ffd76a' });
     // Zkušenosti za výrobu (první výroba receptu dvojnásobné).
     const xpOne = this.craftXp(recipe, 1);
     if (xpOne) {

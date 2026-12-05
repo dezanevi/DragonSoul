@@ -114,13 +114,13 @@ const villageStall = (title, seller, shop, image, lines) => ({
   spots: [{ label: seller, verb: 'mluvit', rect: image === IMAGES.provisions ? [430, 90, 215, 330] : [445, 65, 250, 330], action: 'talk', shop, lines }]
 });
 // Léčitel: vyléčí partu a u něj jde přesouvat monstra mezi partou a úschovnou (jako u Liory).
-const villageHealerHouse = (title, healer, lines) => ({
+const villageHealerHouse = (title, healer, lines, quests) => ({
   title,
   image: IMAGES.hostess,
   resident: healer,
   storageAccess: true,
   spots: [
-    { label: healer, verb: 'léčit', rect: [300, 115, 170, 300], action: 'villageHealer', lines },
+    { label: healer, verb: 'léčit', rect: [300, 115, 170, 300], action: 'villageHealer', lines, ...(quests ? { quests } : {}) },
     { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [632, 178, 298, 250], action: 'kitchen', station: 2 }
   ]
 });
@@ -445,7 +445,7 @@ const INTERIOR_DEFINITIONS = {
     image: IMAGES.cottage,
     resident: 'Lovec Bram',
     spots: [
-      { label: 'Lovec Bram', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'talk', quests: ['verdant_spiders', 'verdant_follower_camp', 'verdant_lynx_pelts'],
+      { label: 'Lovec Bram', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'talk', quests: ['verdant_spiders', 'verdant_follower_camp', 'verdant_lynx_pelts', 'verdant_return_followers'],
         lines: ['Za dvacet let v tomhle lese jsem nepotkal tolik pavouků u cest. Něco je vyhání z hlubin.', 'Stopy zmizelých lovců vedou na severovýchod, k Jeskynnímu úkrytu. Bez silné party bych tam nechodil.'] },
       { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [428, 150, 285, 290], action: 'kitchen', station: 2 }
     ]
@@ -455,7 +455,7 @@ const INTERIOR_DEFINITIONS = {
     image: IMAGES.herbalist,
     resident: 'Poustevnice Vesna',
     spots: [
-      { label: 'Poustevnice Vesna', verb: 'mluvit', rect: [238, 125, 168, 425], action: 'talk', quests: ['verdant_hermit_roots', 'verdant_hermit_brew'],
+      { label: 'Poustevnice Vesna', verb: 'mluvit', rect: [238, 125, 168, 425], action: 'talk', quests: ['verdant_hermit_roots', 'verdant_hermit_brew', 'verdant_star_hollow'],
         lines: ['Les si pamatuje časy, kdy nad ním létali draci. Stromy prý rostou nad jejich kostmi – tak to říkávala moje babička.', 'Monstra tu bývala klidná. Teď jsou neklidná, jako by je někdo volal. A ten hlas nepatří lesu.'] },
       { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [768, 150, 232, 200], action: 'kitchen', station: 2 }
     ]
@@ -482,9 +482,9 @@ const INTERIOR_DEFINITIONS = {
   stonehelm_stall: villageStall('Stánek s výstrojí', 'Trhovec Hadrian', 'stonehelmStall', IMAGES.provisions,
     ['Zásoby na cestu horami: mouka, sůl, maso i kůže. Kdo jde do lomu hladový, vrátí se po čtyřech.']),
   stonehelm_healer: villageHealerHouse('Dům ranhojičky', 'Ranhojička Bořena',
-    ['V lomu se zraní někdo skoro každý den. Tvoje monstra ošetřím stejně rád jako horníky.']),
+    ['V lomu se zraní někdo skoro každý den. Tvoje monstra ošetřím stejně rád jako horníky.'], ['stonehelm_lion_vault']),
   stonehelm_warehouse: villageWorkshop('Řemeslná dílna', 'Řemeslnice Olga',
-    ['Kůže z hor je tuhá, ale vydrží víc než ta z údolí. Stoly ti půjčím.'], ['stonehelm_hut']),
+    ['Kůže z hor je tuhá, ale vydrží víc než ta z údolí. Stoly ti půjčím.'], ['stonehelm_hut', 'stonehelm_guard_graves']),
   stonehelm_house: villageCottage('Dům starého horníka', 'Starý horník Havel',
     ['Za mých mladých let se v horách zpívalo o drakovi světla. Prý spí pod nejvyšším štítem.', 'Dneska už ty písně nikdo nezná. Jen já a pár starých bláznů.'],
     ['stonehelm_raiders', 'stonehelm_old_mine', 'stonehelm_chronicle']),
@@ -513,7 +513,7 @@ const INTERIOR_DEFINITIONS = {
   sandwraith_stall: villageStall('Stánek s ovocem z oázy', 'Trhovkyně Zahra', 'sandwraithStall', IMAGES.foodStall,
     ['Datle, voda z oázy a maso z pouštních ptáků. Bez vody tě poušť nepustí dál než za první dunu.']),
   sandwraith_healer: villageHealerHouse('Dům léčitelky z oázy', 'Léčitelka Samira',
-    ['Pouštní žár vysává sílu z lidí i z monster. Pojď, ošetřím vás.']),
+    ['Pouštní žár vysává sílu z lidí i z monster. Pojď, ošetřím vás.'], ['sandwraith_bloodline_camp']),
   sandwraith_smithy: villageSmithy('Pouštní kovárna', 'Kovář Rashid',
     ['Písek se dostane do každého pancíře. Dobře udržovaná zbroj je v poušti víc než zlato.', 'Výheň je tvoje, jen ji pak vyčisti.']),
   sandwraith_alchemist: {
@@ -528,7 +528,7 @@ const INTERIOR_DEFINITIONS = {
   },
   sandwraith_house: villageCottage('Dům karavaníka', 'Starý karavaník Jusuf',
     ['Čtyřicet let vodím karavany přes poušť. Takovou tmu na obzoru jsem ještě neviděl.', 'Na jihu prý leží pobřeží s přístavem. Tam se dá dojít, když se držíš staré cesty.'],
-    ['sandwraith_caravans', 'sandwraith_burnt_city', 'sandwraith_black_knight']),
+    ['sandwraith_refugee_grave', 'sandwraith_caravans', 'sandwraith_burnt_city', 'sandwraith_wind_shrine', 'sandwraith_black_knight']),
 
   // Frostlands (úr. 35–40): mrazivá ves.
   frostlands_tavern: villageTavern('Hostinec U Zamrzlého potoka', [
@@ -1714,6 +1714,7 @@ export default class InteriorScene extends Phaser.Scene {
         options.push({ label: 'Úschovna monster', run: () => this.openCard('Party') });
         break;
       case 'villageHealer':
+        spotQuests(); // příběhové úkoly (Pokladnice zlatého lva, Seznam rodů)
         options.push({ label: 'Vyléčit partu', run: () => this.villageHeal(spot) });
         options.push({ label: 'Úschovna monster', run: () => this.openCard('Party') });
         talk(spot.lines ?? ['…']);

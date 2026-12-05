@@ -827,8 +827,10 @@ export function chooseSecondSchool(state, school) {
 
 // Úkol jde přijmout až po úkolech v requires (např. další část řemeslné linie, Orčí hrozba
 // po základních úkolech).
+// requiresFlags: příznaky ve state.flags, které musí být nastavené (např. přehraná cutscéna).
 export function isQuestAvailable(state, questId) {
-  return questsBlocking(state, questId).length === 0;
+  const flagsOk = (QUESTS[questId]?.requiresFlags ?? []).every((f) => state?.flags?.[f]);
+  return flagsOk && questsBlocking(state, questId).length === 0;
 }
 
 // Nedokončené úkoly z requires (pro rozhovor „nejdřív pomoz…“).

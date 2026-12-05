@@ -102,6 +102,15 @@ const KEY_ITEMS = [
   item('crystal_shard_pouch', 'Váček krystalových střepů', 'keys', 'icons01_039', 'Kožený váček stoupenců ze Starého dolu ve Stonehelmu. Uvnitř drobné krystalové střepy – zbytky rozptýlené magie.', { stack: 1, rarity: 'rare' }),
   item('burnt_seal', 'Ohořelá pečeť', 'keys', 'icons01_031', 'Pečeť temného plamene z ruin spáleného města v Sandwraith Wastes. Vosk je ještě teplý – stoupenci tu byli nedávno.', { stack: 1, rarity: 'rare' }),
   item('black_cloak_scrap', 'Cár černého pláště', 'keys', 'icons01_029', 'Roztržený kus pláště Rytíře smrti. Na okraji je vyšitý vybledlý zlatý lev.', { stack: 1, rarity: 'epic' }),
+  // Rozšíření příběhu úr. 32–40 (5. 12.): Stonehelm, návrat do Verdant Forest, Sandwraith.
+  item('royal_guard_badge', 'Odznak královské stráže', 'keys', 'icons01_031', 'Zlatý lev na černém poli. Odznak padlého strážce z rozkopaných mohyl u Stříbrného lomu.', { stack: 1, rarity: 'rare' }),
+  item('golden_lion_signet', 'Pečetní prsten zlatého lva', 'keys', 'icons01_022', 'Prsten z pokladnice královského rodu u Pastviny obrů. Když ho držíš, střep na opasku slabě hřeje.', { stack: 1, rarity: 'epic' }),
+  item('lion_clasp', 'Spínadlo se zlatým lvem', 'keys', 'icons01_020', 'Spínadlo z plášťku, ve kterém tě poustevnice Vesna našla. Dvacet let ho pro tebe schovávala.', { stack: 1, rarity: 'epic' }),
+  item('star_flower', 'Hvězdný květ', 'keys', 'icons03_141', 'Drobný květ z babiččina hrobu v Hvězdné prohlubni. Ve tmě slabě svítí.', { stack: 1, rarity: 'rare' }),
+  item('follower_scout_report', 'Hlášení stoupenců', 'keys', 'icons01_028', '„Záblesk světla ve Verdant Forest potvrzen. Krev zlatého lva možná nevymřela. Hledat dál. Posily k Rytíři do pouště.“', { stack: 1, rarity: 'rare' }),
+  item('bloodline_list', 'Seznam rodů', 'keys', 'icons01_028', 'Stovky jmen rodů se světlem v krvi, všechna přeškrtnutá. Dole: „Rod zlatého lva – vyhlazen. Záblesk ve Verdant Forest – ověřit.“', { stack: 1, rarity: 'epic' }),
+  item('maid_diary', 'Služčin deník', 'keys', 'icons01_027', 'Zažloutlý deník služebné z královského hradu, nalezený v hrobce uprchlíků u Severní oázy.', { stack: 1, rarity: 'rare' }),
+  item('wind_feather', 'Pero větru', 'keys', 'icons01_039', 'Pero z oltáře Svatyně větru. Je lehčí než vzduch a pořád se chvěje, jako by ho nesl vítr.', { stack: 1, rarity: 'epic' }),
   item('dragon_seal', 'Dračí pečeť', 'keys', 'icons01_031', 'Otevře příběhovou bránu nebo přístup k dračímu místu.', { stack: 1, rarity: 'legendary' }),
   item('teleport_crystal', 'Krystal pro teleportaci', 'keys', 'icons01_039', 'Aktivuje či opravuje magický kámen pro budoucí rychlé cestování.', { rarity: 'rare' })
 ];

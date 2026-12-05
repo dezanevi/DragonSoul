@@ -10,7 +10,6 @@ import { dailyDemand, sellPrice } from '../systems/FishingSystem.js';
 import { countQuestEvent } from '../systems/QuestCounters.js';
 import { questSellList } from '../systems/QuestSystem.js';
 import { questMarkObjects } from '../ui/craftLook.js';
-import { STAPLES } from '../data/cooking.js';
 import { FISHER_EXTRA_GOODS } from '../data/merchants.js';
 import { itemIconKey } from '../ui/inventorySprites.js';
 import { CARD_GOLD, cardText, cardButton, uiWindow, uiTitle, uiSection, coinAmount } from '../ui/fantasyCard.js';
@@ -27,11 +26,9 @@ const Y = GAME_HEIGHT / 2 - H / 2;
 export const GOODS = [
   { id: 'simple_rod', price: RODS.find((r) => r.id === 'simple_rod').price, qty: 1 },
   { id: 'fishing_hook', price: METAL_PARTS.find((m) => m.id === 'fishing_hook').price, qty: 1 },
-  ...BAITS.filter((b) => b.price).map((b) => ({ id: b.id, price: b.price, qty: b.pack })),
-  // Dřevo prodává každý obchodník (nejde těžit); kuchyňské suroviny zatím jen tady,
-  // dokud na tržišti nebude obchodník s potravinami.
-  { id: 'wood', price: 2, qty: 1 },
-  ...STAPLES.map((s) => ({ id: s.id, price: s.price * 3, qty: 3 }))
+  // Rybář prodává jen rybářské věci: pruty, háčky a návnady. Dřevo a kuchyňské suroviny
+  // (mouka, sůl, zelenina) mají Trhovkyně, Výčepní a stánky v dalších oblastech.
+  ...BAITS.filter((b) => b.price).map((b) => ({ id: b.id, price: b.price, qty: b.pack }))
 ];
 
 export default class FishingShopScene extends Phaser.Scene {

@@ -560,6 +560,9 @@ export const VERDANT_QUESTS = {
     reward: '100 zlata a 700 XP hrdiny navíc.',
     region: VF,
     requires: ['verdant_follower_camp'],
+    // Až po komiksu Stín křídel (první příchod do Verdant Forest po Pečeti temného plamene) –
+    // Marta na ten stín v rozhovoru navazuje.
+    requiresFlags: ['wingShadowComic'],
     rewardGold: 100,
     rewardXp: heroXp(700),
     rewardLight: 2,
@@ -573,7 +576,7 @@ export const VERDANT_QUESTS = {
         'Jeho známka… a obou bratrů. Víc nezbylo, viď?',
         'Pověsíme je v hostinci nad krbem. Ať si je pamatuje každý, kdo jde do lesa.',
         'Děkuju. Kdyby nebylo tebe, čekala bych u okna do smrti.',
-        'Když jsi odcházel od domu, nad korunami stromů se na okamžik setmělo. Obrovský stín – jako by nad lesem přeletěla křídla. Pak bylo zase ticho.'
+        'A ten stín nad lesem… viděl jsi ho taky, že? Celý les na okamžik ztichl, jako by nad korunami přeletěla obrovská křídla. Babička by řekla, že se vrací.'
       ],
       done: ['Známky visí nad krbem v hostinci. Lidi se u nich zastavují.']
     }

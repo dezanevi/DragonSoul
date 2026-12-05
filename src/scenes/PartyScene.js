@@ -5,7 +5,7 @@ import { getMonsterSkills, pendingSkillChoices, chooseSkill, bookSkillOptions, s
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
 import { openSkillChoice, openSkillPick, openForgetPicker } from '../ui/skillChoice.js';
 import { addTrainingPoints, precisionMaxed, getTotalTrainingPoints } from '../systems/TrainingSystem.js';
-import { getMonsterSpecies, moveRange, FAST_MOVE_TEMPO } from '../systems/MonsterSystem.js';
+import { getMonsterSpecies, moveRange, FAST_MOVE_TEMPO, growthInfo } from '../systems/MonsterSystem.js';
 import { getBondLevel } from '../systems/MonsterBondSystem.js';
 import { elementName, normalizeElement } from '../systems/ElementSystem.js';
 import { createMonsterModel } from '../battle/monsterModels.js';
@@ -411,9 +411,18 @@ export default class PartyScene extends Phaser.Scene {
 
     const free = Math.max(0, Number(monster.unspentTrainingPoints) || 0);
     const total = getTotalTrainingPoints(monster);
-    this.text(DETAIL.textX, DETAIL.line2Y,
+    const line2 = this.text(DETAIL.textX, DETAIL.line2Y,
       tr("Bond {v} ({getBondLevel}) · {label} · Volné tréninkové body: {free}", { v: tr(monster.bond ?? 0), getBondLevel: tr(getBondLevel(monster.bond)), label: tr(ready.label), free: tr(free) }),
       { size: 14, color: '#dbe6f3', strokeThickness: 2, originY: 0.5 });
+    // Typ růstu druhu (proč monstra na stejné úrovni potřebují různé XP); najetí = vysvětlení.
+    const growth = growthInfo(monster.growth ?? getMonsterSpecies(monster.speciesId)?.growth);
+    const growthText = this.text(DETAIL.textX + line2.width + 6, DETAIL.line2Y, tr(' · Růst: {label}', { label: tr(growth.label) }),
+      { size: 14, bold: true, color: '#ffd76a', strokeThickness: 2, originY: 0.5 });
+    const growthZone = this.add.zone(growthText.x, DETAIL.line2Y - 12, growthText.width, 24).setOrigin(0).setInteractive();
+    growthZone.on('pointerover', () => this.showStatTip(tr('Typ růstu: {label}\n{note}', { label: tr(growth.label), note: tr(growth.note) }), DETAIL.line2Y));
+    growthZone.on('pointerout', () => this.hideSkillTip());
+    this.layer.add(growthZone);
+    this.zones.push(growthZone);
 
     const bar = DETAIL.hpBar;
     const { hp, maxHp } = this.hpBar(g, bar.x, bar.y, bar.w, bar.h, monster);

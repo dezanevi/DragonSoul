@@ -17,6 +17,15 @@ const GROWTH_MULTIPLIER = {
   slow: 0.8
 };
 
+// Popis typu růstu pro hráče (Party, Bestiář). Násobič mění statistiky za úroveň i potřebné XP.
+const GROWTH_INFO = {
+  fast: { label: 'silný', note: '+20 % statistik za úroveň, +20 % XP na úroveň' },
+  mediumFast: { label: 'běžný', note: 'běžné statistiky i XP na úroveň' },
+  mediumSlow: { label: 'mírný', note: '−10 % statistik za úroveň, −10 % XP na úroveň' },
+  slow: { label: 'slabý', note: '−20 % statistik za úroveň, −20 % XP na úroveň' }
+};
+export const growthInfo = (growth) => GROWTH_INFO[growth] ?? GROWTH_INFO.mediumFast;
+
 const CAPTURE_RATES = {
   common: 0.42,
   uncommon: 0.29,

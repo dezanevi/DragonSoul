@@ -5,8 +5,9 @@
 
 import { ITEMS, getItem, SPECIES_DROPS, RENAMED_ITEMS, ITEM_CATEGORIES } from '../data/items.js';
 import { tr } from '../i18n/lang.js';
-import { PICKAXES, MINING_TOOLS } from '../data/mining.js';
-import { SICKLES } from '../data/herbalism.js';
+import { PICKAXES, MINING_TOOLS, MINING_MATERIAL_BY_ID, RARE_FINDS as MINING_FINDS } from '../data/mining.js';
+import { SICKLES, HERB_BY_ID, HERB_RARE_FINDS } from '../data/herbalism.js';
+import { FISH, WATER_MATERIALS } from '../data/fishing.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { equipItem, unequipItem, normalizeEquipment } from './EquipmentSystem.js';
 import { MEATS, MEAT_DROP_CHANCE, WOOD_DROP, COOKING_BY_ID } from '../data/cooking.js';
@@ -297,6 +298,45 @@ export function addItem(state, id, qty = 1, { toTools = true } = {}) {
 // v kategorii od nejvzácnějšího a pak podle názvu. Neúplné hromádky stejného předmětu
 // se slijí. Prázdná políčka zůstanou na konci, počet políček se nemění.
 const RARITY_ORDER = ['legendary', 'epic', 'rare', 'uncommon', 'common'];
+// Skupiny uvnitř kategorie při řazení: věci stejného původu u sebe.
+// Materiály: byliny → těžba → z vody → z monster → základní suroviny → mezivýrobky (alchymie,
+// kovářství, řemeslnictví). Jídlo: ryby → maso → suroviny → kuchyňské mezivýrobky → pokrmy.
+let sortGroups = null;
+function sortGroupIndex(item) {
+  if (!item) return 99;
+  if (!sortGroups) {
+    const ids = (list) => new Set(list.map((x) => x.id));
+    sortGroups = {
+      herb: new Set([...Object.keys(HERB_BY_ID), ...HERB_RARE_FINDS.map((x) => x.id)]),
+      mining: new Set([...Object.keys(MINING_MATERIAL_BY_ID), ...MINING_FINDS.map((x) => x.id)]),
+      water: ids(WATER_MATERIALS),
+      drop: new Set(Object.values(SPECIES_DROPS).flat().map((x) => (typeof x === 'string' ? x : x?.id))),
+      fish: ids(FISH),
+      meat: ids(MEATS)
+    };
+  }
+  const id = item.id;
+  const g = sortGroups;
+  if (item.category === 'materials') {
+    if (g.herb.has(id)) return 0;
+    if (g.mining.has(id)) return 1;
+    if (g.water.has(id)) return 2;
+    if (g.drop.has(id)) return 3;
+    if (/^(am|al|alch)_/.test(id)) return 5;
+    if (id.startsWith('sm_')) return 6;
+    if (id.startsWith('cr_')) return 7;
+    return 4;
+  }
+  if (item.category === 'food') {
+    if (g.fish.has(id)) return 0;
+    if (g.meat.has(id)) return 1;
+    if (id.startsWith('cm_')) return 3;
+    if (id.startsWith('meal_')) return 4;
+    return 2;
+  }
+  return 0;
+}
+
 export function sortInventory(state) {
   const slots = state.inventory.slots;
   const totals = new Map();
@@ -312,7 +352,7 @@ export function sortInventory(state) {
   const ids = [...totals.keys()].sort((a, b) => {
     const ia = getItem(a);
     const ib = getItem(b);
-    return categoryIndex(ia) - categoryIndex(ib) || rarityIndex(ia) - rarityIndex(ib)
+    return categoryIndex(ia) - categoryIndex(ib) || sortGroupIndex(ia) - sortGroupIndex(ib) || rarityIndex(ia) - rarityIndex(ib)
       || String(ia?.name ?? a).localeCompare(String(ib?.name ?? b), 'cs');
   });
   const sorted = [];
