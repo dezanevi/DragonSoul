@@ -1,3 +1,4 @@
+import { skillXpToNext } from './skillXp.js';
 // Diplomacie a vlastní obchodování (dokument „Diplomacie“, 1. etapa: vlastní obchod).
 // Všechna čísla jsou výchozí návrhové parametry – ekonomika (ceny, rozpočty, náklady) se bude
 // ladit souhrnně později, proto jsou tady na jednom místě.
@@ -6,7 +7,7 @@ import { itemValue } from '../systems/ItemValueSystem.js';
 
 // ------------------------------------------------------------------ progrese
 export const DIPLOMACY_MAX_LEVEL = 100;
-export const xpToNextDiplomacyLevel = (level) => Math.round(20 * Math.max(1, level) ** 1.5);
+export const xpToNextDiplomacyLevel = (level) => skillXpToNext(level);
 
 export const DIPLOMACY_TIERS = [
   { tier: 'I', from: 1, to: 15, name: 'Začínající obchodník' },

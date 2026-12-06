@@ -1,3 +1,4 @@
+import { skillXpToNext } from './skillXp.js';
 // Těžba podle schváleného dokumentu „Těžba – návrh systému“ (bez minihry: E u naleziště →
 // okno naleziště → Těžit → ukazatel 3–8 s → okno kořisti). Čísla jsou výchozí návrh.
 //
@@ -242,4 +243,4 @@ export const MINING_SPECIALIZATIONS = [
     text: 'Vzácné nálezy ×2; speciální naleziště +1 tah a obnova o 25 % kratší; 3 % po těžbě odhalit Skrytou žílu; meteorit vidíš na mapě světa. Bez bonusu k výtěžnosti běžných nalezišť.' }
 ];
 
-export const xpToNextMiningLevel = (level) => Math.round(20 * level ** 1.5);
+export const xpToNextMiningLevel = (level) => skillXpToNext(level);

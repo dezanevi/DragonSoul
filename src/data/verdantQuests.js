@@ -248,26 +248,27 @@ export const VERDANT_QUESTS = {
   verdant_marta_bag: {
     id: 'verdant_marta_bag',
     title: 'Martina prosba',
-    brief: 'Prohledej Jeskynní úkryt na severovýchodě a přines Martě, co zbylo po jejím muži.',
+    brief: 'Poraz stoupence v Jeskynním úkrytu a přines Martě, co zbylo po jejím muži.',
     giver: 'Marta',
     description: 'Martin muž odešel na lov k severovýchodu a nevrátil se. Bram říká, že jeho stopy končí u skal u Jeskynního úkrytu.',
-    objective: 'Prohledej Jeskynní úkryt (Verdant Forest, severovýchod).',
+    objective: 'Poraz stoupence v Jeskynním úkrytu (Verdant Forest, severovýchod) a najdi, co zbylo po Martině muži.',
     returnTo: 'Přines brašnu Martě do Martina domu.',
     reward: '60 zlata a 400 XP hrdiny navíc.',
     region: VF,
     requires: ['verdant_spiders'],
+    // Nabídne se, až Bram pošle hrdinu do úkrytu (Tábor ve Verdant Forest). Brašna padne až po
+    // souboji se stoupenci (QUESTS.verdant_follower_camp.caveBattle.extraItems).
+    requiresFlags: ['verdantCampAccepted'],
     rewardGold: 60,
     rewardXp: heroXp(400),
     rewardLight: 1,
     deliver: { id: 'marta_bag', qty: 1 },
-    caveFind: { ...HIDEOUT, item: 'marta_bag', title: 'Jeskynní úkryt',
-      lines: ['U vchodu do úkrytu leží v kapradí roztržená lovecká brašna. Na řemeni je vyřezané jméno – Martin muž.', 'Uvnitř je útržek papíru se znakem temného plamene. Z jeskyně je cítit kouř.'] },
     objectiveTarget: { type: 'cave', label: 'Jeskynní úkryt', ...HIDEOUT },
     giverTarget: V_MARTA,
     flags: flags('verdantMarta'),
     dialog: {
-      offer: ['Bram říká, že stopy mého muže končí u skal na severovýchodě. Já tam sama nedojdu.', 'Prosím, podívej se tam. Cokoli najdeš… chci to vědět.'],
-      active: ['Jeskynní úkryt je na severovýchodě lesa, za Východní mýtinou. Buď opatrný.'],
+      offer: ['Bram říká, že jdeš do Jeskynního úkrytu. Tam končí stopy mého muže. Já tam sama nedojdu.', 'Jestli tam po něm něco zbylo… přines mi to, prosím. Chci to vědět.'],
+      active: ['Jeskynní úkryt je na severovýchodě lesa, za Východní mýtinou. Ti lidé v něm… dávej na sebe pozor.'],
       ready: [
         'To je jeho brašna… vyřezával do ní jméno, když jsme se brali.',
         'A tenhle znak – temný plamen. Takové lidi tady nikdo nezná. Kdo by vraždil lovce kvůli lesu?',

@@ -1,3 +1,4 @@
+import { skillXpToNext } from './skillXp.js';
 // Sběr bylin podle schváleného dokumentu „Sběr bylin – návrh systému“ (bez minihry:
 // E u naleziště → okno naleziště → Sbírat → ukazatel 2–5 s → okno kořisti).
 // Čísla jsou výchozí návrh, ladíme je spolu.
@@ -263,4 +264,4 @@ export const HERBALIST_STOCK = [
   { id: 'wayfarer_thyme', price: 12, daily: 4 }
 ];
 
-export const xpToNextHerbLevel = (level) => Math.round(20 * level ** 1.5);
+export const xpToNextHerbLevel = (level) => skillXpToNext(level);

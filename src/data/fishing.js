@@ -1,3 +1,4 @@
+import { skillXpToNext } from './skillXp.js';
 // Rybolov podle schváleného dokumentu „Rybolov – návrh systému“ (bez minihry:
 // po nahození se podle úrovně za 3–10 s (úr. 1) až 1–3 s (úr. 100) objeví úlovek). Čísla jsou výchozí návrh, ladíme je spolu.
 //
@@ -228,4 +229,4 @@ export const FISHING_RULES = {
   otherMerchantRate: 0.8
 };
 
-export const xpToNextFishingLevel = (level) => Math.round(20 * Math.pow(Math.max(1, level), 1.5));
+export const xpToNextFishingLevel = (level) => skillXpToNext(level); // i Vaření, Alchymie, Kovářství

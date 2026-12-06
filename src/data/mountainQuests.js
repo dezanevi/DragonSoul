@@ -25,6 +25,7 @@ const flags = (key) => ({ accepted: `${key}Accepted`, objective: `${key}Ready`, 
 const meadow = (zone, label, species, region) => ({ type: 'meadow', zone, label, ...(species ? { species } : {}), ...(region ? { region } : {}) });
 const heroXp = (amount) => ({ prof: 'hero', amount });
 const think = (text) => ({ who: 'Ty (v duchu)', text });
+const me = (text) => ({ who: 'Ty', text }); // hrdina mluví nahlas
 
 const G_OBSERVATORY = B('greenvale_observatory', 'Hvězdárna', GV);
 const S_HAVEL = B('stonehelm_house', 'Dům starého horníka', SH);
@@ -390,16 +391,20 @@ export const MOUNTAIN_QUESTS = {
     dialog: {
       offer: ['Vrátil ses z hor? Pojď dál. Co se stalo?'],
       active: ['Pojď dál. Co se stalo?'],
+      // Hrdina se Mágovi svěří nahlas (rozhovor), jen poslední postřeh zůstává v duchu.
       ready: [
+        me('Mágu, v horách jsem našel opuštěnou chatu. Na trámu byla vyrytá ukolébavka – a já ji znám. Zpívala mi ji mladá žena se zlatou korunou, když jsem byl malý.'),
+        me('Kronika horníků píše, že královský rod tu noc vyvraždili. Ale jedno dítě odnesli do lesa. Myslím, že to dítě jsem já.'),
         'Ukolébavka vyrytá v opuštěné chatě… a ty ji znáš z dětství.',
         '…',
         'Posaď se. Ne – já si musím sednout.',
         'Jestli je to pravda, pak jsi poslední z královského rodu. A ten zlatý střep… patřil tvé rodině.',
+        me('V pokladnici pod horou ležel jen tenhle prsten. Pečetní prsten zlatého lva.'),
         'A tenhle prsten… Pečeť zlatého lva. Deska v pokladnici mluvila pravdu: dokud žije ta krev, temný drak nevstane celý.',
         'Dobře, žes přišel za mnou. Nikomu jinému to neříkej. Nikomu.',
         'Řekni mi… kdo tě vychoval? Jak se dítě z hor dostalo až do Greenvale?',
-        think('(Starý lovec Vít. Naučil mě stopovat, střílet z luku, přežít v lese. Umřel před dvěma zimami.)'),
-        think('(Jednou, když pil, řekl, že mě přinesla poustevnice z Verdant Forest. Ráno to vzal zpátky.)'),
+        me('Starý lovec Vít. Naučil mě stopovat, střílet z luku a přežít v lese. Umřel před dvěma zimami.'),
+        me('Jednou, když pil, řekl, že mě k němu přinesla poustevnice z Verdant Forest. Ráno to vzal zpátky.'),
         'Poustevnice z Verdant Forest… Jdi za ní. Chci vědět, jak jsi přežil – a co viděla.',
         think('(Mág zbledl. Celou dobu se díval na můj střep, ani jednou mi nepohlédl do očí.)')
       ],

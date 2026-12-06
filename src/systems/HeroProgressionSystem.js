@@ -62,10 +62,10 @@ export function applyHeroLevelUp(state) {
 }
 
 // Hrdina: nejvýš úroveň 100, křivka jako u monster (MonsterSystem): do úrovně 19 úroveň × 20 EXP,
-// od 20 úroveň × 60. Od úrovně 20 dostává za souboj i menší bonus za skupinu (BattleScene).
+// od 20 úroveň × 40 (vyvážení 6. 12., dřív × 60 – hlavní linka do úr. 70 ≈ 15 h). Od úrovně 20 dostává za souboj i menší bonus za skupinu (BattleScene).
 export const HERO_MAX_LEVEL = 100;
 export const HERO_SLOW_LEVEL = 20;
-export const heroXpToNext = (level) => (level >= HERO_MAX_LEVEL ? 0 : level * (level >= HERO_SLOW_LEVEL ? 60 : 20));
+export const heroXpToNext = (level) => (level >= HERO_MAX_LEVEL ? 0 : level * (level >= HERO_SLOW_LEVEL ? 40 : 20));
 
 // Zkušenosti hrdiny (souboj i odměny úkolů). Vrací počet získaných úrovní.
 export function addHeroExp(state, amount) {

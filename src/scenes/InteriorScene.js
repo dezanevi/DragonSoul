@@ -407,15 +407,17 @@ const INTERIOR_DEFINITIONS = {
   },
   verdant_house_red_1: {
     title: 'Martin dům',
-    image: IMAGES.cottage,
+    image: IMAGES.hostess, // žena u krbu (Marta)
     resident: 'Marta',
     spots: [
-      { label: 'Marta', verb: 'mluvit', rect: [255, 135, 150, 265], action: 'talk', quests: ['verdant_marta_bag', 'verdant_last_trace'],
+      { label: 'Marta', verb: 'mluvit', rect: [300, 115, 170, 300], action: 'talk', quests: ['verdant_marta_bag', 'verdant_last_trace'],
+        // Po odevzdání úkolu už neopakuje prosbu: mluví podle posledního hotového úkolu (dialog.done).
+        afterQuestLines: true,
         // Po questlině Poslední stopa Marta odjede za sestrou a dům prodá (PROPERTIES.verdant_house_red_1).
         sellsProperty: 'verdant_house_red_1',
         saleLines: ['Tady mě už nic nedrží. Odjedu za sestrou do Greenvale.', 'Dům ale nechci nechat prázdný. Kolem jezdí obchodníci a dobrodruzi – byl by z něj dobrý obchod. Prodám ti ho za 1 500 zlatých.'],
         lines: ['Můj muž odešel před týdnem na lov k severovýchodu a nevrátil se. Bram říká, že jeho stopy končí u skal.', 'Jestli v lese něco najdeš… cokoli… přines mi to, prosím.'] },
-      { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [428, 150, 285, 290], action: 'kitchen', station: 2 }
+      { label: 'Krb – kuchyňský sporák', verb: 'vařit', rect: [632, 178, 298, 250], action: 'kitchen', station: 2 }
     ]
   },
   // Martin dům po koupi: větší obchod hráče (32 slotů), Marta odjela.
@@ -926,6 +928,17 @@ export default class InteriorScene extends Phaser.Scene {
     }));
   }
 
+  // Běžné repliky postavy. afterQuestLines: po odevzdání některého z jejích úkolů mluví podle
+  // posledního hotového (dialog.done) místo úvodní prosby.
+  spotLines(spot) {
+    if (spot.afterQuestLines) {
+      const done = [...(spot.quests ?? [])].reverse().map((id) => QUESTS[id])
+        .find((q) => q && getQuestStatus(this.state, q.id) === QUEST_STATUS.done && q.dialog?.done?.length);
+      if (done) return done.dialog.done;
+    }
+    return spot.lines ?? ['…'];
+  }
+
   runSpotAction(spot) {
     switch (spot.action) {
       case 'mayor': this.talkToMayor(); break;
@@ -951,7 +964,7 @@ export default class InteriorScene extends Phaser.Scene {
       default:
         // Obchodník: po rozhovoru se otevře jeho obchod (data/merchants.js).
         if (spot.shop) this.afterDialog = () => this.openMerchantShop(spot.shop);
-        this.showDialog(spot.label, spot.lines ?? ['…']);
+        this.showDialog(spot.label, this.spotLines(spot));
         break;
     }
     // Značky „!“ / „?“ hned podle nového stavu úkolu (přijetí, splnění cíle, odevzdání).

@@ -1,3 +1,4 @@
+import { skillXpToNext } from './skillXp.js';
 import { statPart, monsterBonus, heroStatSuffix } from './heroStatLabels.js';
 import { applyRecipeDrops } from './recipeDrops.js';
 // Řemeslnictví podle zadání „Řemeslnictví“ (návrh: dokument „Řemeslnictví – návrh systému“).
@@ -326,7 +327,7 @@ export const craftingOutputId = (recipe) => recipe.output ?? (recipe.category ==
 
 // XP za výrobu: 10 + 3× úroveň receptu (mezivýrobky polovic).
 export const craftingXp = (recipe) => Math.round((10 + 3 * recipe.level) * (recipe.category === 'M' ? 0.5 : 1));
-export const xpToNextCraftingLevel = (level) => Math.round(20 * level ** 1.5);
+export const xpToNextCraftingLevel = (level) => skillXpToNext(level);
 
 // --------------------------------------------------- popisy
 const STAT = { attack: 'Fyzický útok', aether: 'Magický útok', defense: 'Obrana', resolve: 'Magická odolnost', speed: 'Rychlost', maxHp: 'Max. HP' };

@@ -4,6 +4,7 @@ import { getItem } from '../data/items.js';
 import { mealBuff } from './CookingSystem.js';
 import { elixirBuff } from './AlchemySystem.js';
 import { tr } from '../i18n/lang.js';
+import { skillXpToNext } from '../data/skillXp.js';
 import { getTalentBonuses, getBaseSpellPower, getEffectiveSpellPower } from './TalentSystem.js';
 // Rychlost, Štěstí a Charisma hrdiny.
 //
@@ -98,9 +99,9 @@ export const CHARISMA_MAX_LEVEL = 15; // zbytek do 20 bodů dorovnají předmět
 // Každé XP Diplomacie jde i do Charismatu. Vlastní křivka (∝ úroveň^1,5) je spočítaná tak, aby
 // součet XP do 15. úrovně Charismatu = součet XP do Diplomacie 100.
 export const CHARISMA_XP_SHARE = 1;
-// Křivka Diplomacie (data/diplomacy.js: max 100, 20 × úroveň^1,5) – opsaná, import by tvořil kruhovou
-// závislost (data/diplomacy → items → obchody → košík → tento soubor).
-const DIPLOMACY_TOTAL_XP = Array.from({ length: 99 }, (_, i) => Math.round(20 * (i + 1) ** 1.5)).reduce((a, b) => a + b, 0);
+// Křivka Diplomacie (max 100) – společná křivka dovedností z data/skillXp.js (bez dalších importů,
+// takže netvoří kruhovou závislost). Od 6. 12. mírnější křivka → Charisma roste stejně rychleji.
+const DIPLOMACY_TOTAL_XP = Array.from({ length: 99 }, (_, i) => skillXpToNext(i + 1)).reduce((a, b) => a + b, 0);
 const CURVE_SUM = Array.from({ length: CHARISMA_MAX_LEVEL - 1 }, (_, i) => (i + 1) ** 1.5).reduce((a, b) => a + b, 0);
 const CHARISMA_K = (DIPLOMACY_TOTAL_XP * CHARISMA_XP_SHARE) / CURVE_SUM;
 export const xpToNextCharismaLevel = (level) => Math.round(CHARISMA_K * Math.max(1, level) ** 1.5);

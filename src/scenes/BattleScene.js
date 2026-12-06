@@ -136,6 +136,9 @@ const ENCOUNTER_WEIGHTS = { Greenvale: [60, 25, 10] };
 const XP_PER_MONSTER = 18;
 const XP_PER_LEVEL = 0.25;
 const XP_GROUP_BONUS = 0.3;
+// Dohnání úrovně monster (winBattle): +15 % EXP za každou úroveň pod hrdinou, nejvýš ×3.
+const CATCH_UP_PER_LEVEL = 0.15;
+const CATCH_UP_MAX = 3;
 export const monsterXp = (level) => XP_PER_MONSTER * (1 + XP_PER_LEVEL * (Math.max(1, Number(level) || 1) - 1));
 export const battleXp = (levels) => {
   const list = levels.length ? levels : [1];
@@ -3320,7 +3323,7 @@ export default class BattleScene extends Phaser.Scene {
       // Další příběhové předměty (Lovecké známky zmizelých lovců) – jen jednou za hru.
       for (const extra of this.storyCave.extraItems ?? []) {
         this.state.flags ??= {};
-        if (this.state.flags[extra.flag]) continue;
+        if (this.state.flags[extra.flag] || (extra.skipFlag && this.state.flags[extra.skipFlag])) continue;
         this.state.flags[extra.flag] = true;
         addItem(this.state, extra.id, 1);
         if (extra.note) notes.push(extra.note);
@@ -3357,7 +3360,10 @@ export default class BattleScene extends Phaser.Scene {
       // Omdlelé monstrum dostane polovinu EXP (v simulaci tedy 50 % z 50 %), tréninkový bod
       // ani důvěru ne.
       const fainted = !(Number(monster.currentHp) > 0);
-      const base = (monster.level >= MONSTER_SLOW_LEVEL ? lateReward : reward) * MONSTER_XP_RATE; // monstra ×2 (data/skillXp.js)
+      // Dohnání úrovně: monstrum pod úrovní hrdiny dostane +15 % za každou úroveň rozdílu (nejvýš ×3),
+      // aby nově ochočená monstra nebylo nutné levelovat extra souboji.
+      const catchUp = Math.min(CATCH_UP_MAX, 1 + CATCH_UP_PER_LEVEL * Math.max(0, heroOldLevel - monster.level));
+      const base = Math.round((monster.level >= MONSTER_SLOW_LEVEL ? lateReward : reward) * MONSTER_XP_RATE * catchUp); // monstra ×2 (data/skillXp.js)
       const gained = fainted ? Math.max(1, Math.round(base * FAINTED_XP_SHARE)) : base;
       // Monstrum hráče vybírá milníky 20/40/80, kterých dosáhne u hráče (chycené od své úrovně).
       openSkillChoices(monster);

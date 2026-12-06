@@ -423,12 +423,12 @@ export const QUESTS = {
     title: 'Tábor ve Verdant Forest',
     brief: 'V Jeskynním úkrytu ve Verdant Forest se usadili stoupenci. Poraz je a ukaž Bramovi, co u nich najdeš. Pozor: stoupenci mají úroveň 22–26.',
     giver: 'Lovec Bram',
-    description: 'Stopy zmizelých lovců i Martina brašna vedou do Jeskynního úkrytu na severovýchodě lesa. Bram tuší, že se tam usadili stoupenci temného draka. Je to těžký souboj: stoupenci mají úroveň 22–26 (velitel 26) – než do úkrytu vstoupíš, posil partu na loukách Verdant Forest.',
+    description: 'Stopy zmizelých lovců vedou do Jeskynního úkrytu na severovýchodě lesa. Bram tuší, že se tam usadili stoupenci temného draka. Je to těžký souboj: stoupenci mají úroveň 22–26 (velitel 26) – než do úkrytu vstoupíš, posil partu na loukách Verdant Forest.',
     objective: 'Poraz stoupence v Jeskynním úkrytu (Verdant Forest, severovýchod).',
     returnTo: 'Ukaž Rozkaz stoupenců Bramovi v Lovecké chatě.',
     reward: '150 zlata a 900 XP hrdiny navíc.',
     region: 'Verdant Forest',
-    requires: ['verdant_spiders', 'verdant_marta_bag'],
+    requires: ['verdant_spiders'],
     rewardGold: 150,
     rewardXp: { prof: 'hero', amount: 900 },
     rewardLight: 1,
@@ -444,12 +444,13 @@ export const QUESTS = {
       monsters: [['hobgoblin', 26, 'Velitel tábora', true], ['orc_shaman', 24], ['goblin', 22], ['goblin', 22]],
       item: 'follower_orders',
       notes: ['Velitel tábora v posledním dechu: „Pán… se vrací… a ten střep… mu nevezmeš…“', 'U velitele jsi našel Rozkaz stoupenců s pečetí temného plamene. Ukaž ho Bramovi v Lovecké chatě.'],
-      // Po lovcích zbyly jen známky (Poslední stopa – odnést Martě).
-      extraItems: [{ id: 'hunter_tags', flag: 'hunterTagsGiven', note: 'V koutě tábora leží hromádka loveckých známek. Po lovcích samotných nezůstalo nic jiného.' }]
+      // Věci zmizelých lovců: Martina brašna (Martina prosba) a známky (Poslední stopa) – obojí odnést Martě.
+      extraItems: [{ id: 'marta_bag', flag: 'martaBagGiven', skipFlag: 'verdantMartaDone', note: 'Mezi věcmi stoupenců leží roztržená lovecká brašna. Na řemeni je vyřezané jméno – patřila Martinu muži. Uvnitř je útržek papíru se znakem temného plamene.' },
+        { id: 'hunter_tags', flag: 'hunterTagsGiven', note: 'V koutě tábora leží hromádka loveckých známek. Po lovcích samotných nezůstalo nic jiného.' }]
     },
     flags: { accepted: 'verdantCampAccepted', objective: 'verdantCampWon', completed: 'verdantCampDone' },
     dialog: {
-      offer: ['Brašna, znak temného plamene, kouř z úkrytu… Už nečekám. V Jeskynním úkrytu sedí lidi, kteří vraždí lovce.', 'Jdi tam a skonči to. Ale nepodceňuj je: jsou to zkušení bojovníci (úroveň kolem 22–26). Než tam půjdeš, posil svou partu v lese.'],
+      offer: ['Stopy lovců končí u skal, z úkrytu jde kouř… Už nečekám. V Jeskynním úkrytu sedí lidi, kteří vraždí lovce.', 'Jdi tam a skonči to. Ale nepodceňuj je: jsou to zkušení bojovníci (úroveň kolem 22–26). Než tam půjdeš, posil svou partu v lese.'],
       active: ['Jeskynní úkryt je na severovýchodě Verdant Forest. Buď opatrný – stoupenci tam nebudou sami.', 'Pamatuj: stoupenci mají úroveň kolem 22–26. Bez silné party do úkrytu nechoď.'],
       ready: [
         'Takže je to pravda. Stoupenci temného draka – tady, v našem lese.',

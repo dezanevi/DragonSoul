@@ -142,13 +142,13 @@ function clampLevel(level) {
   return Math.max(1, Math.min(100, numericLevel));
 }
 
-// Od úrovně MONSTER_SLOW_LEVEL roste monstrum pomaleji: potřebná EXP ×3 (úroveň × 60) a za
+// Od úrovně MONSTER_SLOW_LEVEL roste monstrum pomaleji: potřebná EXP ×2 (úroveň × 40, dřív × 60) a za
 // skupinu soupeřů dostane menší bonus (BattleScene.lateBattleXp). Pod ní beze změny.
 export const MONSTER_SLOW_LEVEL = 20;
 function experienceRequired(level, growth) {
   const multiplier = GROWTH_MULTIPLIER[growth] ?? 1;
-  // Do úrovně 19 stejná křivka jako hrdina (úroveň × 20), od 20 úroveň × 60; × rychlost růstu druhu.
-  const perLevel = level >= MONSTER_SLOW_LEVEL ? 60 : 20;
+  // Do úrovně 19 stejná křivka jako hrdina (úroveň × 20), od 20 úroveň × 40; × rychlost růstu druhu.
+  const perLevel = level >= MONSTER_SLOW_LEVEL ? 40 : 20;
   return Math.max(10, Math.floor(level * perLevel * multiplier));
 }
 

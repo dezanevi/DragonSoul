@@ -96,12 +96,9 @@ export function normalizeTalentProgress(state) {
     ranksInTrees
   );
 
-  const pointsAvailableSaved = safeInteger(progress.pointsAvailable);
-  const pointsEarned = Math.max(
-    Math.floor(level / 2),
-    safeInteger(progress.pointsEarned),
-    pointsSpent + pointsAvailableSaved
-  );
+  // Body jsou jen z úrovní (1 za každou sudou), uložené číslo se nepřebírá – jinak by zůstaly
+  // body navíc z dočasné úpravy „1 bod za úroveň“ (6. 12.). Utracené body se nikdy neberou zpět.
+  const pointsEarned = Math.max(Math.floor(level / 2), pointsSpent);
 
   state.talentProgress = {
     specialization,
