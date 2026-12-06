@@ -9,6 +9,20 @@ const r = (emoteCz, emoteEn, cz, en) => ({ emote: t(emoteCz, emoteEn), text: t(c
 
 export const KARMA_REMARK_FROM = -25;
 
+// Okno po Mágově varování (ui/karmaNotice.js) – hráč ho musí potvrdit.
+export const KARMA_NOTICE = {
+  title: t('Světlo a stín v tvé duši', 'Light and Shadow in Your Soul'),
+  lines: [
+    t('Probudilo se v tobě světlo i temná magie. Každé kouzlo světla tvou duši posílí, každé temné kouzlo ti z ní vezme kousek.',
+      'Both light and dark magic have awakened in you. Every light spell strengthens your soul; every dark spell takes a piece of it.'),
+    t('Lidé ve světě tvou duši vidí. Čím je temnější, tím víc ti obchodníci účtují, tím hůř se s nimi smlouvá a tím nedůvěřivěji se k tobě postavy chovají.',
+      'People in the world can see your soul. The darker it is, the more merchants charge you, the harder it is to bargain, and the more warily people treat you.'),
+    t('Pozor: s příliš temnou duší některá rozhodnutí v příběhu nepůjde učinit. Tma rozhodne za tebe.',
+      'Beware: with too dark a soul, some story decisions will not be yours to make. The darkness will decide for you.')
+  ],
+  button: t('Rozumím (Enter)', 'I understand (Enter)')
+};
+
 // [od karmy, repliky] – použije se první skupina, jejíž hranici hráč dosáhl.
 const TIERS = [
   [-100, [

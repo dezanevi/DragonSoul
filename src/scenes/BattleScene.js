@@ -21,6 +21,7 @@ import { elixirBuff, activeGuard, applyAlchemyAfterBattle, applyLastingInBattle,
 import { ALCHEMY_BY_ID, describeAlchemy } from '../data/alchemy.js';
 import BattleViewTuner from '../battle/BattleViewTuner.js';
 import { ensureBackdrop, DEFAULT_BACKDROP } from '../battle/backdrops.js';
+import { filteredTexture } from '../battle/tileBackdrop.js';
 import {
   createMonsterModel,
   elementColor,
@@ -30,10 +31,18 @@ import {
   UI_COLORS,
   uiText,
   drawGlass,
-  glassPanel,
+  drawClassicGlass,
+  kitPanel,
+  drawRule,
+  drawMeter,
   BattleButton,
   floatingText,
-  Tooltip
+  Tooltip,
+  sparkBurst,
+  sparkTrail,
+  stopTrail,
+  slashArc,
+  magicCircle
 } from '../battle/battleUi.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { applyKarmaShade } from '../systems/KarmaShade.js';
@@ -170,7 +179,7 @@ const BATTLE_VIEW = {
 };
 const BATTLE_VIEW_DEFAULTS = { ...BATTLE_VIEW };
 
-const ACTION_W = 118; // šířka tlačítek akcí (Kouzla, Předmět, Ochočení, Čekat, Útěk)
+const ACTION_W = 150; // šířka tlačítek akcí (Kouzla, Předmět, Ochočení, Čekat, Útěk)
 const COLUMNS = 10;
 const ROWS = 8;
 // Šance na útěk podle síly nepřátel (stejný poměr jako násobič EXP – poškození nepřátel / party
@@ -264,16 +273,16 @@ const TUTORIAL_FAST_MS = 1800;
 const TUTORIAL_TEXT = {
   attack: 'Tvůj Dire Wolf je na tahu. Klikni na Air Elementala a vyber útok – vlk k němu sám doběhne a zaútočí.',
   wait: 'Air Elemental krouží a vyčkává. Počkej, až bude tvůj vlk znovu na tahu.',
-  spell: 'Vlk zasáhl a kousnutí způsobilo krvácení (KRV): každé kolo ubere Air Elementalovi kus HP, stavy uvidíš pod jeho životy. Teď ty: klikni na Kouzla (Q), vyber kouzlo Vzduchu a pak klikni na Air Elementala.',
-  capture: 'Je oslabený! Teď klikni na Ochočení (C) dole a pak na Air Elementala. Soul Crystal ho získá.',
+  spell: 'Vlk zasáhl a kousnutí způsobilo krvácení (KRV): každé kolo ubere Air Elementalovi kus HP, stavy uvidíš pod jeho životy. Teď ty: klikni na Kouzla, vyber kouzlo Vzduchu a pak klikni na Air Elementala.',
+  capture: 'Je oslabený! Teď klikni na Ochočení dole a pak na Air Elementala. Soul Crystal ho získá.',
   done: 'Krystal zazářil – Air Elemental je tvůj. Přenesu tě zpět do Hvězdárny.'
 };
 // Krátké texty pro zkušeného hráče (tutorialFast) – stejný obsah, méně čtení.
 const TUTORIAL_TEXT_SHORT = {
   attack: 'Zaútoč vlkem na Air Elementala.',
   wait: 'Počkej na tah vlka.',
-  spell: 'Krvácení (KRV) mu každé kolo ubírá HP. Teď kouzlo Vzduchu (Q) na Air Elementala.',
-  capture: 'Je oslabený – Ochočení (C) a klik na něj.',
+  spell: 'Krvácení (KRV) mu každé kolo ubírá HP. Teď kouzlo Vzduchu na Air Elementala.',
+  capture: 'Je oslabený – Ochočení a klik na něj.',
   done: 'Air Elemental je tvůj. Přenesu tě do Hvězdárny.'
 };
 const SCHOOL_NAMES = { air: 'Vzduch', water: 'Voda', fire: 'Oheň', earth: 'Země', light: 'Světlo', dark: 'Temná magie' };
@@ -610,6 +619,7 @@ export default class BattleScene extends Phaser.Scene {
   createBackdrop(backdropId) {
     const { key, backdrop } = ensureBackdrop(this, backdropId);
     this.palette = backdrop.palette;
+    this.backdropInfo = backdrop;
     this.add.image(0, 0, key).setOrigin(0).setDepth(DEPTH.backdrop);
 
     // Poletující pyl / světlušky.
@@ -726,14 +736,17 @@ export default class BattleScene extends Phaser.Scene {
           // Tůňka.
           const g = this.add.graphics().setDepth(DEPTH.units + center.y - 30);
           const pond = this.view.cellQuad(x, y, 0.12);
-          g.fillStyle(0x0e2b38, 0.9).fillPoints(pond, true);
-          g.fillStyle(0x3d8fb0, 0.55).fillPoints(this.view.cellQuad(x, y, 0.2), true);
-          g.lineStyle(2, 0xbfeaff, 0.35).strokePoints(pond, true);
+          // Barva vody podle oblasti (láva v Dragon's Nest, led ve Frostlands…).
+          const [deep, light] = (this.backdropInfo?.pondColors ?? ['#0e2b38', '#3d8fb0']).map((c) => parseInt(c.slice(1), 16));
+          const lava = this.backdropInfo?.pondColors && deep > 0xc00000;
+          g.fillStyle(this.backdropInfo?.pondColors ? Phaser.Display.Color.ValueToColor(deep).darken(lava ? 10 : 45).color : deep, 0.9).fillPoints(pond, true);
+          g.fillStyle(light, lava ? 0.75 : 0.55).fillPoints(this.view.cellQuad(x, y, 0.2), true);
+          g.lineStyle(2, lava ? 0xffe0a0 : 0xbfeaff, 0.35).strokePoints(pond, true);
           this.obstacleObjects.push(g);
           continue;
         }
 
-        const key = objectTextureKey('rock', rocks[rockIndex++ % rocks.length]);
+        const key = filteredTexture(this, objectTextureKey('rock', rocks[rockIndex++ % rocks.length]), this.backdropInfo?.objectFilter);
         if (this.textures.exists(key)) {
           this.obstacleObjects.push(this.add.image(center.x, center.y + 18 * scale, key)
             .setOrigin(0.5, 1)
@@ -756,7 +769,7 @@ export default class BattleScene extends Phaser.Scene {
       });
       unit.bars = this.add.graphics();
       unit.label = uiText(this, 0, 0, '', {
-        size: 16,
+        size: 18,
         bold: true,
         originX: 0.5,
         originY: 1,
@@ -764,7 +777,7 @@ export default class BattleScene extends Phaser.Scene {
         strokeThickness: 4
       });
       unit.statusLabel = uiText(this, 0, 0, '', {
-        size: 13,
+        size: 15,
         bold: true,
         originX: 0.5,
         originY: 0,
@@ -823,22 +836,34 @@ export default class BattleScene extends Phaser.Scene {
     const y = unit.model.y;
     const top = side ? y - 110 * scale : y - (unit.boss ? 205 : 160) * scale;
     const width = 120 * scale;
-    const height = 10;
+    const height = 11;
     const ratio = Phaser.Math.Clamp(unit.hp / unit.maxHp, 0, 1);
-    const fill = unit.side === 'enemy' ? 0xff5468 : ratio > 0.5 ? 0x4ee39a : ratio > 0.25 ? 0xffc14a : 0xff5a5a;
+    const fill = unit.side === 'enemy' ? 0xe8485c : ratio > 0.5 ? 0x4ee39a : ratio > 0.25 ? 0xffc14a : 0xff5a5a;
+
+    // Stopa ztraceného zdraví: světlý pruh, který po zásahu dobíhá k nové hodnotě.
+    if (unit.hpTrail === undefined || ratio > unit.hpTrail) unit.hpTrail = ratio;
+    if (ratio < unit.hpTrail && unit.hpTrailTarget !== ratio) {
+      unit.hpTrailTarget = ratio;
+      this.tweens.killTweensOf(unit.hpTrailTween ?? {});
+      unit.hpTrailTween = { v: unit.hpTrail };
+      this.tweens.add({
+        targets: unit.hpTrailTween, v: ratio, delay: 260, duration: 520, ease: 'Cubic.easeOut',
+        onUpdate: () => { unit.hpTrail = unit.hpTrailTween.v; if (unit.hp > 0 && unit.model?.active) this.refreshUnitBars(unit); }
+      });
+    }
 
     g.setDepth(DEPTH.units + y + 1);
-    g.fillStyle(0x05080c, 0.75).fillRoundedRect(x - width / 2 - 2, top - 2, width + 4, height + 4, 6);
-    g.fillStyle(0x1e2a33, 1).fillRoundedRect(x - width / 2, top, width, height, 5);
-    if (ratio > 0) g.fillStyle(fill, 1).fillRoundedRect(x - width / 2, top, Math.max(6, width * ratio), height, 5);
-    g.fillStyle(0xffffff, 0.22).fillRoundedRect(x - width / 2 + 2, top + 1, Math.max(0, width * ratio - 4), 3, 2);
+    drawMeter(g, x - width / 2, top, width, height, ratio, fill, {
+      trail: unit.hpTrail,
+      edge: unit.side === 'enemy' ? 0x9a4a3a : 0x8a6a30
+    });
 
     const level = unit.monster?.level ? ` · ${unit.monster.level}` : '';
     // Hráčovo monstrum na tahu: zlaté a větší jméno (k zlaté záři pod modelem).
     const active = unit.side === 'player' && unit === this.currentUnit && !this.finished;
     unit.label
       .setText(`${unit.name}${level}`)
-      .setFontSize(active ? 21 : 16)
+      .setFontSize(active ? 22 : 18)
       .setPosition(x, top - 6)
       .setColor(active ? '#ffd76a' : unit.side === 'enemy' ? '#ffd0d6' : '#d6f7ff')
       .setDepth(DEPTH.units + y + 2)
@@ -870,6 +895,11 @@ export default class BattleScene extends Phaser.Scene {
       if (hunt) (this.huntNotes ??= []).push(hunt);
     }
     this.tweens.killTweensOf(unit.model);
+    // Padlé monstrum se rozplyne v jiskrách barvy živlu (vzhůru).
+    if (unit.model.alpha > 0.05) {
+      const m = unit.model;
+      sparkBurst(this, m.x, m.y - 60 * m.scale, elementColor(unit.monster?.element), { count: 24, speed: 120, gravity: -160, life: 900, scale: 0.6 });
+    }
     this.tweens.add({
       targets: unit.model,
       alpha: 0,
@@ -982,76 +1012,87 @@ export default class BattleScene extends Phaser.Scene {
   createHud() {
     this.tooltip = new Tooltip(this);
 
-    // Arion – velitel (vlevo nahoře).
-    const hero = glassPanel(this, 28, 24, 440, 132).setDepth(DEPTH.ui);
-    hero.fillStyle(0x0b1a26, 1).fillCircle(96, 90, 50);
-    hero.lineStyle(3, 0xb48cff, 0.8).strokeCircle(96, 90, 50);
+    // Arion – velitel (vlevo nahoře): panel nové sady, portrét ve zlatém kruhu, ukazatel many.
+    kitPanel(this, 22, 18, 476, 152, { scale: 0.55 }).setDepth(DEPTH.ui);
+    const hero = this.add.graphics().setDepth(DEPTH.ui);
+    hero.fillStyle(0x000000, 0.45).fillCircle(102, 98, 56);
+    hero.fillStyle(0x0b1a2c, 1).fillCircle(100, 94, 52);
+    hero.lineStyle(5, 0xd6a23a, 1).strokeCircle(100, 94, 52);
+    hero.lineStyle(1.5, 0xffe3a0, 0.7).strokeCircle(100, 94, 46);
 
     if (this.textures.exists(heroTexture(this.state.gender))) {
-      const portrait = this.add.image(96, 112, heroTexture(this.state.gender), heroIdleFrame('south'))
-        .setDisplaySize(92, 123)
+      const portrait = this.add.image(100, 116, heroTexture(this.state.gender), heroIdleFrame('south'))
+        .setDisplaySize(94, 126)
         .setDepth(DEPTH.ui + 1);
-      const maskShape = this.make.graphics({ add: false }).fillCircle(96, 90, 47);
+      const maskShape = this.make.graphics({ add: false }).fillCircle(100, 94, 46);
       portrait.setMask(maskShape.createGeometryMask());
     }
 
-    uiText(this, 162, 38, this.state.playerName || 'Arion', { size: 24, bold: true }).setDepth(DEPTH.ui + 1);
-    uiText(this, 162, 70, tr("Velitel · úroveň {v}", { v: tr(this.state.level ?? 1) }), { size: 15, color: UI_COLORS.muted }).setDepth(DEPTH.ui + 1);
+    uiText(this, 172, 34, this.state.playerName || 'Arion', { size: 26, bold: true, color: UI_COLORS.title }).setDepth(DEPTH.ui + 1);
+    uiText(this, 172, 68, tr("Velitel · úroveň {v}", { v: tr(this.state.level ?? 1) }), { size: 18, color: UI_COLORS.muted }).setDepth(DEPTH.ui + 1);
     this.manaBar = this.add.graphics().setDepth(DEPTH.ui + 1);
-    this.manaText = uiText(this, 450, 96, '', { size: 14, color: '#bfe2ff', originX: 1 }).setDepth(DEPTH.ui + 2);
-    this.spellStatus = uiText(this, 162, 124, '', { size: 14, bold: true }).setDepth(DEPTH.ui + 1);
+    this.manaText = uiText(this, 323, 109, '', { size: 16, bold: true, color: '#eef6ff', originX: 0.5, originY: 0.5, strokeThickness: 4 }).setDepth(DEPTH.ui + 2);
+    this.spellStatus = uiText(this, 172, 128, '', { size: 18, bold: true }).setDepth(DEPTH.ui + 1);
 
     // Pořadí tahů (nahoře uprostřed).
-    this.roundText = uiText(this, 960, 22, '', { size: 15, bold: true, color: UI_COLORS.muted, originX: 0.5 }).setDepth(DEPTH.ui);
+    this.roundText = uiText(this, 960, 16, '', { size: 18, bold: true, color: UI_COLORS.title, originX: 0.5, strokeThickness: 4 }).setDepth(DEPTH.ui);
+    this.roundRule = this.add.graphics().setDepth(DEPTH.ui);
     this.orderLayer = this.add.container(0, 0).setDepth(DEPTH.ui);
-    this.hintText = uiText(this, 960, 146, '', {
-      size: 18,
-      color: '#e9f4ff',
+    this.hintText = uiText(this, 960, 160, '', {
+      size: 20,
+      color: '#f3ead2',
       originX: 0.5,
       stroke: '#05080c',
-      strokeThickness: 4
+      strokeThickness: 5
     }).setDepth(DEPTH.ui);
 
-    // Záznam boje (vpravo nahoře).
-    glassPanel(this, 1452, 24, 440, 160).setDepth(DEPTH.ui);
-    uiText(this, 1472, 34, 'PRŮBĚH BOJE', { size: 13, bold: true, color: UI_COLORS.muted }).setDepth(DEPTH.ui + 1);
-    this.logTexts = [0, 1, 2, 3].map((i) =>
-      uiText(this, 1472, 58 + i * 30, '', { size: 15, wrap: 400 }).setDepth(DEPTH.ui + 1)
-    );
+    // Záznam boje (vpravo nahoře) – nízký, aby nezakrýval nepřítele v zadní řadě.
+    this.logBox = { x: 1376, y: 18, w: 522, h: 140 };
+    this.logRowHeight = 0;
+    kitPanel(this, this.logBox.x, this.logBox.y, this.logBox.w, this.logBox.h, { scale: 0.55 }).setDepth(DEPTH.ui);
+    uiText(this, this.logBox.x + 26, 30, 'Průběh boje', { size: 20, bold: true, color: UI_COLORS.title }).setDepth(DEPTH.ui + 1);
+    const logRule = this.add.graphics().setDepth(DEPTH.ui + 1);
+    drawRule(logRule, this.logBox.x + 22, 60, this.logBox.w - 44, 0xd6a23a, 0.8);
+    this.logTexts = [0, 1, 2].map(() => uiText(this, this.logBox.x + 26, 68, '', { size: 18 }).setDepth(DEPTH.ui + 1));
 
     // Lišta akcí (dole).
     this.actionBar = this.add.container(0, 0).setDepth(DEPTH.ui);
     this.actionBarBg = this.add.graphics();
     this.actionBar.add(this.actionBarBg);
+    this.actionBarPanel = null; // scéna se používá znovu – panel lišty z minulého boje už neexistuje
+    this.actionBarPanelWidth = null;
     this.skillButtons = [];
 
-    const action = (label, accent, hotkey, onClick) =>
-      new BattleButton(this, 0, 0, ACTION_W, 76, { label, accent, hotkey, sub: ' ', onClick, onHover: (b) => this.showActionTip(b), onOut: () => this.tooltip.hide() });
+    const action = (label, accent, onClick) =>
+      new BattleButton(this, 0, 0, ACTION_W, 76, { label, accent, sub: ' ', onClick, onHover: (b) => this.showActionTip(b), onOut: () => this.tooltip.hide() });
 
-    this.spellButton = action('Kouzla', 0xb48cff, 'Q', () => this.toggleSpellMenu());
-    this.captureButton = action('Ochočení', 0xffd27a, 'C', () => this.chooseCapture());
-    this.waitButton = action('Čekat', 0x9fb3c4, 'Mezera', () => this.wait());
-    this.fleeButton = action('Útěk', 0xff8a8a, 'F', () => this.runAway());
+    this.spellButton = action('Kouzla', 0xb48cff, () => this.toggleSpellMenu());
+    this.captureButton = action('Ochočení', 0xffd27a, () => this.chooseCapture());
+    this.waitButton = action('Čekat', 0x9fb3c4, () => this.wait());
+    this.fleeButton = action('Útěk', 0xff8a8a, () => this.runAway());
     this.spellButton.tipId = 'spell';
     this.captureButton.tipId = 'capture';
     this.waitButton.tipId = 'wait';
     this.fleeButton.tipId = 'flee';
-    this.itemButton = action('Předmět', 0x6fd28a, 'X', () => this.toggleItemMenu());
+    this.itemButton = action('Předmět', 0x6fd28a, () => this.toggleItemMenu());
     this.itemButton.tipId = 'item';
     this.actionButtons = [this.spellButton, this.itemButton, this.captureButton, this.waitButton, this.fleeButton];
     for (const button of this.actionButtons) this.actionBar.add(button.container);
 
     this.turnBanner = uiText(this, 960, 330, '', {
-      size: 46,
+      size: 50,
       bold: true,
       originX: 0.5,
       originY: 0.5,
       stroke: '#05080c',
-      strokeThickness: 8
+      strokeThickness: 9
     }).setDepth(DEPTH.fx).setAlpha(0);
+    // Ozdobné zlaté linky vlevo a vpravo od oznámení tahu (ne pod textem).
+    this.bannerRule = this.add.graphics().setDepth(DEPTH.fx).setAlpha(0);
 
     this.popover = null;
     this.refreshHeroPanel();
+    this.renderLog();
   }
 
   refreshHeroPanel() {
@@ -1059,14 +1100,12 @@ export default class BattleScene extends Phaser.Scene {
     const maxMp = Math.max(1, Number(this.state.maxMp) || 1);
     const g = this.manaBar;
     g.clear();
-    g.fillStyle(0x10202c, 1).fillRoundedRect(162, 100, 288, 12, 6);
-    g.fillStyle(0x3fa9ff, 1).fillRoundedRect(162, 100, Math.max(8, 288 * (mp / maxMp)), 12, 6);
-    g.fillStyle(0xffffff, 0.25).fillRoundedRect(164, 101, Math.max(0, 288 * (mp / maxMp) - 4), 4, 2);
-    this.manaText.setText(`MP ${mp} / ${maxMp}`).setY(80);
+    drawMeter(g, 174, 99, 298, 20, mp / maxMp, 0x3f8cff);
+    this.manaText.setText(`MP ${mp} / ${maxMp}`);
 
     this.spellStatus
       .setText(this.spellReady ? '✦ Kouzlo připraveno' : '✧ Kouzlo po tazích monster')
-      .setColor(this.spellReady ? '#d6c2ff' : '#7f8f9c');
+      .setColor(this.spellReady ? '#dccaff' : '#9aa6b2');
     this.drawArionAura?.();
   }
 
@@ -1075,36 +1114,54 @@ export default class BattleScene extends Phaser.Scene {
     this.roundText.setText(tr("KOLO {v}", { v: tr(this.round) }));
 
     const upcoming = (this.turnOrder ?? []).slice(this.turnIndex).filter((unit) => unit.hp > 0);
-    const size = 58;
-    const gap = 14;
-    const total = upcoming.length * (size + gap) - gap + 16;
+    const gap = 12;
+    const radius = (index) => (index === 0 ? 38 : 28);
+    const total = upcoming.reduce((sum, _, i) => sum + radius(i) * 2 + gap, -gap);
     let x = 960 - total / 2;
+    this.roundRule.clear();
+    if (upcoming.length) drawRule(this.roundRule, 960 - Math.max(220, total / 2 + 20), 42, Math.max(440, total + 40), 0xd6a23a, 0.7);
 
     upcoming.forEach((unit, index) => {
       const current = index === 0;
-      const r = current ? 36 : 27;
+      const r = radius(index);
       const cx = x + r;
-      const cy = 82;
+      const cy = 86;
       const g = this.add.graphics();
       const sideColor = unit.side === 'player' ? UI_COLORS.player : UI_COLORS.enemy;
+      const element = elementColor(unit.monster?.element);
 
-      g.fillStyle(0x000000, 0.35).fillCircle(cx + 2, cy + 4, r);
-      g.fillStyle(0x0b1620, 0.9).fillCircle(cx, cy, r);
-      g.fillStyle(elementColor(unit.monster?.element), 0.95).fillCircle(cx, cy, r - 7);
-      g.lineStyle(current ? 4 : 2.5, current ? 0xffd98a : sideColor, 1).strokeCircle(cx, cy, r);
+      // Medailon: zlatý rám (na tahu silnější a zářící), uvnitř barva živlu a miniatura monstra,
+      // dole proužek strany (modrá = tvoje, červená = nepřítel).
+      if (current) g.fillStyle(0xffd76a, 0.18).fillCircle(cx, cy, r + 9);
+      g.fillStyle(0x000000, 0.45).fillCircle(cx + 2, cy + 4, r + 1);
+      g.fillStyle(0x0b1620, 1).fillCircle(cx, cy, r);
+      g.fillStyle(element, 0.55).fillCircle(cx, cy, r - 5);
+      g.fillStyle(0x000000, 0.25).fillCircle(cx, cy + r * 0.35, r * 0.62);
+      g.lineStyle(current ? 5 : 3.5, current ? 0xffd76a : 0xb8892e, 1).strokeCircle(cx, cy, r);
+      g.lineStyle(1.5, current ? 0xfff1c4 : 0xffe3a0, current ? 0.9 : 0.5).strokeCircle(cx, cy, r - 4);
+      g.fillStyle(0x05080c, 0.9).fillRoundedRect(cx - r * 0.55 - 2, cy + r - 5, r * 1.1 + 4, 10, 5);
+      g.fillStyle(sideColor, 1).fillRoundedRect(cx - r * 0.55, cy + r - 3, r * 1.1, 6, 3);
+      this.orderLayer.add(g);
 
-      const initial = uiText(this, cx, cy, unit.name.charAt(0).toUpperCase(), {
-        size: current ? 28 : 21,
-        bold: true,
-        originX: 0.5,
-        originY: 0.5,
-        stroke: '#05080c',
-        strokeThickness: 4
-      });
-      this.orderLayer.add([g, initial]);
+      const still = unit.monster ? monsterStillKey(this, unit.monster.speciesId) : null;
+      if (still) {
+        const image = this.add.image(cx, cy, still);
+        image.setScale((r * 1.45) / Math.max(image.width, image.height));
+        if (unit.side === 'enemy') image.setFlipX(true);
+        this.orderLayer.add(image);
+      } else {
+        this.orderLayer.add(uiText(this, cx, cy, unit.name.charAt(0).toUpperCase(), {
+          size: current ? 30 : 22,
+          bold: true,
+          originX: 0.5,
+          originY: 0.5,
+          stroke: '#05080c',
+          strokeThickness: 4
+        }));
+      }
 
       if (current) {
-        const label = uiText(this, cx, cy + r + 6, 'NA TAHU', { size: 12, bold: true, color: UI_COLORS.gold, originX: 0.5 });
+        const label = uiText(this, cx, cy + r + 8, 'NA TAHU', { size: 15, bold: true, color: UI_COLORS.gold, originX: 0.5, strokeThickness: 4 });
         this.orderLayer.add(label);
       }
       x += r * 2 + gap;
@@ -1129,8 +1186,14 @@ export default class BattleScene extends Phaser.Scene {
     let x = 960 - width / 2;
     const y = 984;
 
+    // Podklad lišty: panel nové sady (znovu při změně šířky).
     this.actionBarBg.clear();
-    drawGlass(this.actionBarBg, x - 16, y - 14, width + 32, 104, { radius: 18, alpha: 0.7 });
+    if (this.actionBarPanelWidth !== width) {
+      this.actionBarPanel?.destroy();
+      this.actionBarPanel = kitPanel(this, x - 22, y - 18, width + 44, 112, { scale: 0.5 });
+      this.actionBar.addAt(this.actionBarPanel, 0);
+      this.actionBarPanelWidth = width;
+    }
 
     skills.forEach((skill, index) => {
       const category = CATEGORY[skill.category] ?? CATEGORY.physical;
@@ -1138,7 +1201,6 @@ export default class BattleScene extends Phaser.Scene {
         label: skill.name,
         sub: tr("{label} · dosah {v}", { label: tr(category.label), v: tr(skill.range ?? 1) }),
         accent: category.color,
-        hotkey: String(index + 1),
         titleSize: 17,
         onClick: () => this.selectSkill(skill),
         onHover: () => { this.previewSkill = skill; this.refreshBoard(); this.showSkillTip(skill, button); },
@@ -1167,21 +1229,21 @@ export default class BattleScene extends Phaser.Scene {
     const affordable = this.availableSpells('enemy').some((spell) => this.state.mp >= this.spellManaCost(spell));
 
     this.spellButton
-      .setContent('Kouzla', this.spellReady ? `MP ${this.state.mp}/${this.state.maxMp}` : 'po tazích monster', 'Q')
+      .setContent('Kouzla', this.spellReady ? `MP ${this.state.mp}/${this.state.maxMp}` : 'po tazích monster')
       .setDisabled(!playerTurn || !this.spellReady || !affordable)
       .setSelected(this.mode === 'spellTarget' || this.mode === 'spellAlly' || this.popover?.kind === 'spells');
     this.captureButton
-      .setContent('Ochočení', tr("krystaly {crystals}", { crystals: tr(crystals) }), 'C')
+      .setContent('Ochočení', tr("krystaly {crystals}", { crystals: tr(crystals) }))
       .setDisabled(!playerTurn || crystals <= 0 || this.isBoss || (this.tutorial && this.tutorialStep !== 'capture'))
       .setSelected(this.mode === 'capture');
     const itemKinds = this.battleItems().length;
     this.itemButton
-      .setContent('Předmět', itemKinds ? tr("{itemKinds} druhů", { itemKinds: tr(itemKinds) }) : 'nic', 'X')
+      .setContent('Předmět', itemKinds ? tr("{itemKinds} druhů", { itemKinds: tr(itemKinds) }) : 'nic')
       .setDisabled(!playerTurn || !itemKinds)
       .setSelected(this.mode === 'itemAlly' || this.mode === 'itemEnemy' || this.popover?.kind === 'items');
     // Tutoriál: bez čekání a útěku.
-    this.waitButton.setContent('Čekat', 'přeskočit tah', 'Mezera').setDisabled(!playerTurn || this.tutorial);
-    this.fleeButton.setContent('Útěk', tr("šance {ESCAPE_CHANCE} %", { ESCAPE_CHANCE: tr(this.escapeChance()) }), 'F').setDisabled(!playerTurn || this.tutorial);
+    this.waitButton.setContent('Čekat', 'přeskočit tah').setDisabled(!playerTurn || this.tutorial);
+    this.fleeButton.setContent('Útěk', tr("šance {ESCAPE_CHANCE} %", { ESCAPE_CHANCE: tr(this.escapeChance()) })).setDisabled(!playerTurn || this.tutorial);
 
     for (const button of this.skillButtons) {
       button.setSelected(this.selectedSkill?.id === button.skill.id && this.mode === 'act');
@@ -1254,7 +1316,23 @@ export default class BattleScene extends Phaser.Scene {
 
   showBanner(text, color) {
     this.tweens.killTweensOf(this.turnBanner);
+    this.tweens.killTweensOf(this.bannerRule);
     this.turnBanner.setText(text).setColor(color).setAlpha(0).setScale(0.85);
+    // Zlaté linky po stranách nápisu, které se roztáhnou od textu ven.
+    const half = this.turnBanner.width / 2;
+    const g = this.bannerRule.clear().setAlpha(0).setScale(0.6, 1).setPosition(960, 330);
+    const tint = Phaser.Display.Color.HexStringToColor(color).color;
+    for (const dir of [-1, 1]) {
+      const from = dir * (half + 22);
+      const len = 200;
+      for (let i = 0; i < 10; i++) {
+        const x0 = from + dir * (i * len) / 10;
+        g.fillStyle(0xffd76a, 0.85 * (1 - i / 10)).fillRect(Math.min(x0, x0 + dir * len / 10), -1.5, len / 10 + 0.5, 3);
+      }
+      g.fillStyle(tint, 1).fillPoints([{ x: from, y: -7 }, { x: from + dir * 7, y: 0 }, { x: from, y: 7 }, { x: from - dir * 7, y: 0 }], true);
+    }
+    this.tweens.add({ targets: g, alpha: 1, scaleX: 1, duration: 260, ease: 'Cubic.easeOut',
+      onComplete: () => this.tweens.add({ targets: g, alpha: 0, delay: 620, duration: 350 }) });
     this.tweens.add({
       targets: this.turnBanner,
       alpha: 1,
@@ -1269,17 +1347,38 @@ export default class BattleScene extends Phaser.Scene {
     if (!message) return;
     this.logLines.unshift(message);
     this.logLines = this.logLines.slice(0, 4);
-    this.logTexts?.forEach((text, index) => {
-      const line = this.logLines[index] ?? '';
-      text.setText(line.length > 95 ? `${line.slice(0, 92)}…` : line).setAlpha(1 - index * 0.22);
-    });
-    if (this.logTexts) {
-      let y = 58;
-      for (const text of this.logTexts) {
-        text.setY(y);
-        y += Math.min(text.height, 44) + 6;
+    this.renderLog();
+  }
+
+  // Záznam boje: nejnovější řádek smí mít dva řádky textu, starší jeden; co se nevejde do
+  // panelu, zkrátí se třemi tečkami. Starší zprávy jsou tlumenější.
+  renderLog() {
+    if (!this.logTexts || !this.logBox) return;
+    const width = this.logBox.w - 52;
+    const bottom = this.logBox.y + this.logBox.h - 12;
+    const shorten = (text, maxHeight) => {
+      let value = text.text;
+      while (value.length > 4 && (text.width > width + 10 || text.height > maxHeight)) {
+        value = value.slice(0, Math.max(4, value.length - Math.max(1, Math.ceil((value.length * 0.04))))).trimEnd();
+        text.setText(`${value}…`);
       }
+    };
+    // Výška jednoho řádku textu (změří se jednou).
+    if (!this.logRowHeight) {
+      this.logTexts[0].setWordWrapWidth(null).setText('Ág');
+      this.logRowHeight = this.logTexts[0].height;
     }
+    const rowHeight = this.logRowHeight;
+    let y = 68;
+    this.logTexts.forEach((text, index) => {
+      const line = this.logLines[index] ?? '';
+      text.setWordWrapWidth(index === 0 ? width : null).setText(line).setY(y);
+      text.setColor(index === 0 ? UI_COLORS.text : index === 1 ? '#d9cbaa' : '#b3a78d');
+      shorten(text, index === 0 ? rowHeight * 2 + 4 : rowHeight + 1);
+      const fits = line && y + text.height <= bottom + 2;
+      text.setVisible(Boolean(fits));
+      if (fits) y += text.height + 1;
+    });
   }
 
   // ============================================================= ovládání
@@ -1330,23 +1429,9 @@ export default class BattleScene extends Phaser.Scene {
         else if (event.code === 'Escape') { this.deploySelected = null; this.refreshBoard(); }
         return;
       }
-      // Výběr typu souboje jen myší – žádné klávesové zkratky (omylem stisknutá klávesa nespustí souboj).
+      // Souboj se ovládá jen myší – bez klávesových zkratek akcí; Esc zruší výběr / zavře nabídku.
       if (this.preBattle) return;
-      const digit = Number(event.key);
-      if (digit >= 1 && digit <= 6) {
-        const button = this.skillButtons[digit - 1];
-        if (button && !button.disabled) this.selectSkill(button.skill);
-        return;
-      }
-      switch (event.code) {
-        case 'KeyQ': if (!this.spellButton.disabled) this.toggleSpellMenu(); break;
-        case 'KeyC': if (!this.captureButton.disabled) this.chooseCapture(); break;
-        case 'Space': if (!this.waitButton.disabled) this.wait(); break;
-        case 'KeyF': if (!this.fleeButton.disabled) this.runAway(); break;
-        case 'KeyX': if (!this.itemButton.disabled) this.toggleItemMenu(); break;
-        case 'Escape': this.cancelMode(); break;
-        default: break;
-      }
+      if (event.code === 'Escape') this.cancelMode();
     });
   }
 
@@ -1524,7 +1609,7 @@ export default class BattleScene extends Phaser.Scene {
   openAttackMenu(target) {
     // Tutoriál: po zásahu vlkem už jen kouzlo a ochočení.
     if (this.tutorialStep === 'capture' || this.tutorialStep === 'spell') {
-      this.setHint(this.tutorialStep === 'spell' ? 'Teď kouzlo: klikni na Kouzla (Q).' : 'Air Elemental je oslabený – použij Ochočení (C).');
+      this.setHint(this.tutorialStep === 'spell' ? 'Teď kouzlo: klikni na Kouzla.' : 'Air Elemental je oslabený – použij Ochočení.');
       return;
     }
     const unit = this.currentUnit;
@@ -1551,6 +1636,7 @@ export default class BattleScene extends Phaser.Scene {
         label: tr("Kouzlit ({heroName})", { heroName: tr(this.heroName()) }),
         sub: this.spellReady ? tr("kniha kouzel · MP {mp}/{maxMp}", { mp: tr(this.state.mp), maxMp: tr(this.state.maxMp) }) : 'až po tazích monster',
         accent: 0xb48cff,
+        framed: true, // jediný řádek tabulky útoků v rámečku nové sady
         disabled: !this.spellReady,
         onClick: () => this.openSpellbook(target)
       });
@@ -1801,35 +1887,48 @@ export default class BattleScene extends Phaser.Scene {
     this.closePopover();
     this.tooltip.hide();
 
+    // Tabulky útoků a podpory (klik na monstrum) mají původní tmavý vzhled, jen řádek Kouzlit je v rámečku.
+    const classic = kind === 'attack' || kind === 'support';
     // Víc než 6 položek → dva sloupce, ať nabídka nepřeroste obrazovku.
     const columns = entries.length > 6 ? 2 : 1;
-    const columnW = 360;
+    const columnW = classic ? 360 : 380;
     const width = columns * columnW + (columns - 1) * 8;
-    const rowH = 64;
+    const rowH = classic ? 64 : 66;
+    const top = classic ? 48 : 66; // nadpis (a linka)
+    const inset = classic ? 14 : 18;
     const rowsCount = Math.max(1, Math.ceil(entries.length / columns));
-    const height = 54 + rowsCount * (rowH + 8);
-    const footerH = footer ? 100 : 0;
+    const height = top + rowsCount * (rowH + 8) + (classic ? 6 : 14);
+    const footerH = footer ? 108 : 0;
     const px = Phaser.Math.Clamp(x - width / 2, 16, 1920 - width - 16);
     const py = Phaser.Math.Clamp(y - height - footerH, 16, 1080 - height - footerH - 16);
 
     const container = this.add.container(px, py).setDepth(DEPTH.popover);
-    const bg = this.add.graphics();
-    drawGlass(bg, 0, 0, width, height, { edge: accent, edgeAlpha: 0.75, alpha: 0.94, radius: 16 });
-    container.add(bg);
-    container.add(uiText(this, 18, 14, title, { size: 18, bold: true, color: UI_COLORS.gold }));
+    if (classic) {
+      const bg = this.add.graphics();
+      drawClassicGlass(bg, 0, 0, width, height, { edge: accent, edgeAlpha: 0.75, alpha: 0.94, radius: 16 });
+      container.add(bg);
+      container.add(uiText(this, 18, 14, title, { size: 20, bold: true, color: UI_COLORS.gold }));
+    } else {
+      container.add(kitPanel(this, 0, 0, width, height, { scale: 0.5, accent }));
+      const rule = this.add.graphics();
+      drawRule(rule, 20, 52, width - 40, accent ?? 0xd6a23a, 0.85);
+      container.add(rule);
+      container.add(uiText(this, 24, 18, title, { size: 22, bold: true, color: UI_COLORS.title }));
+    }
 
     if (entries.length === 0) {
-      container.add(uiText(this, 18, 56, 'Nic k dispozici.', { size: 16, color: UI_COLORS.muted }));
+      container.add(uiText(this, 24, top + 6, 'Nic k dispozici.', { size: 18, color: UI_COLORS.muted }));
     }
 
     entries.forEach((entry, index) => {
       const column = index % columns;
       const row = Math.floor(index / columns);
-      const button = new BattleButton(this, 14 + column * (columnW + 8), 48 + row * (rowH + 8), columnW - 28, rowH, {
+      const button = new BattleButton(this, inset + column * (columnW + 8), top + row * (rowH + 8), columnW - inset * 2, rowH, {
         label: entry.label,
         sub: entry.sub,
         accent: entry.accent ?? accent,
-        titleSize: 17,
+        titleSize: 20,
+        classic: classic && !entry.framed,
         onClick: () => entry.onClick(),
         onHover: entry.onHover ? (b) => entry.onHover(b, { x: px, y: py }) : null,
         onOut: entry.onHover ? () => this.tooltip.hide() : null
@@ -1840,17 +1939,15 @@ export default class BattleScene extends Phaser.Scene {
 
     // Panel Kouzlit: užší, fialový, pod tabulkou schopností.
     if (footer) {
-      const fw = 280;
+      const fw = 310;
       const fx = (width - fw) / 2;
-      const fy = height + 12;
-      const fbg = this.add.graphics();
-      drawGlass(fbg, fx, fy, fw, 88, { edge: 0xb48cff, edgeAlpha: 0.95, alpha: 0.96, radius: 14 });
-      container.add(fbg);
-      const cast = new BattleButton(this, fx + 12, fy + 12, fw - 24, 64, {
+      const fy = height + 10;
+      container.add(kitPanel(this, fx, fy, fw, 96, { scale: 0.45, accent: 0xb48cff }));
+      const cast = new BattleButton(this, fx + 16, fy + 15, fw - 32, 66, {
         label: footer.label,
         sub: footer.sub,
         accent: 0xb48cff,
-        titleSize: 19,
+        titleSize: 20,
         onClick: () => footer.onClick()
       });
       container.add(cast.container);
@@ -1859,7 +1956,7 @@ export default class BattleScene extends Phaser.Scene {
     // Ztlumení zbytku: klik mimo popover ho zavře (řeší pointerdown scény).
     // first = první dostupná položka (tutoriál ji zvýrazní).
     const firstIndex = Math.max(0, entries.findIndex((e) => !e.disabled));
-    const first = entries.length ? { x: px + 14 + (firstIndex % columns) * (columnW + 8), y: py + 48 + Math.floor(firstIndex / columns) * (rowH + 8), w: columnW - 28, h: rowH } : null;
+    const first = entries.length ? { x: px + inset + (firstIndex % columns) * (columnW + 8), y: py + top + Math.floor(firstIndex / columns) * (rowH + 8), w: columnW - inset * 2, h: rowH } : null;
     this.popover = { kind, container, first };
     this.refreshActionButtons();
   }
@@ -1893,29 +1990,35 @@ export default class BattleScene extends Phaser.Scene {
   openSpellbook(target = null) {
     this.closePopover();
     this.tooltip.hide();
-    const spells = this.availableSpells('any');
+    // Cíl je vlastní monstrum (nabídka podpory): jen podpůrná kouzla.
+    const spells = this.availableSpells(target?.side === 'player' ? 'ally' : 'any');
     const unlocked = (school) => this.state.magicMastery?.[school]?.unlocked !== false && (this.state.magicMastery?.[school]?.level ?? 0) > 0;
     if (!this.spellbookSchool || !spells.some((s) => s.school === this.spellbookSchool)) {
       this.spellbookSchool = SCHOOL_ORDER.find((school) => spells.some((s) => s.school === school)) ?? 'air';
     }
-    const width = 700;
-    const height = 60 + SCHOOL_ORDER.length * 66;
+    const width = 780;
+    const top = 70; // nadpis a linka
+    const step = 70;
+    const rowH = 62;
+    const height = top + SCHOOL_ORDER.length * step + 12;
     const px = 960 - width / 2;
     const py = Phaser.Math.Clamp(1080 - 140 - height, 16, 1080 - height - 16);
     const container = this.add.container(px, py).setDepth(DEPTH.popover);
-    const bg = this.add.graphics();
-    drawGlass(bg, 0, 0, width, height, { edge: 0xb48cff, edgeAlpha: 0.85, alpha: 0.95, radius: 16 });
-    container.add(bg);
-    container.add(uiText(this, 18, 14, target ? tr("Kniha kouzel – cíl: {name}", { name: tr(target.name) }) : 'Kniha kouzel', { size: 19, bold: true, color: UI_COLORS.gold }));
-    container.add(uiText(this, width - 18, 16, tr("MP {mp}/{maxMp} · neomezený dosah", { mp: tr(this.state.mp), maxMp: tr(this.state.maxMp) }), { size: 15, color: UI_COLORS.muted, originX: 1 }));
+    container.add(kitPanel(this, 0, 0, width, height, { scale: 0.5, accent: 0xb48cff }));
+    const rule = this.add.graphics();
+    drawRule(rule, 20, 56, width - 40, 0xb48cff, 0.85);
+    rule.lineStyle(1, 0xd6a23a, 0.35).lineBetween(246, top - 4, 246, height - 18);
+    container.add(rule);
+    container.add(uiText(this, 24, 18, target ? tr("Kniha kouzel – cíl: {name}", { name: tr(target.name) }) : 'Kniha kouzel', { size: 22, bold: true, color: UI_COLORS.title }));
+    container.add(uiText(this, width - 24, 22, tr("MP {mp}/{maxMp} · neomezený dosah", { mp: tr(this.state.mp), maxMp: tr(this.state.maxMp) }), { size: 18, color: '#bfe2ff', originX: 1 }));
     SCHOOL_ORDER.forEach((school, i) => {
       const count = spells.filter((s) => s.school === school).length;
       const open = unlocked(school);
-      const button = new BattleButton(this, 14, 50 + i * 66, 200, 58, {
+      const button = new BattleButton(this, 18, top + i * step, 214, rowH, {
         label: SCHOOL_NAMES[school],
         sub: open ? tr("{count} kouzel", { count: tr(count) }) : 'zamčeno',
         accent: elementColor(school),
-        titleSize: 18,
+        titleSize: 20,
         onClick: () => { this.spellbookSchool = school; this.openSpellbook(target); }
       });
       button.setDisabled(!open || count === 0);
@@ -1923,19 +2026,21 @@ export default class BattleScene extends Phaser.Scene {
       container.add(button.container);
     });
     const list = spells.filter((s) => s.school === this.spellbookSchool);
-    if (!list.length) container.add(uiText(this, 240, 70, 'V této škole zatím nemáš žádné kouzlo.', { size: 16, color: UI_COLORS.muted }));
+    if (!list.length) container.add(uiText(this, 262, top + 14, 'V této škole zatím nemáš žádné kouzlo.', { size: 18, color: UI_COLORS.muted }));
+    const listX = 262;
+    const listW = width - listX - 18;
     list.slice(0, SCHOOL_ORDER.length).forEach((spell, i) => {
-      const button = new BattleButton(this, 230, 50 + i * 66, width - 244, 58, {
+      const button = new BattleButton(this, listX, top + i * step, listW, rowH, {
         label: spell.name,
         sub: `${this.spellManaCost(spell)} MP · ${this.spellSummary(spell)}`,
         accent: elementColor(spell.school),
-        titleSize: 17,
+        titleSize: 20,
         onClick: () => this.pickBattleSpell(spell, target)
       });
       button.setDisabled(this.state.mp < this.spellManaCost(spell));
       container.add(button.container);
     });
-    this.popover = { kind: 'spells', container, first: list.length ? { x: px + 230, y: py + 50, w: width - 244, h: 58 } : null };
+    this.popover = { kind: 'spells', container, first: list.length ? { x: px + listX, y: py + top, w: listW, h: rowH } : null };
     this.refreshActionButtons();
   }
 
@@ -1969,6 +2074,10 @@ export default class BattleScene extends Phaser.Scene {
       this.castSpell(spell, primary);
       return;
     }
+    if (ally && target?.side === 'player') {
+      this.castSupportSpell(spell, target);
+      return;
+    }
     if (ally) {
       this.closePopover();
       this.selectedSpell = spell;
@@ -1999,20 +2108,11 @@ export default class BattleScene extends Phaser.Scene {
   }
 
   // Kliknutí na vlastní monstrum: podpůrná kouzla Ariona + léčivé schopnosti.
+  // Stejná pravidla jako tabulka útoků: schopnosti monstra v původním vzhledu, kouzla Ariona
+  // jako jeden řádek v rámečku na konci (otevře knihu kouzel s tímto spojencem jako cílem).
   openSupportMenu(ally) {
     const entries = [];
     const ready = this.spellReady;
-
-    for (const spell of this.availableSpells('ally')) {
-      entries.push({
-        label: spell.name,
-        sub: `${this.spellManaCost(spell)} MP · ${spell.description}`,
-        accent: elementColor(spell.school),
-        disabled: !ready || this.state.mp < this.spellManaCost(spell),
-        onClick: () => this.castSupportSpell(spell, ally)
-      });
-    }
-
     const unit = this.currentUnit;
     for (const skill of getMonsterSkills(unit.monster)) {
       if (skill.remainingUses <= 0) continue;
@@ -2029,6 +2129,17 @@ export default class BattleScene extends Phaser.Scene {
           this.selectedSkill = skill;
           this.useSelectedSkill(ally);
         }
+      });
+    }
+
+    if (this.availableSpells('ally').length > 0) {
+      entries.push({
+        label: tr("Kouzlit ({heroName})", { heroName: tr(this.heroName()) }),
+        sub: ready ? tr("kniha kouzel · MP {mp}/{maxMp}", { mp: tr(this.state.mp), maxMp: tr(this.state.maxMp) }) : 'až po tazích monster',
+        accent: 0xb48cff,
+        framed: true,
+        disabled: !ready,
+        onClick: () => this.openSpellbook(ally)
       });
     }
 
@@ -2416,7 +2527,7 @@ export default class BattleScene extends Phaser.Scene {
     const unlocked = unlockMagicSchool(this.state, 'air');
     const names = spellRows.filter((row) => unlocked?.unlockedSpellIds?.includes(row.id)).map((row) => row.name);
     const many = names.length > 1;
-    return [tr("Probudil se v tobě vítr – odemčena magie Vzduchu.{v} Najdeš {v2} v Knize kouzel a v souboji pod Kouzla (Q).", { v: tr(names.length ? ` ${tr(many ? 'Nová kouzla' : 'Nové kouzlo')}: ${names.map((n) => tr(n)).join(', ')}.` : ''), v2: tr(many ? 'je' : 'ho') })];
+    return [tr("Probudil se v tobě vítr – odemčena magie Vzduchu.{v} Najdeš {v2} v Knize kouzel a v souboji pod Kouzla.", { v: tr(names.length ? ` ${tr(many ? 'Nová kouzla' : 'Nové kouzlo')}: ${names.map((n) => tr(n)).join(', ')}.` : ''), v2: tr(many ? 'je' : 'ho') })];
   }
 
   // Animace ochočení: zlaté světlo obklopí monstrum. Úspěch = monstrum se stáhne do krystalu,
@@ -2545,7 +2656,7 @@ export default class BattleScene extends Phaser.Scene {
       const crit = !this.tutorial && Math.random() < (attacker.side === 'player' ? critChance(this.state) : BASE_CRIT_CHANCE);
       if (crit) {
         damageResult.damage = Math.max(1, Math.round(damageResult.damage * CRIT_MULTIPLIER));
-        if (target.model) floatingText(this, target.model.x, target.model.y - 190 * target.model.scale, 'Kritický zásah!', '#ffb347', 28);
+        // Nápis „Kritický zásah!“ ukáže až zásah (fxHit), ne už při výstřelu.
       }
 
       // Podpisové schopnosti: více zásahů (hits) – poškození za každý zásah.
@@ -2727,6 +2838,7 @@ export default class BattleScene extends Phaser.Scene {
   //   hurt  – tvoje monstra ztratí HP (Temná magie), nikdy neomdlí (zůstane 1 HP),
   //   extraTurn – vybrané monstrum je hned na tahu (Vichřice).
   // Světlo: karma +1 a důvěra monster +1; Temná magie: karma −1 a důvěra −3 (karma je skrytá).
+  // Monstra s důvěrou 100 (Soulbound) karma neovlivní.
   castSpell(spell, primary) {
     if (!spell || !this.spellReady) return;
     if (this.state.mp < this.spellManaCost(spell)) {
@@ -2890,8 +3002,8 @@ export default class BattleScene extends Phaser.Scene {
     const light = spell.school === 'light';
     this.state.karma = (Number(this.state.karma) || 0) + (light ? 1 : -1);
     applyKarmaShade(this.game, this.state);
-    // Temná magie sníží i Soulbound pouto; Bond schopnost monstrum ztratí až po souboji.
-    for (const monster of this.state.party ?? []) changeMonsterBond(monster, light ? 1 : -3, light ? 'magie Světla' : 'temná magie', { breakSoulbound: !light });
+    // Soulbound (důvěra 100) se karmy netýká – Temná magie ho nesníží.
+    for (const monster of this.state.party ?? []) changeMonsterBond(monster, light ? 1 : -3, light ? 'magie Světla' : 'temná magie');
   }
 
   // Po souboji: monstrum, kterému Temná magie rozbila Soulbound pouto, ztratí Bond schopnost.
@@ -2932,55 +3044,90 @@ export default class BattleScene extends Phaser.Scene {
   fxProjectile(fromModel, toModel, color, onArrive) {
     const from = { x: fromModel.x, y: fromModel.y - 70 * fromModel.scale };
     const to = { x: toModel.x, y: toModel.y - 70 * toModel.scale };
+    // Zářící koule barvy živlu se šmouhou jisker; letí v mírném oblouku a při dopadu vybuchne.
     const orb = this.add.graphics().setDepth(DEPTH.fx).setBlendMode(Phaser.BlendModes.ADD);
-    orb.fillStyle(color, 0.35).fillCircle(0, 0, 22);
-    orb.fillStyle(color, 1).fillCircle(0, 0, 11);
-    orb.fillStyle(0xffffff, 0.9).fillCircle(0, 0, 5);
+    orb.fillStyle(color, 0.18).fillCircle(0, 0, 34);
+    orb.fillStyle(color, 0.4).fillCircle(0, 0, 22);
+    orb.fillStyle(color, 1).fillCircle(0, 0, 12);
+    orb.fillStyle(0xffffff, 0.95).fillCircle(0, 0, 6);
     orb.setPosition(from.x, from.y);
+    this.tweens.add({ targets: orb, scale: { from: 0.85, to: 1.15 }, duration: 90, yoyo: true, repeat: -1 });
+    const trail = sparkTrail(this, orb, color, DEPTH.fx);
 
     const distance = Phaser.Math.Distance.Between(from.x, from.y, to.x, to.y);
+    const lift = Math.min(90, distance * 0.18);
+    const path = { t: 0 };
     this.tweens.add({
-      targets: orb,
-      x: to.x,
-      y: to.y,
+      targets: path,
+      t: 1,
       duration: Phaser.Math.Clamp(distance * 0.55, 220, 560),
       ease: 'Quad.easeIn',
+      onUpdate: () => {
+        const t = path.t;
+        orb.setPosition(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * lift);
+      },
       onComplete: () => {
+        this.tweens.killTweensOf(orb);
         orb.destroy();
+        stopTrail(this, trail);
+        sparkBurst(this, to.x, to.y, color, { count: 18, speed: 260 });
         onArrive?.();
       }
     });
   }
 
-  fxBurst(x, y, color) {
+  fxBurst(x, y, color, { sparks = true } = {}) {
     const ring = this.add.graphics().setDepth(DEPTH.fx).setBlendMode(Phaser.BlendModes.ADD);
     ring.lineStyle(6, color, 1).strokeCircle(0, 0, 24);
+    ring.lineStyle(2, 0xffffff, 0.8).strokeCircle(0, 0, 18);
     ring.setPosition(x, y);
     this.tweens.add({ targets: ring, scale: 3, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    const flash = this.add.graphics().setDepth(DEPTH.fx).setBlendMode(Phaser.BlendModes.ADD);
+    flash.fillStyle(color, 0.5).fillCircle(0, 0, 40);
+    flash.fillStyle(0xffffff, 0.6).fillCircle(0, 0, 18);
+    flash.setPosition(x, y);
+    this.tweens.add({ targets: flash, scale: 1.6, alpha: 0, duration: 220, ease: 'Quad.easeOut', onComplete: () => flash.destroy() });
+    if (sparks) sparkBurst(this, x, y, color, { count: 12, speed: 200 });
   }
 
   fxHit(target, outcome) {
     const model = target.model;
-    const top = model.y - 150 * model.scale;
+    // Čísla nad jménem a ukazatelem HP (v rychlém souboji jsou vedle monstra).
+    const top = this.simple ? model.y - 150 * model.scale : model.y - (target.boss ? 205 : 160) * model.scale - 34;
 
     if (outcome.type === 'miss') {
       floatingText(this, model.x, top, 'Minul', '#cfd8e3', 28);
     } else if (outcome.type === 'damage') {
       const strong = outcome.multiplier > 1;
       const weak = outcome.multiplier < 1;
-      floatingText(this, model.x, top, `-${outcome.amount}`, strong ? '#ffb347' : weak ? '#c9d3dd' : '#ffffff', strong ? 42 : 34);
-      if (strong) floatingText(this, model.x, top - 40, 'Účinné!', '#ffb347', 20);
+      const crit = Boolean(outcome.crit);
+      const color = crit ? '#ffd23a' : strong ? '#ffb347' : weak ? '#c9d3dd' : '#ffffff';
+      // Nápisy nad sebou nesmí vyjet pod horní panely (nepřítel v zadní řadě).
+      const stack = (crit ? 56 : 0) + (strong ? 46 : 0);
+      const numTop = Math.max(top, 250 + stack);
+      floatingText(this, model.x, numTop, `-${outcome.amount}`, color, crit || strong ? 42 : 34, { big: crit || strong });
+      if (crit) floatingText(this, model.x, numTop - 56, 'Kritický zásah!', '#ffd23a', 26, { big: true });
+      if (strong) floatingText(this, model.x, numTop - (crit ? 102 : 52), 'Účinné!', '#ffb347', 22);
 
       const body = model.getData('body');
       this.tweens.add({ targets: body, alpha: 0.25, duration: 70, yoyo: true, repeat: 2 });
       this.tweens.add({ targets: model, x: model.x + 10, duration: 50, yoyo: true, repeat: 3 });
-      this.fxBurst(model.x, model.y - 70 * model.scale, 0xffffff);
+      this.fxBurst(model.x, model.y - 70 * model.scale, crit ? 0xffd23a : 0xffffff);
+      // Kritický nebo účinný zásah: krátký otřes obrazu a záblesk.
+      if (crit || strong) {
+        this.cameras.main.shake(crit ? 180 : 120, crit ? 0.006 : 0.0035);
+        if (crit) this.cameras.main.flash(120, 255, 236, 180, false);
+        sparkBurst(this, model.x, model.y - 70 * model.scale, 0xffd23a, { count: crit ? 26 : 14, speed: 320, scale: 0.8 });
+      }
     } else if (outcome.type === 'heal') {
       floatingText(this, model.x, top, `+${outcome.amount}`, '#6dffa8', 34);
-      this.fxBurst(model.x, model.y - 60 * model.scale, 0x6dffa8);
+      this.fxBurst(model.x, model.y - 60 * model.scale, 0x6dffa8, { sparks: false });
+      // Léčení: jiskry stoupají vzhůru.
+      sparkBurst(this, model.x, model.y - 30 * model.scale, 0x6dffa8, { count: 16, speed: 90, gravity: -220, life: 800 });
     } else if (outcome.type === 'buff') {
       floatingText(this, model.x, top, `▲ ${statLabel(outcome.stat)}`, '#8fd0ff', 26);
-      this.fxBurst(model.x, model.y - 60 * model.scale, 0x59b8ff);
+      this.fxBurst(model.x, model.y - 60 * model.scale, 0x59b8ff, { sparks: false });
+      sparkBurst(this, model.x, model.y - 20 * model.scale, 0x8fd0ff, { count: 12, speed: 70, gravity: -200, life: 700 });
     } else if (outcome.type === 'debuff') {
       floatingText(this, model.x, top, outcome.stat === 'burn' ? tr('▼ spálení') : `▼ ${statLabel(outcome.stat)}`, '#ff9a6a', 26);
       this.fxBurst(model.x, model.y - 60 * model.scale, 0xff7a4a);
@@ -3035,7 +3182,12 @@ export default class BattleScene extends Phaser.Scene {
       duration: 150,
       ease: 'Quad.easeIn',
       yoyo: true,
-      onYoyo: () => this.fxHit(target, outcome),
+      onYoyo: () => {
+        // Seknutí přes cíl barvou živlu útoku (při minutí jen slabší).
+        const t = target.model;
+        if (outcome.type !== 'miss') slashArc(this, t.x, t.y - 70 * t.scale, color, 64 * Math.max(0.8, t.scale), model.x > t.x);
+        this.fxHit(target, outcome);
+      },
       onComplete: () => {
         this.placeUnit(attacker, false);
         this.refreshUnitBars(attacker);
@@ -3046,6 +3198,9 @@ export default class BattleScene extends Phaser.Scene {
 
   fxCast(target, color, onHit) {
     this.tweens.add({ targets: this.arion, scaleX: this.arion.scaleX * 1.05, duration: 120, yoyo: true });
+    // Magický kruh pod hrdinou a pod cílem kouzla.
+    magicCircle(this, this.arion.x, this.arion.y - 6, color, 62, 900, this.arion.depth - 1);
+    if (target?.model) magicCircle(this, target.model.x, target.model.y, color, 70 * Math.max(0.8, target.model.scale), 800, target.model.depth - 0.5);
     this.fxBurst(this.arionHand.x, this.arionHand.y, color);
     this.fxProjectile({ x: this.arionHand.x, y: this.arionHand.y + 70, scale: 1 }, target.model, color, onHit);
   }

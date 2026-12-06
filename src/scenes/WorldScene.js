@@ -46,6 +46,7 @@ import { OBJECT_VARIANTS, SHEET_SCALE, objectTextureKey } from '../entities/obje
 import { tickTime, darkness, dayClockLabel } from '../systems/TimeSystem.js';
 import { fillTestGame } from '../systems/TestGameSystem.js';
 import { playComic } from './ComicScene.js';
+import { karmaNoticeDue, showKarmaNotice } from '../ui/karmaNotice.js';
 
 // Verze rozvržení světa v uložené hře. Při změně se hráč přesune na start mapy.
 const WORLD_LAYOUT_VERSION = 8;
@@ -1856,6 +1857,11 @@ export default class WorldScene extends Phaser.Scene {
 
   showPendingMessage() {
     this.playPendingComic();
+    // Starší uložené hry: okno o karmě (po Mágově varování) se ukáže po návratu do světa.
+    if (!this.dueComic() && !this.scene.isActive('Comic') && !this.scene.isActive('Interior') && karmaNoticeDue(this.state)) {
+      this.player?.stop?.();
+      showKarmaNotice(this, () => SaveSystem.save(this.state));
+    }
     const text = this.registry.get('pendingWorldMessage');
     if (!text) return;
     this.registry.remove('pendingWorldMessage');
@@ -2919,7 +2925,7 @@ export default class WorldScene extends Phaser.Scene {
       return;
     }
     // Okno potvrzení plavby lodí / doplnění HP a many: hrdina stojí, svět čeká na volbu.
-    if (this.boatConfirmOpen || this.refillOpen) return;
+    if (this.boatConfirmOpen || this.refillOpen || this.karmaNoticeOpen) return;
     // Čeká komiksová cutscéna (spustí se chvíli po načtení oblasti): hrdina se do té doby nehne.
     if (this.dueComic()) {
       this.player.stop?.();

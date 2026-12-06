@@ -37,7 +37,7 @@ export function changeMonsterBond(monster, amount, reason = '', { breakSoulbound
   const oldValue = Math.max(0, Math.min(100, Number(monster.bond) || 0));
   const oldLevel = getBondLevel(oldValue);
 
-  // Soulbound (100) je trvalý: prohra ani omdlení důvěru už nesníží – jen Temná magie.
+  // Soulbound (100) je trvalý: prohra, omdlení ani Temná magie (karma) důvěru už nesníží.
   if (oldValue >= 100 && !(breakSoulbound && amount < 0)) {
     monster.bond = 100;
     return { oldValue, newValue: 100, oldLevel, newLevel: oldLevel, levelUp: false, bondSkillResult: null };

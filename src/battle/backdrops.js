@@ -2,6 +2,8 @@
 // Každá lokace má vlastní funkci. Zatím je hotová jedna: louka u jeskyně
 // Greenvale (zóna setkání). Další lokace se přidají do BACKDROPS.
 
+import { paintTileGround, paintWorldObjects } from './tileBackdrop.js';
+
 const WIDTH = 1920;
 const HEIGHT = 1080;
 
@@ -31,7 +33,7 @@ export function ensureBackdrop(scene, id = DEFAULT_BACKDROP) {
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
-  backdrop.paint(canvas.getContext('2d'), WIDTH, HEIGHT);
+  backdrop.paint(canvas.getContext('2d'), WIDTH, HEIGHT, scene);
   scene.textures.addCanvas(key, canvas);
   return { key, backdrop };
 }
@@ -383,17 +385,105 @@ export const REGION_STYLES = {
   }
 };
 
+// Varianty kulis oblastí (Greenvale se nemění – má vlastní louku u jeskyně): každá oblast má
+// 4 kulisy – jiné rozložení (seed), denní dobu (den / soumrak / noc), zrcadlení a doplněk
+// po stranách bojiště (potok, zříceniny). Pro souboj se jedna vybere náhodně.
+export const REGION_VARIANTS = [
+  { id: 'a', name: 'den', seedAdd: 0, mood: 'day' },
+  { id: 'b', name: 'soumrak, potok', seedAdd: 17, mood: 'dusk', mirror: true, feature: 'river' },
+  { id: 'c', name: 'noc, zříceniny', seedAdd: 41, mood: 'night', feature: 'ruins' },
+  { id: 'd', name: 'den, zříceniny', seedAdd: 73, mood: 'day', mirror: true, feature: 'ruins' }
+];
+
+// Barva potoka podle oblasti (láva v Dračím hnízdě, led ve Frostlands…).
+const RIVER_COLORS = {
+  "Dragon's Nest": ['#ff7a24', '#ffcf6a'],
+  Frostlands: ['#a9d4ef', '#eef8ff'],
+  'Shadow Realm': ['#3a2459', '#9b6cd8'],
+  'Sandwraith Wastes': ['#3f8fb0', '#bde8f2']
+};
+
+// Země z dlaždic pro oblasti (tileBackdrop.js): travnaté dlaždice, v oblastech bez trávy přebarvené.
+//   filter / colorize = přebarvení dlaždic, kinds = stromy, props = keře a skály, objectFilter = přebarvení objektů
+const TILE_GROUND = {
+  'Verdant Forest': { mix: { grass: 1 } },
+  'Stonehelm Range': {
+    mix: { plot: 1 }, filter: 'saturate(0.15) sepia(0.35) brightness(0.8) contrast(1.05)',
+    kinds: ['spruce'], props: ['rock'], objectFilter: 'saturate(0.6) brightness(0.9)', horizonCount: 40, sideCount: 8, propCount: 16
+  },
+  Frostlands: {
+    mix: { grass: 1 }, filter: 'grayscale(1) brightness(1.75) contrast(0.75)', colorize: 'rgba(170, 205, 245, 0.22)',
+    kinds: ['spruce'], props: ['rock'], objectFilter: 'saturate(0.35) brightness(1.25)', horizonCount: 50, sideCount: 10, propCount: 8
+  },
+  'Skyreach Citadel': { mix: { grass: 1 }, filter: 'saturate(0.9) brightness(1.1)', kinds: [], props: ['bush', 'rock'], propCount: 12 },
+  'Shadow Realm': {
+    mix: { meadow: 1 }, filter: 'hue-rotate(190deg) saturate(0.45) brightness(0.45)',
+    kinds: ['tree'], props: ['rock'], objectFilter: 'grayscale(1) brightness(0.28) sepia(0.4) hue-rotate(220deg)', horizonCount: 40, sideCount: 10
+  },
+  "Dragon's Nest": {
+    mix: { plot: 1 }, filter: 'grayscale(1) brightness(0.38) sepia(0.5) contrast(1.15)',
+    kinds: [], props: ['rock'], objectFilter: 'brightness(0.45) sepia(0.7) saturate(1.4)', propCount: 18
+  },
+  'Sandwraith Wastes': {
+    mix: { grass: 1 }, filter: 'grayscale(1) sepia(1) saturate(2.2) hue-rotate(-6deg) brightness(1.3) contrast(0.85)',
+    kinds: [], props: ['rock'], objectFilter: 'sepia(0.7) brightness(1.05)', propCount: 14
+  },
+  'Azure Coast': { mix: { grass: 1 }, filter: 'saturate(1.1) brightness(1.08)', kinds: ['tree'], props: ['bush', 'rock'], horizonCount: 30, sideCount: 10 },
+  'Mystic Isles': {
+    mix: { meadow: 1 }, filter: 'hue-rotate(55deg) saturate(0.9) brightness(0.85)',
+    kinds: ['tree', 'spruce'], props: ['bush'], objectFilter: 'hue-rotate(60deg) saturate(0.85)', horizonCount: 50
+  }
+};
+// Ztmavení země z dlaždic podle denní doby (malovaná zem se ztmavuje barvami, dlaždice takhle).
+const TILE_MOOD_TINT = { day: null, dusk: 'rgba(70, 25, 50, 0.28)', night: 'rgba(6, 14, 40, 0.5)' };
+
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const mixHex = (a, b, t) => '#' + hexRgb(a).map((v, i) => Math.round(v + (hexRgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+const MOOD_SKY = {
+  dusk: ['#21142e', '#6a2f52', '#d26a44', '#f2b06a'],
+  night: ['#02040b', '#0a1228', '#18254a', '#2b3a62']
+};
+
+function variantStyle(region, st, variant) {
+  const out = { ...st, seed: st.seed + variant.seedAdd, feature: variant.feature ?? null, mirror: Boolean(variant.mirror), mood: variant.mood };
+  out.riverColors = RIVER_COLORS[region] ?? ['#2f7fb8', '#9fd8f0'];
+  out.tiles = TILE_GROUND[region] ?? null;
+  if (variant.mood === 'day') return out;
+  const target = MOOD_SKY[variant.mood];
+  const amount = variant.mood === 'dusk' ? 0.55 : 0.72;
+  out.sky = st.sky.map((c, i) => mixHex(c, target[Math.round((i / Math.max(1, st.sky.length - 1)) * 3)], amount));
+  out.ground = st.ground.map((c) => mixHex(c, variant.mood === 'dusk' ? '#2a1420' : '#050a18', variant.mood === 'dusk' ? 0.3 : 0.55));
+  out.ridges = st.ridges.map((c) => mixHex(c, variant.mood === 'dusk' ? '#3a1a34' : '#0a1226', variant.mood === 'dusk' ? 0.4 : 0.6));
+  out.light = variant.mood === 'dusk' ? [st.light[0], 0.36, '255, 160, 100'] : [st.light[0], 0.16, '200, 215, 255'];
+  out.stars = variant.mood === 'night';
+  out.overlay = variant.mood === 'dusk' ? 'rgba(90, 30, 60, 0.12)' : 'rgba(8, 16, 44, 0.3)';
+  // V noci svítí jen světlušky / jiskry; částice oblasti jsou tlumenější a září.
+  if (variant.mood === 'night') out.motes = { ...st.motes, glow: true, colors: st.motes.fall ? st.motes.colors : [...st.motes.colors, '#d8f080'] };
+  return out;
+}
+
 const regionKey = (region) => `region_${region.toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_|_$/g, '')}`;
+const variantKey = (region, variant) => (variant.id === 'a' ? regionKey(region) : `${regionKey(region)}_${variant.id}`);
 for (const [region, style] of Object.entries(REGION_STYLES)) {
-  BACKDROPS[regionKey(region)] = { name: style.name, paint: (ctx, w, h) => paintRegion(ctx, w, h, style), palette: style.palette };
+  for (const variant of REGION_VARIANTS) {
+    const vs = variantStyle(region, style, variant);
+    // objectFilter / pondColors: překážky na bojišti (skály, tůňka) v barvách oblasti.
+    BACKDROPS[variantKey(region, variant)] = {
+      name: `${style.name} (${variant.name})`, paint: (ctx, w, h, scene) => paintRegion(ctx, w, h, vs, scene), palette: style.palette,
+      objectFilter: TILE_GROUND[region]?.objectFilter ?? null, pondColors: RIVER_COLORS[region] ?? null
+    };
+  }
 }
 
-// Kulisa souboje pro oblast (Greenvale = louka u jeskyně).
-export function backdropForRegion(region) {
-  return REGION_STYLES[region] ? regionKey(region) : DEFAULT_BACKDROP;
+// Kulisa souboje pro oblast: náhodná varianta (Greenvale = louka u jeskyně).
+export function backdropForRegion(region, roll = Math.random()) {
+  if (!REGION_STYLES[region]) return DEFAULT_BACKDROP;
+  return variantKey(region, REGION_VARIANTS[Math.min(REGION_VARIANTS.length - 1, Math.floor(roll * REGION_VARIANTS.length))]);
 }
 
-function paintRegion(ctx, w, h, st) {
+function paintRegion(ctx, w, h, st, scene = null) {
+  // Země z dlaždic, jen když jsou dlaždice terénu načtené (jinak malovaná zem).
+  const tiles = st.tiles && scene?.textures.exists('terrain-grass-0') ? st.tiles : null;
   const rand = seeded(st.seed);
   const horizon = 440;
   const [lx, ly, lrgb] = st.light;
@@ -410,6 +500,26 @@ function paintRegion(ctx, w, h, st) {
   sun.addColorStop(1, `rgba(${lrgb}, 0)`);
   ctx.fillStyle = sun;
   ctx.fillRect(0, 0, w, h);
+
+  // Noc: hvězdy a měsíc.
+  if (st.stars) {
+    const starRand = seeded(st.seed + 999);
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.25 + starRand() * 0.7})`;
+      ctx.beginPath();
+      ctx.arc(starRand() * w, starRand() * (horizon - 60), 0.6 + starRand() * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(235, 242, 255, 0.95)';
+    ctx.beginPath();
+    ctx.arc(w * lx, h * ly, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(160, 180, 220, 0.25)';
+    ctx.beginPath();
+    ctx.arc(w * lx - 9, h * ly - 6, 9, 0, Math.PI * 2);
+    ctx.arc(w * lx + 12, h * ly + 10, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Oblaka (u Skyreach víc a níž).
   ctx.save();
@@ -612,6 +722,11 @@ function paintRegion(ctx, w, h, st) {
   ctx.closePath();
   ctx.fill();
 
+  if (tiles) {
+    const fogRgb = hexRgb(mixHex(st.sky[st.sky.length - 1], '#ffffff', 0.15)).join(', ');
+    paintTileGround(ctx, w, h, scene, { horizon, mix: tiles.mix, seed: st.seed, fog: fogRgb, filter: tiles.filter, colorize: tiles.colorize });
+  }
+
   // Mlha u země (les).
   if (st.extra === 'fog') {
     const fog = ctx.createLinearGradient(0, horizon - 60, 0, horizon + 140);
@@ -629,9 +744,32 @@ function paintRegion(ctx, w, h, st) {
   ctx.fillStyle = light;
   ctx.fillRect(0, horizon, w, h - horizon);
 
+  // Doplněk po stranách bojiště (mimo pole, kde stojí monstra).
+  if (st.feature === 'river') paintRiver(ctx, w, h, horizon, st.riverColors, rand);
+  if (st.feature === 'ruins') paintRuins(ctx, w, h, horizon, rand, st.mood);
+  if (tiles) {
+    paintWorldObjects(ctx, w, h, scene, {
+      horizon, seed: st.seed + 5, kinds: tiles.kinds ?? ['tree', 'spruce'], props: tiles.props ?? ['bush', 'rock'],
+      filter: tiles.objectFilter, horizonCount: tiles.horizonCount, sideCount: tiles.sideCount, propCount: tiles.propCount
+    });
+    const tint = TILE_MOOD_TINT[st.mood];
+    if (tint) {
+      const [r, g, b, alpha] = tint.match(/[\d.]+/g).map(Number);
+      const shade = ctx.createLinearGradient(0, horizon - 90, 0, horizon + 10);
+      shade.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+      shade.addColorStop(1, tint);
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, horizon - 90, w, 100);
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, horizon + 10, w, h - horizon - 10);
+    }
+  }
+
   // Povrch: stébla, kamínky, sníh, písek nebo žhavé praskliny.
   const [r0, g0, b0] = st.blades.rgb;
-  for (let i = 0; i < st.blades.count; i++) {
+  // Na dlaždicích jen žhavé praskliny (tráva, kamínky a písek už jsou v dlaždicích).
+  const bladeCount = tiles && st.blades.kind !== 'cracks' ? 0 : st.blades.count;
+  for (let i = 0; i < bladeCount; i++) {
     const y = horizon + Math.pow(rand(), 0.8) * (h - horizon);
     const x = rand() * w;
     const depth = (y - horizon) / (h - horizon);
@@ -664,7 +802,7 @@ function paintRegion(ctx, w, h, st) {
   }
 
   // Balvany (hory, poušť) a krystaly (Mystic Isles) po stranách popředí.
-  if (st.extra === 'boulders' || st.extra === 'rocks') {
+  if (!tiles && (st.extra === 'boulders' || st.extra === 'rocks')) {
     for (const [bx, by, bs] of [[110, 900, 150], [w - 160, 820, 120], [w - 60, 1000, 190], [260, 1010, 90]]) {
       ctx.fillStyle = st.extra === 'rocks' ? '#8a6a44' : '#5b5650';
       ctx.beginPath();
@@ -713,10 +851,101 @@ function paintRegion(ctx, w, h, st) {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 
+  // Nálada denní doby (soumrak / noc) přes celý obraz.
+  if (st.overlay) {
+    ctx.fillStyle = st.overlay;
+    ctx.fillRect(0, 0, w, h);
+  }
+
   // Vinětace.
   const vignette = ctx.createRadialGradient(w / 2, h * 0.55, h * 0.35, w / 2, h * 0.55, h * 1.05);
   vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
   vignette.addColorStop(1, 'rgba(4, 8, 12, 0.65)');
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, w, h);
+
+  // Zrcadlená varianta: celý obraz převrácený vodorovně.
+  if (st.mirror) {
+    const copy = document.createElement('canvas');
+    copy.width = w;
+    copy.height = h;
+    copy.getContext('2d').drawImage(ctx.canvas, 0, 0);
+    ctx.save();
+    ctx.setTransform(-1, 0, 0, 1, w, 0);
+    ctx.drawImage(copy, 0, 0);
+    ctx.restore();
+  }
+}
+
+// Potok (láva, led…) od obzoru vlevo do levého dolního rohu – mimo bojiště.
+function paintRiver(ctx, w, h, horizon, [deep, light], rand) {
+  const path = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const y = horizon + 6 + t * (h - horizon);
+    const x = 300 - t * 330 + Math.sin(t * 7 + rand()) * 26;
+    path.push([x, y, 10 + t * 90]);
+  }
+  ctx.save();
+  ctx.beginPath();
+  path.forEach(([x, y, r], i) => (i ? ctx.lineTo(x + r, y) : ctx.moveTo(x + r, y)));
+  [...path].reverse().forEach(([x, y, r]) => ctx.lineTo(x - r, y));
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, horizon, 0, h);
+  grad.addColorStop(0, light);
+  grad.addColorStop(1, deep);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(40, 30, 20, 0.45)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  for (let i = 0; i < 60; i++) {
+    const [x, y, r] = path[Math.floor(rand() * path.length)];
+    ctx.lineWidth = 1 + rand() * 2;
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.6 + rand() * r, y + rand() * 20);
+    ctx.lineTo(x - r * 0.2 + rand() * r, y + rand() * 20);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Zříceniny: rozbité sloupy a zídka u obzoru vpravo a v pravém popředí.
+function paintRuins(ctx, w, h, horizon, rand, mood) {
+  const stone = mood === 'night' ? ['#3c4252', '#2a2f3c'] : mood === 'dusk' ? ['#7a6260', '#57443f'] : ['#a39a8c', '#7c7366'];
+  const pillar = (x, base, pw, ph) => {
+    ctx.fillStyle = stone[1];
+    ctx.fillRect(x - pw / 2 + 6, base - ph + 6, pw, ph);
+    ctx.fillStyle = stone[0];
+    ctx.beginPath();
+    ctx.moveTo(x - pw / 2, base);
+    ctx.lineTo(x - pw / 2, base - ph);
+    ctx.lineTo(x - pw * 0.1, base - ph - 10 - rand() * 18);
+    ctx.lineTo(x + pw * 0.2, base - ph + 4);
+    ctx.lineTo(x + pw / 2, base - ph - 6);
+    ctx.lineTo(x + pw / 2, base);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+    for (let y = base - ph + 24; y < base; y += 28) ctx.fillRect(x - pw / 2, y, pw, 3);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(x - pw / 2, base - ph, pw * 0.25, ph);
+  };
+  // Vzdálená zídka a sloupy u obzoru.
+  ctx.fillStyle = stone[1];
+  ctx.fillRect(w - 520, horizon - 46, 300, 46);
+  for (let x = w - 520; x < w - 220; x += 34) ctx.fillRect(x, horizon - 58 - rand() * 14, 22, 20);
+  pillar(w - 560, horizon + 4, 34, 150);
+  pillar(w - 180, horizon + 4, 30, 110);
+  // Velké sloupy v pravém popředí (mimo bojiště) a padlý blok.
+  pillar(w - 120, h - 40, 92, 420);
+  pillar(w - 250, h + 10, 70, 210);
+  ctx.fillStyle = stone[0];
+  ctx.beginPath();
+  ctx.ellipse(110, h - 60, 120, 44, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+  ctx.fillRect(40, h - 70, 140, 4);
 }

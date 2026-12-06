@@ -10,6 +10,7 @@ import { unlockRegion } from '../systems/RegionSystem.js';
 import { addItem, getItemCount, repairCost, repairTools } from '../systems/InventorySystem.js';
 import { eatMeal } from '../systems/CookingSystem.js';
 import { confirmSpend, withSpend } from '../ui/spendConfirm.js';
+import { karmaNoticeDue, showKarmaNotice } from '../ui/karmaNotice.js';
 import { askName } from '../ui/nameInput.js';
 import { canResetTalents, resetTalents, talentResetCost } from '../systems/TalentSystem.js';
 import { COOKING_BY_ID } from '../data/cooking.js';
@@ -1036,7 +1037,7 @@ export default class InteriorScene extends Phaser.Scene {
       { emote: 'Na okamžik mu ztvrdne tvář. Pak se rychle usměje.', text: 'Ne, to nic. Takový jsem už jednou viděl. Dávno. Myslel jsem, že žádný nezbyl.' },
       'Zkusíme, jestli tě poslechne. Jestli ano, dokážeš s ním ochočit i divokou bytost. Jeho sílu vložíme do Soul Crystalu – tady jeden máš.',
       'Ale pozor – střep ztrácí sílu. Když dojde na nulu, nezničí se, jen ho budeš muset znovu nabít podobnou magií. Ta se vytváří z krystalových střepů – zbytků magie, která se kdysi rozlila do světa.',
-      'Cítím v tobě i jiskru magie – vítr tě poslouchá. Kouzla Vzduchu najdeš v souboji pod tlačítkem Kouzla (Q).',
+      'Cítím v tobě i jiskru magie – vítr tě poslouchá. Kouzla Vzduchu najdeš v souboji pod tlačítkem Kouzla.',
       'Na louce za Loveckou chatou krouží Air Elemental. Vlk ho musí zasáhnout, ty vyzkoušíš kouzlo a oslabený ti pak uvěří – ochočíš ho. V souboji tě povedu krok za krokem.',
       'Mezitím musím nahlédnout do spisů. Něco si potřebuju ověřit.',
       tr('Nový úkol: {title}.', { title: tr(QUESTS[INTRO_QUEST].title) })
@@ -1156,6 +1157,8 @@ export default class InteriorScene extends Phaser.Scene {
       // Úkol, který se po odevzdání zadal sám (např. Tábor ve Verdant Forest po Mágově vyprávění).
       const next = this.state.trackedQuest;
       if (next && next !== trackedBefore && QUESTS[next]) lines.push(tr('Nový úkol: {title} – {brief}', { title: tr(QUESTS[next].title), brief: tr(QUESTS[next].brief) }));
+      // Po Mágově varování o temné magii: okno o karmě, které hráč musí potvrdit (ui/karmaNotice.js).
+      if (karmaNoticeDue(this.state)) this.afterDialog = () => showKarmaNotice(this, () => SaveSystem.save(this.state));
     } else {
       lines = spot.lines ?? quest.dialog.done;
     }
@@ -1569,7 +1572,7 @@ export default class InteriorScene extends Phaser.Scene {
     tickTime(this.state, delta);
     // Zavřít (dole pod kartou) se během rozhovoru a nabídek schová – jinak prosvítá pod panelem.
     // Po zavření okna chvíli počkat – když hned naváže další okno (odevzdání, nabídka), Zavřít neproblikne.
-    this.setCloseVisible(!this.dialogLines && !this.choiceObjects && !this.spendConfirmOpen && !this.sleepAnim && this.time.now >= (this.calmUntil ?? 0));
+    this.setCloseVisible(!this.dialogLines && !this.choiceObjects && !this.spendConfirmOpen && !this.karmaNoticeOpen && !this.sleepAnim && this.time.now >= (this.calmUntil ?? 0));
     // Přepis i po přenocování / odpočinku (čas skočí).
     const label = dayClockLabel(this.state);
     if (this.clockLabel?.active && this.clockLabel.text !== label) this.clockLabel.setText(label);
