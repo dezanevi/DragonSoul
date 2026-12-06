@@ -34,6 +34,7 @@ export default class ComicScene extends Phaser.Scene {
     this.returnScene = data.returnScene;
     this.onDone = data.onDone;
     this.closing = false;
+    this.ended = false; // instance scény se znovu používá – druhý komiks za hru musí začít od začátku
     // Vyskakovací okna XP (SkillToast) se přes komiks nekreslí.
     this.scene.setVisible(false, 'SkillToast');
     this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x020203, 0.96).setOrigin(0).setInteractive();
@@ -152,13 +153,22 @@ export default class ComicScene extends Phaser.Scene {
     const len = Math.hypot(tx, ty) || 1;
     const dx = tx / len, dy = ty / len;
     // Začátek ocásku na okraji bubliny (průsečík směru s obdélníkem), špička až k mluvčímu.
-    const edge = Math.min(Math.abs(hw / (dx || 1e-6)), Math.abs(hh / (dy || 1e-6))) * 0.82;
+    // Zubatá (dračí) bublina je elipsa – okraj z elipsy.
+    const edge = jagged
+      ? 0.9 / Math.hypot(dx / (hw + 10), dy / (hh + 8))
+      : Math.min(Math.abs(hw / (dx || 1e-6)), Math.abs(hh / (dy || 1e-6))) * 0.82;
     const reach = Math.max(edge + 26, Math.min(len, edge + 150));
     const bx = dx * edge, by = dy * edge;
     const px = -dy * 15, py = dx * 15;
     const tip = { x: dx * reach, y: dy * reach };
     g.lineStyle(3, line, 1);
+    const drawTail = () => {
+      g.fillStyle(fill, 1).fillTriangle(bx + px, by + py, bx - px, by - py, tip.x, tip.y);
+      g.lineBetween(bx + px, by + py, tip.x, tip.y).lineBetween(bx - px, by - py, tip.x, tip.y);
+    };
     if (jagged) {
+      // Dračí bublina: ocásek pod tělem – zubatý okraj ho překryje, čára nevede přes text.
+      drawTail();
       const points = [];
       const spikes = 22;
       for (let i = 0; i < spikes * 2; i++) {
@@ -169,9 +179,8 @@ export default class ComicScene extends Phaser.Scene {
       g.fillStyle(fill, 1).fillPoints(points, true).strokePoints(points, true, true);
     } else {
       g.fillStyle(fill, 1).fillRoundedRect(-hw, -hh, hw * 2, hh * 2, Math.min(22, hh)).strokeRoundedRect(-hw, -hh, hw * 2, hh * 2, Math.min(22, hh));
+      drawTail();
     }
-    g.fillStyle(fill, 1).fillTriangle(bx + px, by + py, bx - px, by - py, tip.x, tip.y);
-    g.lineBetween(bx + px, by + py, tip.x, tip.y).lineBetween(bx - px, by - py, tip.x, tip.y);
   }
 
   // Myšlenka: oblá bublina a tři zmenšující se kolečka směrem k postavě.

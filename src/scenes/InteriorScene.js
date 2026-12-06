@@ -1164,6 +1164,12 @@ export default class InteriorScene extends Phaser.Scene {
     }
     SaveSystem.save(this.state);
     this.refreshQuestMarker();
+    // quest.readyComic: po odevzdání nejdřív komiks (prvních skip replik je v jeho bublinách), pak zbytek.
+    if (status === QUEST_STATUS.ready && quest.readyComic) {
+      const { id, skip = 0 } = quest.readyComic;
+      playComic(this, id, () => this.showDialog(spot.label, lines.slice(skip)));
+      return;
+    }
     this.showDialog(spot.label, lines);
   }
 

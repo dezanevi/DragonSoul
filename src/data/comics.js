@@ -142,5 +142,128 @@ export const COMICS = {
         { who: 'hero', kind: 'think', text: 'Proč utekl? …A proč se na mě díval, jako by mě znal?', at: [0.78, 0.2], tail: [0.58, 0.38] }
       ] }
     ]
+  },
+
+  // Skyreach – Mágův strach (sc_mage_fear, úr. 40): po odevzdání se Mág u krystalové koule
+  // málem přizná (InteriorScene.talkQuestGiver, quest.readyComic). Koule ukazuje hořící hrad.
+  mage_almost_confesses: {
+    image: 'assets/cutscenes/mage-almost-confesses.jpg',
+    size: [1536, 1024],
+    panels: [
+      { rect: [0, 0, 734, 294], bubbles: [
+        { who: 'hero', kind: 'say', text: 'Utekl mi. Byl jsem tak blízko. Kde mám začít?', at: [0.6, 0.13], tail: [0.32, 0.3] }
+      ] },
+      { rect: [739, 0, 797, 294], bubbles: [
+        { who: 'mage', kind: 'say', text: 'Když tvůj střep zazářil zlatě… už jsem tu záři jednou viděl.', at: [0.4, 0.86], tail: [0.3, 0.62] }
+      ] },
+      { rect: [0, 298, 363, 362], bubbles: [
+        { who: 'mage', kind: 'say', text: 'Před mnoha lety. U ženy, která…', at: [0.66, 0.12], tail: [0.5, 0.26] }
+      ] },
+      { rect: [368, 298, 1168, 362], bubbles: [
+        { who: 'hero', kind: 'say', text: 'Která co? Kdo to byl?', at: [0.86, 0.9], tail: [0.86, 0.7] }
+      ] },
+      { rect: [0, 665, 726, 359], bubbles: [
+        { who: 'mage', kind: 'say', text: 'Ne. Na to teď není čas. A ty to ještě nejsi připravený slyšet.', at: [0.62, 0.11], tail: [0.34, 0.26] }
+      ] },
+      { rect: [732, 665, 804, 359], bubbles: [
+        { who: 'hero', kind: 'think', text: '(Hořící hrad… Co v té kouli vidí? A proč pláče?)', at: [0.56, 0.12], tail: [0.74, 0.3] }
+      ] }
+    ]
+  },
+
+  // Frostlands – Klamné obrazy (sc_orin_task, úr. 44): po souboji s Tkadlecem iluzí vystoupí
+  // z ledu duch draka Vody (caveBattle.comic → WorldScene.playPendingComic).
+  water_dragon_spirit: {
+    image: 'assets/cutscenes/water-dragon-spirit.jpg',
+    size: [1670, 942],
+    panels: [
+      { rect: [0, 0, 833, 296], bubbles: [
+        { who: 'hero', kind: 'think', text: 'Tkadlec padl. Ale ty obrazy… Vít, Vesna… Mág s krví na rukou.', at: [0.62, 0.18], tail: [0.32, 0.3] }
+      ] },
+      { rect: [840, 0, 830, 296], bubbles: [
+        { who: 'hero', kind: 'think', text: 'Led… se rozzářil.', at: [0.62, 0.84], tail: [0.32, 0.55] }
+      ] },
+      { rect: [0, 302, 438, 317], bubbles: [] },
+      { rect: [444, 302, 766, 317], bubbles: [
+        { who: 'dragon', kind: 'roar', text: 'Nevěř stínům. Věř těm, kterým jsi pomohl.', at: [0.28, 0.16], tail: [0.56, 0.46] }
+      ] },
+      { rect: [1216, 302, 454, 317], bubbles: [
+        { who: 'hero', kind: 'say', text: 'Duch draka Vody…?', at: [0.28, 0.88], tail: [0.48, 0.7] }
+      ] },
+      { rect: [0, 625, 832, 317], bubbles: [
+        { who: 'dragon', kind: 'roar', text: 'Iluze lžou. Ale ne vždycky.', at: [0.26, 0.18], tail: [0.62, 0.42] }
+      ] },
+      { rect: [839, 625, 831, 317], bubbles: [
+        { who: 'hero', kind: 'think', text: 'Zmizel. Zůstala jen Slza ledu. Musím za Orinem.', at: [0.68, 0.18], tail: [0.36, 0.3] }
+      ] }
+    ]
+  },
+
+  // Shadow Realm – Rytíř smrti (sr_death_knight, úr. 70): po souboji prosvítá zbrojí zlaté světlo
+  // a rytíř si vzpomene (caveBattle.comic). Texty podle dokumentu Příběh (cutscéna Rytíř smrti si vzpomíná).
+  death_knight_memories: {
+    image: 'assets/cutscenes/death-knight-memories.jpg',
+    size: [1536, 1024],
+    panels: [
+      { rect: [0, 0, 506, 289], bubbles: [
+        { who: 'knight', kind: 'say', text: 'To světlo… Znám ho.', at: [0.78, 0.22], tail: [0.56, 0.24] }
+      ] },
+      { rect: [512, 0, 510, 289], bubbles: [
+        { who: 'knight', kind: 'say', text: 'Odkud ho máš?', at: [0.2, 0.14], tail: [0.44, 0.28] }
+      ] },
+      { rect: [1028, 0, 508, 289], bubbles: [
+        { who: 'hero', kind: 'say', text: 'Nesu ho celý život. Je v mé krvi.', at: [0.22, 0.14], tail: [0.04, 0.3] }
+      ] },
+      { rect: [0, 294, 1067, 356], bubbles: [
+        { who: 'knight', kind: 'think', text: 'Pamatuji si… zlatého lva na plášti. Přísahu u trůnu.', at: [0.62, 0.12], tail: [0.56, 0.3] }
+      ] },
+      { rect: [1072, 294, 464, 356], bubbles: [
+        { who: 'knight', kind: 'think', text: 'A noc, kdy hořel hrad. Tvoje babička… byla tak mladá.', at: [0.32, 0.84], tail: [0.56, 0.5] }
+      ] },
+      { rect: [0, 654, 771, 370], bubbles: [
+        { who: 'knight', kind: 'say', text: 'Nevyvraždil jsem tvůj rod. Padl jsem, když jsem ho bránil.', at: [0.26, 0.14], tail: [0.46, 0.3] }
+      ] },
+      { rect: [777, 654, 759, 370], bubbles: [
+        { who: 'hero', kind: 'say', text: 'Kdo to tedy byl?', at: [0.15, 0.14], tail: [0.03, 0.3] },
+        { who: 'knight', kind: 'say', text: 'Ten, kdo ji zabil… dnes mu říkáš Mágu.', at: [0.7, 0.82], tail: [0.62, 0.48] }
+      ] }
+    ]
+  },
+
+  // Připravené obrázky ke scénám úr. 70–92, které ve hře zatím nejsou (hra je nepřehrává).
+  // Bubliny se doplní, až budou ve hře příslušné texty.
+  // C70-D Smrt Mága – jediný obraz: hrdina nad mrtvým Mágem v měsíční hvězdárně.
+  mage_death: {
+    image: 'assets/cutscenes/mage-death.jpg',
+    size: [1672, 941],
+    panels: [{ rect: [0, 0, 1672, 941], bubbles: [] }]
+  },
+  // C75-L Dračí pečeť – královská hrobka, socha krále se lvem, zlatá pečeť, ruka se střepem na pečeti.
+  dragon_seal: {
+    image: 'assets/cutscenes/dragon-seal.jpg',
+    size: [1536, 1024],
+    panels: [[0, 0, 766, 316], [771, 0, 765, 316], [0, 321, 766, 320], [771, 321, 765, 320], [0, 647, 766, 377], [771, 647, 765, 377]]
+      .map((rect) => ({ rect, bubbles: [] }))
+  },
+  // C78-1 Temný drak nad pevností – drak nad hradbami pod rudým měsícem, odlétá k sopce.
+  dark_dragon_fortress: {
+    image: 'assets/cutscenes/dark-dragon-fortress.jpg',
+    size: [1536, 1024],
+    panels: [[0, 0, 766, 333], [771, 0, 765, 333], [0, 338, 710, 302], [715, 338, 821, 302], [0, 645, 1536, 379]]
+      .map((rect) => ({ rect, bubbles: [] }))
+  },
+  // C88-L Duchové draků – duchové Vody, Vzduchu a Země kolem hrdiny nad kráterem.
+  dragon_spirits: {
+    image: 'assets/cutscenes/dragon-spirits.jpg',
+    size: [1536, 1024],
+    panels: [[0, 0, 765, 299], [770, 0, 766, 299], [0, 302, 1536, 396], [0, 702, 502, 322], [508, 702, 520, 322], [1034, 702, 502, 322]]
+      .map((rect) => ({ rect, bubbles: [] }))
+  },
+  // C92-L Finále – z hrdiny vyletí drak Světla a porazí temného draka nad kráterem.
+  light_dragon_finale: {
+    image: 'assets/cutscenes/light-dragon-finale.jpg',
+    size: [1536, 1024],
+    panels: [[3, 3, 763, 327], [770, 3, 764, 327], [3, 334, 763, 325], [770, 334, 763, 325], [3, 664, 763, 357], [770, 664, 763, 357]]
+      .map((rect) => ({ rect, bubbles: [] }))
   }
 };

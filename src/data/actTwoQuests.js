@@ -212,7 +212,8 @@ export const ACT_TWO_QUESTS = {
     rewardXp: heroXp(1000),
     followUp: 'sc_arrival',
     giverTarget: G_OBSERVATORY,
-    comicRequest: 'mage_almost_confesses',
+    // Po odevzdání komiks u krystalové koule (repliky 1–4 jsou v bublinách), pak zbytek repliky.
+    readyComic: { id: 'mage_almost_confesses', skip: 4 },
     flags: flags('scMage'),
     dialog: {
       offer: L(
@@ -390,7 +391,7 @@ export const ACT_TWO_QUESTS = {
       recommendedLevel: 44, levelLabel: '44–48',
       monsters: [['gloamweaver', 48, t('Tkadlec iluzí', 'Weaver of Illusions'), true], ['ice_golem', 45], ['water_elemental', 44]],
       item: 'frost_tear',
-      comicRequest: 'water_dragon_spirit',
+      comic: 'water_dragon_spirit',
       notes: N(
         ['Tkadlec iluzí ti v boji ukazoval obrazy: starého Víta, jak ti lže do očí… poustevnici Vesnu, jak tě prodává stoupencům… a Mága s krví na rukou.', 'During the fight the Weaver of Illusions showed you images: old Vít lying to your face… the hermit Vesna selling you to the followers… and the Mage with blood on his hands.'],
         ['Když padl, led kolem tebe se rozzářil modře. Ze zdi vystoupil duch obrovského draka – průsvitný jako voda pod ledem.', 'When it fell, the ice around you glowed blue. The spirit of a huge dragon stepped out of the wall – translucent as water under ice.'],
@@ -908,7 +909,7 @@ export const ACT_TWO_QUESTS = {
       recommendedLevel: 68, levelLabel: '68–70',
       monsters: [['death_knight', 70, 'Rytíř smrti', true], ['vampire', 68], ['wraith', 67], ['demon_warrior', 66]],
       item: 'dk_broken_sword',
-      comicRequest: 'death_knight_memories',
+      comic: 'death_knight_memories',
       notes: N(
         ['Rytíř smrti klesl na kolena. Jeho meč se zlomil o kámen a ozvěna se nesla celou jeskyní.', 'The Death Knight sank to his knees. His sword broke against the stone and the echo carried through the whole cave.'],
         ['Střep na tvém opasku vzplál zlatě silněji než kdy předtím. Z praskající zbroje prosvítá světlo – a tentokrát nezhasne.', 'The shard on your belt flared gold brighter than ever before. Light shines through the cracking armour – and this time it does not go out.'],
