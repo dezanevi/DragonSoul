@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
+import { gameNow } from '../systems/TimeSystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem } from '../data/items.js';
 import { BAITS, RARITY, SPOT_CATCHES } from '../data/fishing.js';
@@ -107,7 +108,7 @@ export default class FishingScene extends Phaser.Scene {
     const spot = spotStatus(this.state, this.spotKey);
     this.levelText.setText(tr("Rybolov úr. {level}  ·  {exp} / {next} XP", { level: tr(prof.level), exp: tr(prof.exp), next: tr(prof.next) })
       + (this.spotKey ? `
-${spot.ready ? tr('Místo: ještě {left} / {max} úlovků', { left: spot.left, max: SPOT_CATCHES }) : tr('Místo vyloveno – obnova za {wait}', { wait: formatSpotWait(spot.until - Date.now()) })}` : ''));
+${spot.ready ? tr('Místo: ještě {left} / {max} úlovků', { left: spot.left, max: SPOT_CATCHES }) : tr('Místo vyloveno – obnova za {wait}', { wait: formatSpotWait(spot.until - gameNow(this.state)) })}` : ''));
     const rod = bestRod(this.state);
     const metal = bestMetal(this.state);
     this.gearText.setText(tr("Prut: {v}\nKovová část: {v2}", { v: tr(rod?.name ?? '— chybí —'), v2: tr(metal?.name ?? '— chybí —') }));
@@ -144,7 +145,7 @@ ${spot.ready ? tr('Místo: ještě {left} / {max} úlovků', { left: spot.left, 
     const check = checkLocation(this.state, this.location);
     if (!check.ok) return check;
     const spot = spotStatus(this.state, this.spotKey);
-    if (!spot.ready) return { ok: false, reason: tr('Místo je vylovené, ryby se vrátí za {wait}. Zkus jiné místo.', { wait: formatSpotWait(spot.until - Date.now()) }) };
+    if (!spot.ready) return { ok: false, reason: tr('Místo je vylovené, ryby se vrátí za {wait}. Zkus jiné místo.', { wait: formatSpotWait(spot.until - gameNow(this.state)) }) };
     return check;
   }
 
@@ -231,7 +232,7 @@ ${spot.ready ? tr('Místo: ještě {left} / {max} úlovků', { left: spot.left, 
     if (result.qty > 1) lines.push('Rybářská trpělivost: bonusový kus!');
     if (result.wear) lines.push(result.wear); // výdrž prutu / háčku
     if (result.questNote) lines.unshift(result.questNote); // příběhový nález (předmět je už v inventáři)
-    if (result.spot && !result.spot.ready) lines.push(tr('Místo je vylovené – ryby se vrátí za {wait}.', { wait: formatSpotWait(result.spot.until - Date.now()) }));
+    if (result.spot && !result.spot.ready) lines.push(tr('Místo je vylovené – ryby se vrátí za {wait}.', { wait: formatSpotWait(result.spot.until - gameNow(this.state)) }));
     else if (result.spot) lines.push(tr('Na tomto místě ještě {left} / {max} úlovků.', { left: result.spot.left, max: SPOT_CATCHES }));
     openLoot(this, {
       state: this.state,

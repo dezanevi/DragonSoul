@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
+import { gameNow } from '../systems/TimeSystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem } from '../data/items.js';
 import { RARITY } from '../data/fishing.js';
@@ -181,8 +182,8 @@ export default class MiningScene extends Phaser.Scene {
     if (result.rare.length) lines.push(tr("Vzácný nález: {v}!", { v: tr(result.rare.map(itemName).join(', ')) }));
     if (result.wear) lines.push(result.wear); // výdrž krumpáče a nástrojů
     if (result.revealedHidden) lines.push(tr("Průzkumník: odhalil jsi Skrytou žílu ({name}) na 30 min.", { name: tr(depositById(result.revealedHidden.deposit).name) }));
-    const status = depositStatus(this.state, this.deposit, Date.now(), this.spotKey);
-    if (!this.hidden && !status.ready && status.until) lines.push(tr("Naleziště se obnoví za {formatWait}.", { formatWait: tr(formatWait(status.until - Date.now())) }));
+    const status = depositStatus(this.state, this.deposit, gameNow(this.state), this.spotKey);
+    if (!this.hidden && !status.ready && status.until) lines.push(tr("Naleziště se obnoví za {formatWait}.", { formatWait: tr(formatWait(status.until - gameNow(this.state))) }));
     openLoot(this, {
       state: this.state,
       title: 'Vytěženo',

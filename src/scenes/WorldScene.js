@@ -7,7 +7,7 @@ import { TILE_SIZE, TILE_TYPES } from '../data/tiles.js';
 import { createPartyHud } from '../ui/partyHud.js';
 import { createQuestTracker } from '../ui/questTracker.js';
 import { huntMark, HUNT_REGION, HUNT_LODGE } from '../systems/HuntingSystem.js';
-import { QUEST_MARK_GOLD, QUEST_STATUS, QUESTS, getQuestStatus, trackedQuest, questTarget, worldQuestMarks, questEndBuildings, completePassiveQuests, storyCaveQuest, storyCaveFind, syncLightDarkFromStory } from '../systems/QuestSystem.js';
+import { QUEST_MARK_GOLD, QUEST_STATUS, QUESTS, getQuestStatus, trackedQuest, questTarget, worldQuestMarks, questEndBuildings, completePassiveQuests, storyCaveQuest, storyCaveFind, syncLightDarkFromStory, acceptQuest } from '../systems/QuestSystem.js';
 import { canTravelToRegion, isRegionUnlocked, regionRequirementMissing } from '../systems/RegionSystem.js';
 import { stoneReachable } from '../systems/TeleportSystem.js';
 import { loadWorldMap, encounterZoneAt, areaAt } from '../data/maps/index.js';
@@ -43,10 +43,11 @@ import { BUILDING_SPRITES, buildingTextureKey, v2TextureKey } from '../entities/
 import { createIsoProjection, ISO_TILE_WIDTH, ISO_TILE_HEIGHT } from '../world/iso.js';
 import { pickTerrainVariant, terrainPlacement } from '../world/terrainTiles.js';
 import { OBJECT_VARIANTS, SHEET_SCALE, objectTextureKey } from '../entities/objectSprites.js';
-import { tickTime, darkness, dayClockLabel } from '../systems/TimeSystem.js';
+import { tickTime, darkness, dayClockLabel, gameNow } from '../systems/TimeSystem.js';
 import { fillTestGame } from '../systems/TestGameSystem.js';
 import { playComic } from './ComicScene.js';
 import { karmaNoticeDue, showKarmaNotice } from '../ui/karmaNotice.js';
+import { showStoryChoice } from '../ui/storyChoice.js';
 
 // Verze rozvržení světa v uložené hře. Při změně se hráč přesune na start mapy.
 const WORLD_LAYOUT_VERSION = 8;
@@ -833,7 +834,7 @@ export default class WorldScene extends Phaser.Scene {
     this.refreshFishingMarkers();
   }
 
-  refreshFishingMarkers(now = Date.now()) {
+  refreshFishingMarkers(now = gameNow(this.state)) {
     for (const spot of this.fishingSpots ?? []) {
       const { x, y } = spot.screen;
       const ready = spotStatus(this.state, spot.key, now).ready;
@@ -883,7 +884,7 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   // Aktuální stav místa: null = není vidět (Skrytá žíla / meteorit neaktivní).
-  miningSpotState(spot, now = Date.now()) {
+  miningSpotState(spot, now = gameNow(this.state)) {
     if (spot.kind === 'hidden') {
       const hidden = activeHidden(this.state, now);
       if (!hidden || hidden.region !== this.miningRegion) return null;
@@ -899,7 +900,7 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   refreshMiningMarkers() {
-    const now = Date.now();
+    const now = gameNow(this.state);
     const dowsing = exploreBonus(this.state, 'dowsing', 0) > 0; // Proutkařův olej
     for (const spot of this.miningSpots ?? []) {
       const g = spot.graphics.clear();
@@ -937,7 +938,7 @@ export default class WorldScene extends Phaser.Scene {
 
   miningPrompt(spot) {
     const name = spot.hidden ? tr("Skrytá žíla – {name}", { name: tr(spot.info.name) }) : spot.info.name;
-    const wait = spot.ready ? '' : tr(" – vytěženo, obnova za {formatWait}", { formatWait: tr(formatWait(spot.until - Date.now())) });
+    const wait = spot.ready ? '' : tr(" – vytěženo, obnova za {formatWait}", { formatWait: tr(formatWait(spot.until - gameNow(this.state))) });
     return tr("E: těžit – {name} (Těžba {minLevel}+){wait}", { name: tr(name), minLevel: tr(spot.info.minLevel), wait: tr(wait) });
   }
 
@@ -965,7 +966,7 @@ export default class WorldScene extends Phaser.Scene {
   }
 
   openMining(spot) {
-    if (this.gatherBlocked(spot, miningLevel(this.state), tr('Toto je vytěžené, počkej na obnovu ({wait}).', { wait: formatWait(spot.until - Date.now()) }))) return;
+    if (this.gatherBlocked(spot, miningLevel(this.state), tr('Toto je vytěžené, počkej na obnovu ({wait}).', { wait: formatWait(spot.until - gameNow(this.state)) }))) return;
     this.player.stop();
     this.prompt.setVisible(false);
     this.savePosition();
@@ -989,14 +990,14 @@ export default class WorldScene extends Phaser.Scene {
     this.refreshHerbMarkers();
   }
 
-  herbSpotState(spot, now = Date.now()) {
+  herbSpotState(spot, now = gameNow(this.state)) {
     if (spot.info.special === 'hidden' && !activeHiddenHerbs(this.state, now)) return null;
     const status = herbSiteStatus(this.state, spot.info, now);
     return { info: spot.info, ready: status.ready, until: status.until };
   }
 
   refreshHerbMarkers() {
-    const now = Date.now();
+    const now = gameNow(this.state);
     for (const spot of this.herbSpots ?? []) {
       const g = spot.graphics.clear();
       const st = this.herbSpotState(spot, now);
@@ -1035,12 +1036,12 @@ export default class WorldScene extends Phaser.Scene {
   herbPrompt(spot) {
     const info = spot.info;
     const name = info.special ? info.name : `${info.name} – ${HERB_BY_ID[siteMain(this.state, info)]?.name ?? ''}`;
-    const wait = spot.ready ? '' : tr(" – sebráno, obnova za {formatHerbWait}", { formatHerbWait: tr(formatHerbWait(spot.until - Date.now())) });
+    const wait = spot.ready ? '' : tr(" – sebráno, obnova za {formatHerbWait}", { formatHerbWait: tr(formatHerbWait(spot.until - gameNow(this.state))) });
     return tr("E: sbírat – {name} (Sběr bylin {minLevel}+){wait}", { name: tr(name), minLevel: tr(info.minLevel), wait: tr(wait) });
   }
 
   openHerbalism(spot) {
-    if (this.gatherBlocked(spot, herbLevel(this.state), tr('Toto je sebrané, počkej na obnovu ({wait}).', { wait: formatHerbWait(spot.until - Date.now()) }))) return;
+    if (this.gatherBlocked(spot, herbLevel(this.state), tr('Toto je sebrané, počkej na obnovu ({wait}).', { wait: formatHerbWait(spot.until - gameNow(this.state)) }))) return;
     this.player.stop();
     this.prompt.setVisible(false);
     this.savePosition();
@@ -1073,7 +1074,7 @@ export default class WorldScene extends Phaser.Scene {
 
   openFishing(spot) {
     const status = spotStatus(this.state, spot.key);
-    if (this.gatherBlocked({ ...spot, ready: status.ready }, fishingLevel(this.state), tr('Toto místo je vylovené, počkej na obnovu ({wait}).', { wait: formatSpotWait(status.until - Date.now()) }))) return;
+    if (this.gatherBlocked({ ...spot, ready: status.ready }, fishingLevel(this.state), tr('Toto místo je vylovené, počkej na obnovu ({wait}).', { wait: formatSpotWait(status.until - gameNow(this.state)) }))) return;
     this.player.stop();
     this.prompt.setVisible(false);
     this.savePosition();
@@ -1852,11 +1853,30 @@ export default class WorldScene extends Phaser.Scene {
     delete this.state.pendingComic;
     SaveSystem.save(this.state);
     this.player?.stop?.();
-    playComic(this, id, () => this.input.keyboard.resetKeys());
+    playComic(this, id, () => { this.input.keyboard.resetKeys(); this.showPendingChoice(); });
+  }
+
+  // Příběhové rozhodnutí po souboji (state.pendingChoice – BattleScene, caveBattle.choice): až po komiksu.
+  showPendingChoice() {
+    const id = this.state.pendingChoice;
+    if (!id || this.dueComic() || this.scene.isActive('Comic') || this.scene.isActive('Interior') || this.storyChoiceOpen) return;
+    this.player?.stop?.();
+    showStoryChoice(this, id, () => {
+      delete this.state.pendingChoice;
+      // Osud Rytíře smrti → Mágovo přiznání (Greenvale, Hvězdárna).
+      let added = null;
+      if (id === 'dk_fate' && getQuestStatus(this.state, 'sr_mage_truth') === QUEST_STATUS.notStarted) {
+        acceptQuest(this.state, 'sr_mage_truth');
+        added = QUESTS.sr_mage_truth;
+      }
+      SaveSystem.save(this.state);
+      if (added) this.showWorldMessage(tr('Nový úkol: {title} – {brief}', { title: tr(added.title), brief: tr(added.brief) }));
+    });
   }
 
   showPendingMessage() {
     this.playPendingComic();
+    this.showPendingChoice();
     // Starší uložené hry: okno o karmě (po Mágově varování) se ukáže po návratu do světa.
     if (!this.dueComic() && !this.scene.isActive('Comic') && !this.scene.isActive('Interior') && karmaNoticeDue(this.state)) {
       this.player?.stop?.();
@@ -2925,7 +2945,7 @@ export default class WorldScene extends Phaser.Scene {
       return;
     }
     // Okno potvrzení plavby lodí / doplnění HP a many: hrdina stojí, svět čeká na volbu.
-    if (this.boatConfirmOpen || this.refillOpen || this.karmaNoticeOpen) return;
+    if (this.boatConfirmOpen || this.refillOpen || this.karmaNoticeOpen || this.storyChoiceOpen) return;
     // Čeká komiksová cutscéna (spustí se chvíli po načtení oblasti): hrdina se do té doby nehne.
     if (this.dueComic()) {
       this.player.stop?.();
@@ -2988,7 +3008,7 @@ export default class WorldScene extends Phaser.Scene {
     if (fishing) {
       this.prompt
         .setText(tr("E: rybařit – {name} (Rybolov {minLevel}+)", { name: tr(fishing.info.name), minLevel: tr(fishing.info.minLevel) })
-          + (spotStatus(this.state, fishing.key).ready ? '' : tr(' – vyloveno, obnova za {wait}', { wait: formatSpotWait(spotStatus(this.state, fishing.key).until - Date.now()) })))
+          + (spotStatus(this.state, fishing.key).ready ? '' : tr(' – vyloveno, obnova za {wait}', { wait: formatSpotWait(spotStatus(this.state, fishing.key).until - gameNow(this.state)) })))
         .setPosition(this.player.view.x, this.player.view.y - 125)
         .setVisible(true);
       if (Phaser.Input.Keyboard.JustDown(this.keys.interact)) {

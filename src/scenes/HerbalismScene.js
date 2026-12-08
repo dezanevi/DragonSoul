@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT } from '../config.js';
+import { gameNow } from '../systems/TimeSystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { getItem } from '../data/items.js';
 import { RARITY } from '../data/fishing.js';
@@ -213,7 +214,7 @@ export default class HerbalismScene extends Phaser.Scene {
     if (result.revealedHidden) lines.push('Průzkumník: objevil jsi Skryté lesní naleziště na 30 min.');
     if (result.wear) lines.push(result.wear); // výdrž srpu
     const status = herbSiteStatus(this.state, this.site);
-    if (!status.ready && status.until) lines.push(tr("Naleziště se obnoví za {formatHerbWait}.", { formatHerbWait: tr(formatHerbWait(status.until - Date.now())) }));
+    if (!status.ready && status.until) lines.push(tr("Naleziště se obnoví za {formatHerbWait}.", { formatHerbWait: tr(formatHerbWait(status.until - gameNow(this.state))) }));
     openLoot(this, {
       state: this.state,
       title: 'Sebráno',

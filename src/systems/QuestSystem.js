@@ -21,6 +21,7 @@ import { ACT_TWO_QUESTS } from '../data/actTwoQuests.js';
 import { FISH } from '../data/fishing.js';
 import { HERB_SITES } from '../data/herbalism.js';
 import { tr } from '../i18n/lang.js';
+import { isRareSpawn, RARE_SPAWN_NOTE } from './RareSpawn.js';
 
 // Odměna ve zkušenostech profese. Profesi nejdřív založit – hráč, který ještě nikdy
 // nebyl u výhně / stolu, ji v uložené hře nemá (dřív pád při odevzdání úkolu).
@@ -59,7 +60,6 @@ const defeatedOf = (state, speciesId) => Number(state?.bestiary?.[speciesId]?.de
 const ownedMonsters = (state) => [...(state?.party ?? []), ...(state?.monsterStorage ?? [])];
 const trainingSpent = (state) => ownedMonsters(state).reduce((sum, m) =>
   sum + Object.values(m?.trainingPoints ?? {}).reduce((a, v) => a + (Number(v) || 0), 0), 0);
-const spellsCast = (state) => Number(state?.flags?.spellsCast) || 0;
 const setBase = (state, questId, value) => { state.questBase ??= {}; state.questBase[questId] = value; };
 const sinceBase = (state, questId, value) => value - (Number(state?.questBase?.[questId]) || 0);
 
@@ -100,7 +100,7 @@ export const QUESTS = {
     reward: '30 zlata a 30 XP hrdiny navíc.', // cestu do Verdant Forest povolí Mág (Slova umírajícího)
     // Starosta úkol nabídne až po základních úkolech (seznam Demo, úkoly 1–9).
     requires: ['greenvale_mage_intro', 'greenvale_visit_healer', 'greenvale_healer_herbs', 'greenvale_first_hunt',
-      'greenvale_new_companion', 'greenvale_training', 'greenvale_spell_song'],
+      'greenvale_new_companion', 'greenvale_training'],
     rewardGold: 30,
     rewardXp: { prof: 'hero', amount: 30 },
     region: 'Greenvale',
@@ -188,13 +188,13 @@ export const QUESTS = {
     title: 'Kožený řemínek',
     brief: 'Kup kůži, v Řemeslné dílně z ní vyrob Kožený řemínek a přines ho Učednici.', // stručná náplň (okno nabídky úkolu)
     giver: 'Učednice v kovárně',
-    description: 'Učednice potřebuje kožený řemínek na rukojeť. Kůži prodává Obchodník s látkami, řemínek si z ní vyrobíš na Koželužském stole v Řemeslné dílně.',
+    description: 'Učednice potřebuje kožený řemínek na rukojeť. Kůži prodává Obchodník se zbožím, řemínek si z ní vyrobíš na Koželužském stole v Řemeslné dílně.',
     returnTo: 'Odevzdej Kožený řemínek Učednici v kovárně.',
     reward: '20 zlata a 200 XP Kovářství.',
     region: 'Greenvale',
     requires: ['greenvale_visit_healer'],
     steps: [
-      { kind: 'buy', item: 'leather', qty: 1, text: 'Kup 1× Kůži u Obchodníka s látkami (Tržiště – zboží).',
+      { kind: 'buy', item: 'leather', qty: 1, text: 'Kup 1× Kůži u Obchodníka se zbožím (Tržiště – zboží).',
         target: { type: 'building', id: 'greenvale_market_wares', label: 'Tržiště – zboží', interaction: true } },
       { kind: 'craft', text: 'Vyrob Kožený řemínek na Koželužském stole (Řemeslná dílna).',
         target: { type: 'building', id: 'greenvale_house_e1', label: 'Řemeslná dílna' } }
@@ -205,8 +205,8 @@ export const QUESTS = {
     giverTarget: { type: 'building', id: 'greenvale_smithy', label: 'Kovárna' },
     flags: { accepted: 'leatherStrapAccepted', objective: 'leatherStrapHave', completed: 'leatherStrapDone' },
     dialog: {
-      offer: ['Mistr chce, abych omotala rukojeti, a mně došly řemínky. Kup kůži u Obchodníka s látkami a v Řemeslné dílně z ní vyrob řemínek.', 'Nový úkol: Kožený řemínek.'],
-      active: ['Kůže od Obchodníka s látkami, z ní řemínek na Koželužském stole v Řemeslné dílně.'],
+      offer: ['Mistr chce, abych omotala rukojeti, a mně došly řemínky. Kup kůži u Obchodníka se zbožím a v Řemeslné dílně z ní vyrob řemínek.', 'Nový úkol: Kožený řemínek.'],
+      active: ['Kůže od Obchodníka se zbožím, z ní řemínek na Koželužském stole v Řemeslné dílně.'],
       ready: ['Přesně takový jsem potřebovala! Tady máš za ochotu.'],
       done: ['Mistr ti prodá krumpáč a vykoupí suroviny. U výhně si ukuješ výbavu.']
     }
@@ -263,7 +263,7 @@ export const QUESTS = {
     title: 'První lov',
     brief: 'Poraz 3× Wild Boar na louce, kde žijí divočáci, a vrať se za Lovcem do Lovecké chaty.',
     giver: 'Lovec v Lovecké chatě',
-    description: 'Lovec z Lovecké chaty tě vezme na první opravdový lov: divočáci rozrývají pastviny kolem vesnice. Kdo zkoušku zvládne, tomu pak Lovec dává denní lovecké úkoly.',
+    description: 'Lovec z Lovecké chaty znal starého Víta. Teď tě vezme na první lov s monstry: divočáci rozrývají pastviny kolem vesnice. Kdo zkoušku zvládne, tomu pak Lovec dává denní lovecké úkoly.',
     objective: 'Poraz 3× Wild Boar.',
     objectiveText: (state) => tr('Poraz 3× Wild Boar (modré tečky vedou na louku s divočáky): {n}/3.', { n: Math.min(3, sinceBase(state, 'greenvale_first_hunt', defeatedOf(state, 'wild_boar'))) }),
     returnTo: 'Vrať se za Lovcem do Lovecké chaty.',
@@ -279,9 +279,9 @@ export const QUESTS = {
     objectiveTarget: { type: 'meadow', species: 'wild_boar', label: 'Louka s divočáky' },
     flags: { accepted: 'firstHuntAccepted', objective: 'firstHuntDone3', completed: 'firstHuntDone' },
     dialog: {
-      offer: ['Ty jsi ten nový krotitel? Na pastvinách kolem vesnice řádí divočáci, rozrývají pole. Poraz tři a ukážu ti, že lov není jen o síle.'],
+      offer: ['Vítův kluk, viď? Starý Vít by měl radost, že lov nezahodíš – i když teď místo luku vodíš monstra. Na pastvinách kolem vesnice řádí divočáci, rozrývají pole. Poraz tři a ukážu ti, že lov s monstry je jiný než s lukem.'],
       active: ['Divočáky najdeš na loukách kolem vesnice – modré tečky tě dovedou. Útoč na ně společně, ať se nerozptýlí.'],
-      ready: ['Tři divočáci? Dobrá práce. Z tebe bude lovec. Tady máš podíl z odměny od sedláků.', 'Odteď pro tebe budu mít každý den lovecký úkol. Zastav se – vždycky se najde zvěř, které je na loukách moc.'],
+      ready: ['Tři divočáci? Vít tě učil dobře. Tady máš podíl z odměny od sedláků.', 'Odteď pro tebe budu mít každý den lovecký úkol. Zastav se – vždycky se najde zvěř, které je na loukách moc.'],
       done: ['Než vyrazíš na louku, odpočiň si – a dobrý pokrm z kuchyně ti v boji přidá sílu.']
     }
   },
@@ -345,33 +345,7 @@ export const QUESTS = {
       done: ['Na radnici je klid. Ale v jeskyni za vesnicí se něco usadilo – buď opatrný.']
     }
   },
-  // 8 – Mág: použít kouzlo hrdiny v souboji.
-  greenvale_spell_song: {
-    id: 'greenvale_spell_song',
-    title: 'Píseň živlů',
-    brief: 'Použij v souboji kouzlo hrdiny (magie Vzduchu) a vrať se za Mágem.',
-    giver: 'Mág v Hvězdárně',
-    description: 'Magie Vzduchu v tobě dřímá od první zkoušky. V souboji ji použiješ tlačítkem Kouzla – stojí manu.',
-    objective: 'Použij kouzlo v souboji.',
-    objectiveText: () => 'V souboji použij kouzlo hrdiny (Kouzla) na nepřítele.',
-    returnTo: 'Vrať se za Mágem do Hvězdárny.',
-    reward: '20 zlata.',
-    region: 'Greenvale',
-    requires: ['greenvale_first_hunt'],
-    rewardGold: 20,
-    onAccept: (state) => setBase(state, 'greenvale_spell_song', spellsCast(state)),
-    objectiveCheck: (state) => sinceBase(state, 'greenvale_spell_song', spellsCast(state)) >= 1,
-    progress: (state) => ({ have: sinceBase(state, 'greenvale_spell_song', spellsCast(state)), need: 1 }),
-    giverTarget: { type: 'building', id: 'greenvale_observatory', label: 'Hvězdárna' },
-    objectiveTarget: { type: 'meadow', label: 'Louka' },
-    flags: { accepted: 'spellSongAccepted', objective: 'spellSongCast', completed: 'spellSongDone' },
-    dialog: {
-      offer: ['Vítr tě poslouchá, jen ho musíš zavolat. V příštím souboji použij kouzlo – tlačítko Kouzla. Mana se obnoví odpočinkem.'],
-      active: ['Kouzla v souboji, na nepřítele. Pak přijď.'],
-      ready: ['Cítil jsem to až sem. Vzduch tě přijal.'],
-      done: ['Hvězdy prozradí mnohé. Další živly tě naučí jiní – Vodu starý rybář Ota ve Verdant Forest, Zemi poustevník ve Stonehelmu a Oheň jeden starý muž v karavanním hostinci v Sandwraithu.']
-    }
-  },
+  // (8 – Píseň živlů, použít kouzlo v souboji, je zrušená. Kdo učí další živly, říká Mág v běžné řeči.)
   // Po Orčí hrozbě (zadá se sám, nejde odmítnout): umírající ork mluvil o Pánovi a světle, starosta
   // pošle hrdinu za Mágem. Mág vypráví historii draků a teprve on povolí cestu do Verdant Forest.
   greenvale_mage_history: {
@@ -479,7 +453,7 @@ export const QUESTS = {
 // Hlavní linka = poslední příběhový úkol (MAIN_STORY_END) a všechno, co je k němu nutné:
 // úkoly z `requires` a úkoly, po kterých se zadá jako `followUp`. Nový příběhový úkol stačí
 // přidat na konec řetězu a přepsat MAIN_STORY_END. Ručně jde úkol zařadit polem `main: true/false`.
-export const MAIN_STORY_END = ['sr_death_knight'];
+export const MAIN_STORY_END = ['sr_mage_truth'];
 const MAIN_QUESTS = (() => {
   const before = {};
   for (const q of Object.values(QUESTS)) if (q.followUp) (before[q.followUp] ??= []).push(q.id);
@@ -705,6 +679,28 @@ export function acceptQuest(state, questId) {
   }
 }
 
+// Opuštění úkolu (kniha úkolů): jen úkol, který jde znovu vzít u zadavatele. Úkoly, které
+// se zadají samy (autoAssigned, navazující followUp, úvodní příběh), opustit nejdou – hra by
+// je hned zadala znovu. Vrací { ok } nebo { ok: false, reason }.
+const NEVER_ABANDON = new Set(['greenvale_mage_intro', 'greenvale_mage_history']);
+export function canAbandonQuest(state, questId) {
+  const quest = QUESTS[questId];
+  const status = getQuestStatus(state, questId);
+  if (!quest || (status !== QUEST_STATUS.active && status !== QUEST_STATUS.ready)) return false;
+  if (NEVER_ABANDON.has(questId) || quest.autoAssigned || quest.passive || !quest.giverTarget) return false;
+  return !Object.values(QUESTS).some((q) => q.followUp === questId);
+}
+
+export function abandonQuest(state, questId) {
+  if (!canAbandonQuest(state, questId)) return { ok: false, reason: 'Tento úkol patří k příběhu – opustit nejde.' };
+  const quest = QUESTS[questId];
+  delete state.flags[quest.flags.accepted];
+  delete state.flags[quest.flags.objective];
+  for (const goal of quest.goals ?? []) delete state.questBase?.[goalBaseKey(questId, goal.key)];
+  if (state.trackedQuest === questId) state.trackedQuest = null;
+  return { ok: true };
+}
+
 // Úkoly, které se zadají samy (autoAssigned) po dokončení úvodního úkolu – i ve starších
 // uložených hrách, kde byl úvodní úkol dokončen dřív. Vrací přijaté úkoly.
 export function assignFollowUpQuests(state) {
@@ -839,6 +835,14 @@ export const QUEST_STATUS_LABEL = {
 };
 
 // Co má hráč teď udělat (text kroku).
+// Text cíle úkolu; u porážky vzácného druhu (objeví se jen zřídka) přidá upozornění.
+export function goalText(goal, quest = null) {
+  const text = tr(goal.text);
+  const species = String(goal.key ?? '').startsWith('defeat:') ? goal.key.slice(7) : null;
+  if (!species || !isRareSpawn(species, { region: goal.target?.region ?? quest?.region ?? null, zone: goal.target?.zone ?? null })) return text;
+  return `${text} – ${tr(RARE_SPAWN_NOTE)}`;
+}
+
 export function questStep(state, questId) {
   const quest = QUESTS[questId];
   const status = getQuestStatus(state, questId);
@@ -847,7 +851,7 @@ export function questStep(state, questId) {
     const step = currentGoalStep(state, questId);
     if (step?.isNeed) return `${tr(step.text)}: ${Math.min(step.qty, needCount(state, step))}/${step.qty}.`;
     const goal = step?.goal;
-    return goal ? `${tr(goal.text)}: ${Math.min(goal.need, goalHave(state, questId, goal))}/${goal.need}.` : tr(quest.returnTo);
+    return goal ? `${goalText(goal, quest)}: ${Math.min(goal.need, goalHave(state, questId, goal))}/${goal.need}.` : tr(quest.returnTo);
   }
   if (status === QUEST_STATUS.active) return tr(quest.steps ? currentQuestStep(state, questId)?.text ?? '' : quest.objectiveText?.(state) ?? quest.objective);
   if (status === QUEST_STATUS.ready) return tr(quest.returnTo);

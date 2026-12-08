@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import {
-  QUEST_STATUS, QUEST_STATUS_LABEL, getQuestStatus, questStep, trackQuest, trackedQuest, journalQuests, boardQuests, isMainQuest
+  QUEST_STATUS, QUEST_STATUS_LABEL, getQuestStatus, questStep, trackQuest, trackedQuest, journalQuests, boardQuests, isMainQuest,
+  canAbandonQuest, abandonQuest
 } from '../systems/QuestSystem.js';
 import { tr } from '../i18n/lang.js';
 import { trackedHunt, huntReward, HUNT_STAG, HUNT_DIPLOMACY_XP } from '../systems/HuntingSystem.js';
@@ -230,7 +231,23 @@ export default class QuestsScene extends Phaser.Scene {
       }, { size: 21, active: isTracked });
       this.layer.add(button.objects);
     }
-    return Math.max(y, top + 70) + 16;
+    // Opustit úkol: první klik se zeptá („Opravdu opustit?“), druhý úkol opustí. Znovu ho dá zadavatel.
+    const abandonable = !isDone && canAbandonQuest(this.state, quest.id);
+    if (abandonable && inView(top + 74, 58)) {
+      const armed = this.abandonArmed === quest.id;
+      const button = cardButton(this, null, LIST.x + LIST.w - 260, top + 74, 240, 58, armed ? 'Opravdu opustit?' : 'Opustit úkol', () => {
+        if (!armed) { this.abandonArmed = quest.id; this.render(); return; }
+        this.abandonArmed = null;
+        const result = abandonQuest(this.state, quest.id);
+        if (result.ok) {
+          SaveSystem.save(this.state);
+          this.notice(tr('Úkol {title} jsi opustil. Znovu ho můžeš vzít u zadavatele: {giver}.', { title: tr(quest.title), giver: tr(quest.giver) }), '#ffb4a0');
+        } else this.notice(tr(result.reason), '#ffb4a0');
+        this.render();
+      }, { size: 21, danger: true });
+      this.layer.add(button.objects);
+    }
+    return Math.max(y, top + (abandonable ? 140 : 70)) + 16;
   }
 
   // Denní lovecký úkol Lovce (bez sledování – vede ho panel vpravo nahoře ve světě).

@@ -144,29 +144,32 @@ export const COMICS = {
     ]
   },
 
-  // Skyreach – Mágův strach (sc_mage_fear, úr. 40): po odevzdání se Mág u krystalové koule
-  // málem přizná (InteriorScene.talkQuestGiver, quest.readyComic). Koule ukazuje hořící hrad.
-  mage_almost_confesses: {
+  // Mágovo přiznání (sr_mage_truth, úr. 70): po návratu od Rytíře smrti se Mág u krystalové
+  // koule přizná, že babičku zabil on (InteriorScene.talkQuestGiver, quest.readyComic). Koule
+  // ukazuje hořící hrad, Mág pláče. Pak okno Odpustit / Zabít (storyChoices mage_fate).
+  mage_confession: {
     image: 'assets/cutscenes/mage-almost-confesses.jpg',
     size: [1536, 1024],
     panels: [
       { rect: [0, 0, 734, 294], bubbles: [
-        { who: 'hero', kind: 'say', text: 'Utekl mi. Byl jsem tak blízko. Kde mám začít?', at: [0.6, 0.13], tail: [0.32, 0.3] }
+        { who: 'mage', kind: 'say', text: 'Vrátil ses. A podle tvého pohledu už víš.', at: [0.4, 0.14], tail: [0.76, 0.24] },
+        { who: 'hero', kind: 'say', text: 'Rytíř smrti mi řekl, kdo zabil mou babičku.', at: [0.5, 0.86], tail: [0.22, 0.6] }
       ] },
       { rect: [739, 0, 797, 294], bubbles: [
-        { who: 'mage', kind: 'say', text: 'Když tvůj střep zazářil zlatě… už jsem tu záři jednou viděl.', at: [0.4, 0.86], tail: [0.3, 0.62] }
+        { who: 'mage', kind: 'say', text: 'Bylo mi sedmnáct, když jsem se k nim přidal. Temný drak sliboval moc.', at: [0.3, 0.87], tail: [0.24, 0.6] }
       ] },
       { rect: [0, 298, 363, 362], bubbles: [
-        { who: 'mage', kind: 'say', text: 'Před mnoha lety. U ženy, která…', at: [0.66, 0.12], tail: [0.5, 0.26] }
+        { who: 'mage', kind: 'say', text: 'Tu noc jsem dostal rozkaz. Poslední z rodu – mladá královna.', at: [0.6, 0.12], tail: [0.5, 0.26] }
       ] },
       { rect: [368, 298, 1168, 362], bubbles: [
-        { who: 'hero', kind: 'say', text: 'Která co? Kdo to byl?', at: [0.86, 0.9], tail: [0.86, 0.7] }
+        { who: 'mage', kind: 'say', text: 'Udělal jsem to. A když její světlo vzplanulo… pochopil jsem, co jsem zničil.', at: [0.36, 0.1], tail: [0.15, 0.3] }
       ] },
       { rect: [0, 665, 726, 359], bubbles: [
-        { who: 'mage', kind: 'say', text: 'Ne. Na to teď není čas. A ty to ještě nejsi připravený slyšet.', at: [0.62, 0.11], tail: [0.34, 0.26] }
+        { who: 'mage', kind: 'say', text: 'Ještě tu noc jsem od nich utekl. Celé roky jsem hledal, jestli někdo přežil.', at: [0.52, 0.9], tail: [0.3, 0.66] }
       ] },
       { rect: [732, 665, 804, 359], bubbles: [
-        { who: 'hero', kind: 'think', text: '(Hořící hrad… Co v té kouli vidí? A proč pláče?)', at: [0.56, 0.12], tail: [0.74, 0.3] }
+        { who: 'mage', kind: 'say', text: 'Když jsem uviděl záři tvého střepu, poznal jsem ji. Měl jsem ti to říct hned. Bál jsem se.', at: [0.58, 0.88], tail: [0.36, 0.62] },
+        { who: 'hero', kind: 'think', text: '(Pláče. Ten, kdo ji zabil… pláče.)', at: [0.66, 0.1], tail: [0.8, 0.3] }
       ] }
     ]
   },

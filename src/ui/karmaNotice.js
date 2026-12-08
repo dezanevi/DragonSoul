@@ -21,7 +21,7 @@ export function showKarmaNotice(scene, onDone) {
   const bodyH = body.reduce((sum, t) => sum + t.height + 14, 0);
   const H = 56 + title.height + bodyH + 120;
   const y = scene.scale.height / 2 - H / 2;
-  const layer = scene.add.container(0, 0).setDepth(9700);
+  const layer = scene.add.container(0, 0).setDepth(200000); // nad HUD světa (DEPTH.hud = 100000)
   const shade = scene.add.rectangle(0, 0, scene.scale.width, scene.scale.height, 0x02060a, 0.7).setOrigin(0).setInteractive();
   const g = scene.add.graphics();
   g.fillStyle(0x0d1d33, 0.98).fillRoundedRect(x, y, W, H, 18).lineStyle(4, 0xd6a23a, 1).strokeRoundedRect(x, y, W, H, 18);

@@ -11,6 +11,8 @@ import { addItem, getItemCount, repairCost, repairTools } from '../systems/Inven
 import { eatMeal } from '../systems/CookingSystem.js';
 import { confirmSpend, withSpend } from '../ui/spendConfirm.js';
 import { karmaNoticeDue, showKarmaNotice } from '../ui/karmaNotice.js';
+import { showStoryChoice } from '../ui/storyChoice.js';
+import { MAGE_GONE_LINES, MAGE_GONE_SPOT } from '../data/storyChoices.js';
 import { askName } from '../ui/nameInput.js';
 import { canResetTalents, resetTalents, talentResetCost } from '../systems/TalentSystem.js';
 import { COOKING_BY_ID } from '../data/cooking.js';
@@ -36,10 +38,11 @@ import {
   currentGoalStep,
   questWantsShop,
   QUEST_MARK_GOLD,
-  QUEST_MARK_BLUE } from '../systems/QuestSystem.js';
+  QUEST_MARK_BLUE,
+  goalText } from '../systems/QuestSystem.js';
 import { itemSources } from '../systems/ProfessionDatabase.js';
 import { MAGIC_TEACHERS, canLearnFrom, learnFromTeacher, teacherCostText } from '../data/magicTeachers.js';
-import { isMagicSchoolUnlocked } from '../systems/MagicMasterySystem.js';
+import { isMagicSchoolUnlocked, learnableSpells, learnSpell, spellLessonPrice } from '../systems/MagicMasterySystem.js';
 import spellRows from '../data/spells.json';
 import { playComic } from './ComicScene.js';
 import { SC_NPC, SC_NPC_LINES, SC_QUESTS_BY_NPC, SC_TITLES } from '../data/actTwoQuests.js';
@@ -48,7 +51,7 @@ const HEALER_QUEST = 'greenvale_visit_healer';
 const HEALER_HERBS_QUEST = 'greenvale_healer_herbs';
 const INTRO_QUEST = 'greenvale_mage_intro';
 import skillRowsForInterior from '../data/skills.json';
-import { tickTime, isSleepTime, sleepUntilDawn, advanceMinutes, dayClockLabel } from '../systems/TimeSystem.js';
+import { tickTime, isSleepTime, sleepUntilDawn, dayClockLabel } from '../systems/TimeSystem.js';
 
 // Interiér = karta stejné velikosti jako ostatní karty s obrázkem místnosti
 // (public/assets/interiors). Postavy a předměty na obrázku jsou klikací místa:
@@ -78,7 +81,9 @@ const IMAGES = {
   ownBigShop: 'Diplomacy/Útulný středověký obchod plný pokladů-2.png',
   provisions: 'Fantasy Pixel-Art Marktstand mit Händler-2.png',
   // Opuštěná chata ve Stonehelmu: úprava chalupy (SpriteCook, spritecook-assets.json) – bez lidí, vyhaslý krb, prach.
-  abandonedHut: 'Opuštěná chata.jpg'
+  abandonedHut: 'Opuštěná chata.jpg',
+  // Hvězdárna po Mágově smrti (rozhodnutí úr. 70): úprava pracovny (SpriteCook) – prázdné křeslo, zhaslá koule.
+  observatoryEmpty: 'Opuštěná hvězdárna.jpg'
 };
 
 const cottageSpots = (residentLabel) => [
@@ -172,10 +177,9 @@ export const REST_POINTS = {
 // otevře jen obchod na tržišti – autoOpenShop).
 const SHOP_SCENES = ['MerchantShop', 'HerbalistShop', 'FishingShop', 'MiningShop'];
 // Hostinec podle denní doby (TimeSystem): od 20:00 do 05:00 přenocování do úsvitu se snídaní,
-// přes den odpočinek na pár hodin (levnější, bez snídaně). Obojí vyléčí partu a obnoví manu.
+// přes den krátký odpočinek (levnější, bez snídaně, čas se neposune). Obojí vyléčí partu a obnoví manu.
 const ROOM_PRICE = 10;
 const REST_PRICE = 5;
-const REST_HOURS = 2;
 const REST_MEAL_PRICE = 5; // jídlo k odpočinku přes den (stejný vývar jako snídaně k noclehu)
 const ROOM_MEAL = 'V043'; // Masový vývar se zeleninou – snídaně k pokoji
 
@@ -210,8 +214,8 @@ const MAGE_QUESTS = ['greenvale_mage_history', 'verdant_orders_mage',
   // Příběh úr. 25–40 (data/mountainQuests.js): Mág posílá hrdinu do hor a do pouště.
   'stonehelm_trail', 'stonehelm_confession', 'sandwraith_south', 'sandwraith_report',
   // Příběh úr. 40–70 (data/actTwoQuests.js): Mágův strach, zpráva z Mystic Isles.
-  'sc_mage_fear', 'sc_arrival', 'mi_mage_report',
-'greenvale_new_companion', 'greenvale_spell_song', 'greenvale_star_dust'];
+  'sc_mage_fear', 'sc_arrival', 'mi_mage_report', 'sr_mage_truth',
+'greenvale_new_companion', 'greenvale_star_dust'];
 // Řemeslné linie (data/craftQuests.js): úkoly postav v pořadí linie.
 const FISHER_QUESTS = ['greenvale_fish_dock', 'greenvale_fish_demand', 'greenvale_fish_rare'];
 const MINER_QUESTS = ['greenvale_mine_stone', 'greenvale_mine_iron', 'greenvale_mine_tin', 'greenvale_smith_ingot', 'greenvale_smith_weapon'];
@@ -268,7 +272,7 @@ const INTERIOR_DEFINITIONS = {
       // Sud ve sklepě: úschovna monster – přesouvání mezi partou a úschovnou (jako u Liory).
       { label: 'Sklep – úschovna monster', verb: 'otevřít', rect: [0, 170, 140, 135], action: 'card', card: 'Party', storageAccess: true },
       { label: 'Bard', verb: 'mluvit', rect: [478, 172, 110, 140], action: 'talk', quests: ['greenvale_dragon_ballad'],
-        lines: ['Zahraju ti o lovci, který ochočil draka… nebo aspoň Dire Wolfa.', 'Na louce západně od vesnice se toulají divoká monstra. Kdo je umí zkrotit, nikdy nebude sám.'] },
+        lines: ['Zahraju ti starou píseň o proroctví: „Než se temný drak znovu zrodí, přijde člověk, který vyrovná síly světla.“ Pohádka pro děti – ale lidi ji chtějí slyšet pořád.', 'Na louce západně od vesnice se toulají divoká monstra. Kdo je umí zkrotit, nikdy nebude sám.'] },
       { label: 'Lovec u stolu', verb: 'mluvit', rect: [840, 212, 112, 108], action: 'talk', quests: ['greenvale_letter_bram', 'greenvale_east_lynx'],
         lines: ['Práci pro lovce rozdává Lovec v Lovecké chatě na jihu vesnice – já si tu jen odpočívám po lovu.', 'Než vyrazíš na louku, odpočiň si tu na pokoji – ráno k tomu dají masový vývar se zeleninou, ten tě drží po soubojích. Nebo zajdi za Liorou do domu léčitelky.', 'A dobrý pokrm z kuchyně ti v boji přidá sílu – ověřeno.'] }
     ]
@@ -308,7 +312,7 @@ const INTERIOR_DEFINITIONS = {
     title: 'Tržiště – zboží',
     image: IMAGES.clothStall,
     spots: [
-      { label: 'Obchodník s látkami', verb: 'mluvit', rect: [365, 95, 215, 320], action: 'talk',
+      { label: 'Obchodník se zbožím', verb: 'mluvit', rect: [365, 95, 215, 320], action: 'talk',
         lines: ['Látky, vlákno, kůže a vosk – všechno pro řemeslníky.'], shop: 'marketWares', quests: ['greenvale_gear'],
         questMarker: { quest: 'greenvale_leather_strap', role: 'objective', more: ['greenvale_gear'] } }
     ]
@@ -330,7 +334,7 @@ const INTERIOR_DEFINITIONS = {
     spots: [
       { label: 'Mág', verb: 'mluvit', rect: [290, 180, 180, 290], action: 'mage', quests: MAGE_QUESTS,
         questMarker: { quest: 'greenvale_mage_intro', role: 'giver', more: MAGE_QUESTS },
-        lines: ['Hvězdy prozradí mnohé. Další školy magie tě naučím, až na to budeš připraven.', 'Křišťálová koule u mě slouží jako Soul Crystal Workbench – vyrobíš na ní Soul Crystaly.'] },
+        lines: ['Hvězdy prozradí mnohé. Vodu, Zemi a Oheň tě naučí jiní mistři – Vodu starý rybář Ota ve Verdant Forest, Zemi poustevník ve Stonehelmu a Oheň jeden starý muž v karavanním hostinci v Sandwraithu.', 'Kouzla Vzduchu tě naučím já. Až se ve větru zlepšíš, přijď – každé nové kouzlo má svou cenu.', 'Křišťálová koule u mě slouží jako Soul Crystal Workbench – vyrobíš na ní Soul Crystaly.'] },
       { label: 'Soul Crystal Workbench', verb: 'vyrábět', rect: [200, 280, 140, 110], action: 'craft', station: 3 }
     ]
   },
@@ -625,6 +629,8 @@ export default class InteriorScene extends Phaser.Scene {
 
     this.interiorId = data?.interiorId ?? this.state.interiorId;
     this.interior = INTERIOR_DEFINITIONS[this.interiorId];
+    // Po Mágově smrti (storyChoices – mage_fate) je Hvězdárna prázdná.
+    if (this.interiorId === 'greenvale_observatory' && this.state.flags?.mageKilled) this.interior = { ...this.interior, image: IMAGES.observatoryEmpty };
     // Koupená nemovitost s vlastním interiérem obchodu (Martin dům): stejné id budovy, jiná místnost.
     const ownedProperty = PROPERTIES[this.interiorId];
     if (ownedProperty?.shopInterior && getShop(this.state, this.interiorId)) this.interior = INTERIOR_DEFINITIONS[ownedProperty.shopInterior];
@@ -752,8 +758,32 @@ export default class InteriorScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ místnost
 
+  // Výměna obrázku místnosti za běhu (Mág zabit přímo v Hvězdárně → prázdná pracovna).
+  swapRoomImage(file) {
+    this.interior = { ...this.interior, image: file };
+    const key = imageKey(file);
+    const swap = () => {
+      const image = this.roomImage;
+      if (!image?.scene) return;
+      image.setCrop().setTexture(key);
+      // Stejné „cover“ umístění jako v buildRoom (místa ke kliknutí zůstávají).
+      const tw = image.width;
+      const th = image.height;
+      const scale = Math.max(INNER.w / tw, INNER.h / th);
+      const cropX = (tw - INNER.w / scale) / 2;
+      const cropY = (th - INNER.h / scale) / 2;
+      image.setScale(scale).setPosition(INNER.x - cropX * scale, INNER.y - cropY * scale);
+      image.setCrop(cropX, cropY, tw - cropX * 2, th - cropY * 2);
+    };
+    if (this.textures.exists(key)) { swap(); return; }
+    this.load.image(key, encodeURI(IMAGE_DIR + file));
+    this.load.once('complete', swap);
+    this.load.start();
+  }
+
   buildRoom(key) {
     const image = this.add.image(0, 0, key).setOrigin(0);
+    this.roomImage = image;
     const tw = image.width;
     const th = image.height;
     // „cover“: vyplnit vnitřek karty, přesah oříznout rovnoměrně.
@@ -808,7 +838,8 @@ export default class InteriorScene extends Phaser.Scene {
         highlight.fillStyle(0xfff2c4, 0.1).fillRoundedRect(r.x, r.y, r.w, r.h, 14);
         highlight.lineStyle(4, 0xffd76a, 0.95).strokeRoundedRect(r.x, r.y, r.w, r.h, 14);
         // Výčepní: popisek podle denní doby (přenocování / odpočinek).
-        const offer = spot.action === 'innRoom' ? this.innOffer() : spot;
+        const offer = spot.action === 'innRoom' ? this.innOffer()
+          : spot.action === 'mage' && this.state.flags?.mageKilled ? MAGE_GONE_SPOT : spot;
         this.showSpotLabel(`${tr(offer.label)} – ${tr(offer.verb)}`, r.x + r.w / 2, r.y - 8);
       });
       zone.on('pointerout', () => {
@@ -1009,7 +1040,7 @@ export default class InteriorScene extends Phaser.Scene {
         }
       });
       this.showDialog(speaker, [
-        tr('Vítej ve Hvězdárně, {name}. Lovec z lesů a jeho věrný Dire Wolf – co mi neseš?', { name }),
+        tr('Vítej ve Hvězdárně, {name}. Vítův učeň, lovec z lesů, a jeho věrný Dire Wolf – co mi neseš?', { name }),
         'Jak se tvůj vlk jmenuje?'
       ]);
       return;
@@ -1066,6 +1097,7 @@ export default class InteriorScene extends Phaser.Scene {
 
   // Mág v Hvězdárně: úvodní úkol, pak už jen rozhovor. (Úkol Píseň větrů je zrušený.)
   talkToMage(spot) {
+    if (this.state.flags?.mageKilled) { this.showDialog('Hvězdárna', MAGE_GONE_LINES); return; }
     if (getQuestStatus(this.state, INTRO_QUEST) !== QUEST_STATUS.done) {
       this.talkMageIntro();
       return;
@@ -1159,6 +1191,13 @@ export default class InteriorScene extends Phaser.Scene {
       if (next && next !== trackedBefore && QUESTS[next]) lines.push(tr('Nový úkol: {title} – {brief}', { title: tr(QUESTS[next].title), brief: tr(QUESTS[next].brief) }));
       // Po Mágově varování o temné magii: okno o karmě, které hráč musí potvrdit (ui/karmaNotice.js).
       if (karmaNoticeDue(this.state)) this.afterDialog = () => showKarmaNotice(this, () => SaveSystem.save(this.state));
+      // Příběhové rozhodnutí po odevzdání (Mágovo přiznání – ui/storyChoice.js); zabití Mága = komiks.
+      if (quest.readyChoice) this.afterDialog = () => showStoryChoice(this, quest.readyChoice, (option) => {
+        SaveSystem.save(this.state);
+        this.refreshQuestMarker();
+        if (option?.flag === 'mageKilled') this.swapRoomImage(IMAGES.observatoryEmpty);
+        if (option?.comic) playComic(this, option.comic, () => this.input.keyboard?.resetKeys?.());
+      });
     } else {
       lines = spot.lines ?? quest.dialog.done;
     }
@@ -1314,7 +1353,9 @@ export default class InteriorScene extends Phaser.Scene {
       ['Zadavatel', quest.giver],
       ['Náplň', quest.brief ?? quest.description],
       ...(quest.steps?.length ? [['Kroky', quest.steps.map((s, i) => `${i + 1}. ${tr(s.text)}`).join('\n')]] : []),
-      ...(quest.goals?.length > 1 ? [['Kroky', quest.goals.map((g, i) => `${i + 1}. ${tr(g.text)}.`).join('\n')]] : []),
+      ...(quest.goals?.length > 1 ? [['Kroky', quest.goals.map((g, i) => `${i + 1}. ${goalText(g, quest)}.`).join('\n')]] : []),
+      // Jediný cíl se vzácným monstrem: upozornění už v nabídce úkolu.
+      ...(quest.goals?.length === 1 && goalText(quest.goals[0], quest) !== tr(quest.goals[0].text) ? [['Pozor', goalText(quest.goals[0], quest)]] : []),
       ['Odměna', quest.reward]
     ];
     // Výška podle obsahu: texty se nejdřív změří, pak se postaví panel.
@@ -1400,7 +1441,7 @@ export default class InteriorScene extends Phaser.Scene {
     if (status === QUEST_STATUS.notStarted && !isQuestAvailable(this.state, CAVE_QUEST)) {
       const left = questsBlocking(this.state, CAVE_QUEST).map((q) => `${tr(q.title)} (${tr(q.giver)})`).join(', ');
       this.showDialog(speaker, [
-        tr('Vítej na radnici, {name}. Lovec s Dire Wolfem – o tobě už se v Greenvale mluví.', { name }),
+        tr('Vítej na radnici, {name}. Ty jsi vyrůstal u starého Víta na kraji vesnice, že? Vít se s nikým moc nebavil, tak tě tu skoro nikdo nezná. Ale teď se o tobě v Greenvale mluví.', { name }),
         'Mám pro tebe vážnou práci, ale nejdřív ukaž, že ti vesnice může věřit. Pomoz lidem, kteří tě potřebují.',
         tr('Ještě nedokončené: {left}.', { left })
       ]);
@@ -1412,7 +1453,7 @@ export default class InteriorScene extends Phaser.Scene {
       this.showDialog(speaker, [
         tr('{name}, celá vesnice o tobě mluví dobře. Teď tě potřebuju já.', { name }),
         'V jeskyni za vesnicí se usadil orčí válečník. Přepadá pocestné a lovce, co jdou k lesu.',
-        'Poraz ho a vrať se za mnou. Pak tě naučím, jak se vydat cestou souboje, řemesel nebo magie.',
+        'Poraz ho a vrať se za mnou.',
         'Pozor: s takovým soupeřem se nedá vyjednávat (bez simulace) a ochočit ho nepůjde. K jeskyni přijď k vchodu a stiskni E.'
       ]);
       return;
@@ -1423,7 +1464,7 @@ export default class InteriorScene extends Phaser.Scene {
       SaveSystem.save(this.state);
       this.showDialog(speaker, [
         'Orčí válečník je poražen? Greenvale ti dluží díky.',
-        'Říkáš, že než zemřel, mluvil o nějakém Pánovi a o světle? A že chtěl tvůj kámen? To se mi vůbec nelíbí.',
+        'Říkáš, že než zemřel, mluvil o nějakém Pánovi a o světle? A že si pro tebe někdo přijde? To se mi vůbec nelíbí.',
         'Takovým věcem rozumí jen Mág. Zajdi za ním do Hvězdárny – hned. Dokud s ním nepromluvíš, z Greenvale tě nepustím.',
         tr('Úkol dokončen: Orčí hrozba. Odměna: {reward}', { reward: tr(QUESTS[CAVE_QUEST].reward) }),
         tr('Nový úkol: {title} – {brief}', { title: tr(QUESTS.greenvale_mage_history.title), brief: tr(QUESTS.greenvale_mage_history.brief) })
@@ -1501,7 +1542,7 @@ export default class InteriorScene extends Phaser.Scene {
       ]);
       return;
     }
-    const what = offer.sleep ? 'Pokoj na noc se snídaní' : eat ? 'Odpočinek s jídlem' : 'Odpočinek na pár hodin';
+    const what = offer.sleep ? 'Pokoj na noc se snídaní' : eat ? 'Odpočinek s jídlem' : 'Krátký odpočinek';
     confirmSpend(this, { title: tr('Výčepní – {what}', { what: tr(what) }), cost: offer.price, gold,
       lines: offer.sleep || eat ? [`K tomu ${meal.name.toLowerCase()}: ${mealEffect}.`] : [],
       onConfirm: () => this.payRoom(offer, eat) });
@@ -1516,11 +1557,10 @@ export default class InteriorScene extends Phaser.Scene {
     this.state.gold = gold - offer.price;
     restoreParty(this.state);
     if (!offer.sleep) {
-      advanceMinutes(this.state, REST_HOURS * 60);
       const food = eat ? eatMeal(this.state, ROOM_MEAL) : null;
       SaveSystem.save(this.state);
       this.showDialog('Výčepní', [
-        tr('Na pár hodin si odpočiň – {price} zlata.', { price: offer.price }),
+        tr('Chvíli si odpočiň – {price} zlata.', { price: offer.price }),
         'Vstáváš odpočatý, s plnou manou. Monstra v partě i ve stáji jsou odpočatá.',
         food?.ok ? tr('K jídlu {meal}: {effect}.', { meal: tr(meal.name).toLowerCase(), effect: mealEffect }) : tr('Na noc pronajímám pokoj i se snídaní za {price} zlata.', { price: ROOM_PRICE })
       ]);
@@ -1578,7 +1618,7 @@ export default class InteriorScene extends Phaser.Scene {
     tickTime(this.state, delta);
     // Zavřít (dole pod kartou) se během rozhovoru a nabídek schová – jinak prosvítá pod panelem.
     // Po zavření okna chvíli počkat – když hned naváže další okno (odevzdání, nabídka), Zavřít neproblikne.
-    this.setCloseVisible(!this.dialogLines && !this.choiceObjects && !this.spendConfirmOpen && !this.karmaNoticeOpen && !this.sleepAnim && this.time.now >= (this.calmUntil ?? 0));
+    this.setCloseVisible(!this.dialogLines && !this.choiceObjects && !this.spendConfirmOpen && !this.karmaNoticeOpen && !this.storyChoiceOpen && !this.sleepAnim && this.time.now >= (this.calmUntil ?? 0));
     // Přepis i po přenocování / odpočinku (čas skočí).
     const label = dayClockLabel(this.state);
     if (this.clockLabel?.active && this.clockLabel.text !== label) this.clockLabel.setText(label);
@@ -1788,7 +1828,15 @@ export default class InteriorScene extends Phaser.Scene {
       }
       case 'mage':
         if (getQuestStatus(this.state, INTRO_QUEST) !== QUEST_STATUS.done) return null; // úvodní zkouška: Mág mluví sám
+        if (this.state.flags?.mageKilled) {
+          // Mág je mrtvý (rozhodnutí úr. 70): kouzla Vzduchu zůstala v jeho spisech na stole.
+          options.push(...this.spellLessonOptions('air', 'Mágovy spisy'));
+          if (!options.length) return null; // jen prázdná hvězdárna
+          talk(MAGE_GONE_LINES, 'Hvězdárna');
+          break;
+        }
         for (const id of spot.quests ?? []) quest(id, () => this.talkQuestGiver(spot, id));
+        options.push(...this.spellLessonOptions('air', 'Mág'));
         talk(spot.lines ?? ['…'], 'Mág');
         break;
       case 'questGiver':
@@ -1818,7 +1866,7 @@ export default class InteriorScene extends Phaser.Scene {
         }
         const meal = COOKING_BY_ID[ROOM_MEAL];
         options.push({ label: tr('Odpočinek ({price})', { price: goldText(REST_PRICE) }), run: () => this.rentRoom(false),
-          info: tr('{hours} hodiny odpočinku: vyléčí partu a obnoví manu.', { hours: REST_HOURS }) });
+          info: 'Krátký odpočinek: vyléčí partu a obnoví manu. Čas se neposune.' });
         options.push({ label: tr('Odpočinek s jídlem ({price})', { price: goldText(REST_PRICE + REST_MEAL_PRICE) }), run: () => this.rentRoom(true),
           info: tr('Navíc {meal}: po každém z příštích {battles} soubojů +{regen} HP monstrům v partě.', { meal: tr(meal.name).toLowerCase(), battles: meal.effect.battles, regen: meal.effect.regen }) });
         break;
@@ -1827,6 +1875,7 @@ export default class InteriorScene extends Phaser.Scene {
         spotQuests();
         const lesson = this.magicLessonOption(spot);
         if (lesson) options.push(lesson);
+        if (spot.teaches) options.push(...this.spellLessonOptions(spot.teaches, spot.label));
         if (spot.shop) options.push({ label: 'Obchod', run: () => this.openMerchantShop(spot.shop), mark: questWantsShop(this.state, spot.shop) ? { char: '?', color: QUEST_MARK_BLUE } : null });
         if (spot.talentReset) options.push({ label: tr('Reset talentů ({price})', { price: goldText(talentResetCost(this.state)) }), run: () => this.offerTalentReset(spot.label),
           info: 'Vrátí všechny talentové body i specializaci. Každý další reset stojí dvojnásobek.' });
@@ -2017,6 +2066,39 @@ export default class InteriorScene extends Phaser.Scene {
     };
   }
 
+  // Nová kouzla živlu (od úrovně 2): učitel je naučí za zlato, až má hrdina ve škole úroveň.
+  spellLessonOptions(school, speaker) {
+    const gold = Math.max(0, Math.floor(Number(this.state.gold) || 0));
+    return learnableSpells(this.state, school).map((spell) => {
+      const price = spellLessonPrice(spell);
+      return {
+        label: tr('Naučit se kouzlo {name} ({price})', { name: tr(spell.name), price: goldText(price) }),
+        highlight: gold >= price,
+        mark: { char: '!', color: gold >= price ? '#ffd76a' : '#c9b98f' },
+        info: tr('Kouzlo úrovně {level}: {description}', { level: spell.requiredMastery, description: tr(spell.description) }),
+        run: () => this.teachSpell(speaker, spell)
+      };
+    });
+  }
+
+  teachSpell(speaker, spell) {
+    const price = spellLessonPrice(spell);
+    const gold = Math.max(0, Math.floor(Number(this.state.gold) || 0));
+    if (gold < price) {
+      this.showDialog(speaker, [tr('Kouzlo {name} tě naučím za {price} zlata. Teď máš jen {gold}.', { name: tr(spell.name), price, gold })]);
+      return;
+    }
+    confirmSpend(this, { title: tr('{speaker} – kouzlo {name}', { speaker: tr(speaker), name: tr(spell.name) }), cost: price, gold,
+      lines: [tr(spell.description)],
+      onConfirm: () => {
+        const result = learnSpell(this.state, spell.id);
+        if (!result.ok) { this.showDialog(speaker, [tr(result.reason)]); return; }
+        SaveSystem.save(this.state);
+        this.refreshQuestMarker();
+        this.showDialog(speaker, [tr('Naučil ses kouzlo {name}. Najdeš ho v Knize kouzel a v souboji pod Kouzla.', { name: tr(spell.name) })]);
+      } });
+  }
+
   teachMagic(spot, teacher) {
     if (!canLearnFrom(this.state, teacher).ok) {
       this.showDialog(spot.label, [...teacher.offer, tr('(Potřebuješ: {cost}.)', { cost: teacherCostText(teacher) })]);
@@ -2025,7 +2107,7 @@ export default class InteriorScene extends Phaser.Scene {
     const result = learnFromTeacher(this.state, teacher);
     SaveSystem.save(this.state);
     const names = spellRows.filter((s) => result?.unlockedSpellIds?.includes(s.id)).map((s) => tr(s.name)).join(', ');
-    this.showDialog(spot.label, [...teacher.learned, tr('Odemčena magie {school}: {spells}. Další kouzla přibudou, jak budeš magii v soubojích používat.', { school: tr(teacher.schoolName), spells: names })]);
+    this.showDialog(spot.label, [...teacher.learned, tr('Odemčena magie {school}: {spells}. Úroveň školy roste sesíláním v soubojích – s každou novou úrovní tě tady naučím další kouzlo.', { school: tr(teacher.schoolName), spells: names })]);
   }
 
   // Bylinkářka – jen úkol Byliny od řeky (bez obchodu potom).

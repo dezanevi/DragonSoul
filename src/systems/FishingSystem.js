@@ -17,7 +17,7 @@ import {
   SEA_WATERS, FISHING_RULES, FISH, isRareOrBetter, xpToNextFishingLevel, SPOT_CATCHES, SPOT_RESPAWN_MS, QUEST_FISH_FINDS
 } from '../data/fishing.js';
 import { getItem, TOOL_MOD, toolModOf } from '../data/items.js';
-import { formatGameDuration, isSleepTime } from './TimeSystem.js';
+import { gameNow, normalizeTime, formatGameDuration, isSleepTime } from './TimeSystem.js';
 import { getItemCount, removeItem, addItem, equippedToolId, wearTool, wearMessage } from './InventorySystem.js';
 import { getTalentBonuses } from './TalentSystem.js';
 import { exploreBonus, professionXpMultiplier } from './AlchemySystem.js';
@@ -43,14 +43,14 @@ export function normalizeFishing(state) {
 // SPOT_RESPAWN_MS. Vrací { ready, left, until }.
 export const formatSpotWait = (ms) => formatGameDuration(ms);
 export const fishingSpotKey = (spot) => (spot ? `${spot.location}@${spot.x},${spot.y}` : null);
-export function spotStatus(state, spotKey, now = Date.now()) {
+export function spotStatus(state, spotKey, now = gameNow(state)) {
   if (!spotKey) return { ready: true, left: SPOT_CATCHES, until: 0 };
   const rec = normalizeFishing(state).spots[spotKey];
   if (rec?.until && rec.until > now) return { ready: false, left: 0, until: rec.until };
   const caught = rec?.until ? 0 : (rec?.caught ?? 0); // po obnově zase plné
   return { ready: true, left: Math.max(0, SPOT_CATCHES - caught), until: 0 };
 }
-function recordSpotCatch(state, spotKey, now = Date.now()) {
+function recordSpotCatch(state, spotKey, now = gameNow(state)) {
   if (!spotKey) return null;
   const spots = normalizeFishing(state).spots;
   const rec = spots[spotKey];
@@ -147,7 +147,7 @@ function baitMultiplier(bait, entry, location) {
 }
 
 // Tabulka úlovků po všech úpravách (v %, součet 100) – pro výběr i pro zobrazení.
-export function catchTable(state, location, baitId = null, now = Date.now()) {
+export function catchTable(state, location, baitId = null, now = gameNow(state)) {
   const level = fishingLevel(state);
   const bait = BAIT_BY_ID[baitId];
   const metal = bestMetal(state);
@@ -229,7 +229,7 @@ export function completeCast(state, location, baitId = null, random = Math.rando
     if (isSleepTime(state)) countQuestEvent(state, `fish:night:${location.id}`);
   }
   const questNote = questFishFind(state, location, random);
-  if (entry.rarity === 'legendary') state.fishing.legendaryUntil[entry.id] = Date.now() + FISHING_RULES.legendaryCooldownMs;
+  if (entry.rarity === 'legendary') state.fishing.legendaryUntil[entry.id] = gameNow(state) + FISHING_RULES.legendaryCooldownMs;
 
   // Talent Rybářská trpělivost: šance na bonusový kus (ne u legendárních).
   const bonusChance = Math.min(0.2, getTalentBonuses(state).fishingBonusChance ?? 0) + luckGatherBonus(state); // + Štěstí

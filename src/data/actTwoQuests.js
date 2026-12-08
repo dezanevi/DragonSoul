@@ -10,8 +10,8 @@
 //          a odešel na Mystic Isles.
 //   58–65  Mystic Isles: hrdina Rytíře skoro dostihne, jejich oči se střetnou (cutscéna), ale
 //          ostrovy jsou matoucí – než se doteleportuje na správný ostrov, rytíř uprchne.
-//   65–70  Mág → Shadow Realm. Souboj s Rytířem smrti na úr. 70 (pravda a rozhodnutí o jeho
-//          osudu přijdou s dalším dílem).
+//   65–70  Mág → Shadow Realm. Souboj s Rytířem smrti na úr. 70, po komiksu rozhodnutí o jeho
+//          osudu (ušetřit / zabít, data/storyChoices.js) → Mágovo přiznání a rozhodnutí o Mágovi.
 //
 // Vlastnosti úkolů navíc (QuestSystem / BattleScene):
 //   autoComplete – úkol se po splnění odevzdá sám (bez cesty zpět), sleduje se jako hlavní.
@@ -212,8 +212,6 @@ export const ACT_TWO_QUESTS = {
     rewardXp: heroXp(1000),
     followUp: 'sc_arrival',
     giverTarget: G_OBSERVATORY,
-    // Po odevzdání komiks u krystalové koule (repliky 1–4 jsou v bublinách), pak zbytek repliky.
-    readyComic: { id: 'mage_almost_confesses', skip: 4 },
     flags: flags('scMage'),
     dialog: {
       offer: L(
@@ -910,14 +908,44 @@ export const ACT_TWO_QUESTS = {
       monsters: [['death_knight', 70, 'Rytíř smrti', true], ['vampire', 68], ['wraith', 67], ['demon_warrior', 66]],
       item: 'dk_broken_sword',
       comic: 'death_knight_memories',
+      choice: 'dk_fate', // po komiksu okno Osud Rytíře smrti (ui/storyChoice.js) → úkol sr_mage_truth
       notes: N(
         ['Rytíř smrti klesl na kolena. Jeho meč se zlomil o kámen a ozvěna se nesla celou jeskyní.', 'The Death Knight sank to his knees. His sword broke against the stone and the echo carried through the whole cave.'],
         ['Střep na tvém opasku vzplál zlatě silněji než kdy předtím. Z praskající zbroje prosvítá světlo – a tentokrát nezhasne.', 'The shard on your belt flared gold brighter than ever before. Light shines through the cracking armour – and this time it does not go out.'],
-        ['Rytíř zvedne hlavu. Hlas má chraplavý, jako by nemluvil celá léta: „To světlo… Znám ho. Odkud ho máš?“', 'The knight raises his head. His voice is hoarse, as if he had not spoken for years: "That light… I know it. Where did you get it?"'],
-        ['(Pokračování – pravda o Rytíři smrti a rozhodnutí o jeho osudu – doplníme v dalším díle.)', '(To be continued – the truth about the Death Knight and the decision about his fate will come in the next part.)']
+        ['Rytíř zvedne hlavu. Hlas má chraplavý, jako by nemluvil celá léta: „To světlo… Znám ho. Odkud ho máš?“', 'The knight raises his head. His voice is hoarse, as if he had not spoken for years: "That light… I know it. Where did you get it?"']
       )
     },
     flags: flags('srDeathKnight'),
     dialog: { offer: [], active: [], ready: [], done: [] }
+  },
+  // ------------------------------------------------------------------ úr. 70: Mágovo přiznání a rozhodnutí
+  // Zadá se po volbě o osudu Rytíře smrti (WorldScene – okno dk_fate). Po odevzdání okno
+  // mage_fate (InteriorScene – quest.readyChoice): odpustit / zabít; karma pod −50 = bez volby.
+  sr_mage_truth: {
+    id: 'sr_mage_truth',
+    title: t('Mágovo přiznání', 'The Mage’s Confession'),
+    brief: t('Rytíř smrti řekl, kdo zabil tvou babičku. Vrať se za Mágem do Hvězdárny.', 'The Death Knight told you who killed your grandmother. Return to the Mage in the Observatory.'),
+    giver: 'Mág v Hvězdárně',
+    description: t('„Ten, kdo ji zabil… dnes mu říkáš Mágu.“ Mág slíbil, že ti po návratu řekne všechno. Je čas, aby slib dodržel.', '"The one who killed her… today you call him Mage." The Mage promised to tell you everything when you returned. It is time he kept that promise.'),
+    objective: t('Promluv s Mágem v Hvězdárně.', 'Talk to the Mage in the Observatory.'),
+    returnTo: t('Promluv s Mágem v Hvězdárně.', 'Talk to the Mage in the Observatory.'),
+    reward: t('Rozhodnutí, které změní tvou cestu.', 'A decision that will change your path.'),
+    region: GV, requires: ['sr_death_knight'], objectiveCheck: () => true,
+    readyChoice: 'mage_fate',
+    // Celé přiznání je v bublinách komiksu (repliky 1–5), po něm jen řádek o dokončení a okno volby.
+    readyComic: { id: 'mage_confession', skip: 5 },
+    giverTarget: G_OBSERVATORY,
+    flags: flags('srMageTruth'),
+    dialog: {
+      offer: [], active: L(['Vrátil ses. A podle tvého pohledu už víš.', 'You came back. And by the look on your face, you already know.']),
+      ready: L(
+        act('Mág sedí u stolu nad otevřenou knihou. Když vejdeš, nezvedne hlavu.', 'The Mage sits at his desk over an open book. When you come in, he does not look up.', 'Vrátil ses. A podle tvého pohledu už víš.', 'You came back. And by the look on your face, you already know.'),
+        me('Rytíř smrti mi řekl, kdo zabil mou babičku.', 'The Death Knight told me who killed my grandmother.'),
+        act('Mág pomalu zavře knihu. Ruce se mu třesou.', 'The Mage slowly closes the book. His hands are shaking.', 'Bylo mi sedmnáct, když jsem se k nim přidal. Chtěl jsem moc – víc, než mi kdy mohly dát knihy. Temný drak sliboval všechno.', 'I was seventeen when I joined them. I wanted power – more than books could ever give me. The dark dragon promised everything.'),
+        ['Tu noc jsem dostal rozkaz. Poslední z rodu, mladá královna. Udělal jsem to. A když její světlo vzplanulo… pochopil jsem, co jsem zničil. Ještě tu noc jsem od nich utekl.', 'That night I was given an order. The last of the bloodline, a young queen. I did it. And when her light flared up… I understood what I had destroyed. That same night I fled from them.'],
+        ['Od té doby jsem hledal, jestli někdo přežil. Když jsi mi přinesl ten střep a uviděl jsem tu záři… poznal jsem ji. Měl jsem ti to říct hned. Bál jsem se.', 'Since then I have searched for anyone who survived. When you brought me that shard and I saw the glow… I recognised it. I should have told you at once. I was afraid.']
+      ),
+      done: []
+    }
   }
 };

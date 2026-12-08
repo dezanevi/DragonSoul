@@ -1,7 +1,27 @@
 {
   "note": "Interiéry vygenerované přes SpriteCook (edit_asset_id, gemini-nano-banana-2.1, 1K, 12 kreditů/obrázek).",
   "assets": [
-    { "label": "Útulná chalupa (zdroj)", "asset_id": "f777962c-01ea-4103-8af1-9bac560d50c6", "file": "Útulná chalupa s poutníkem a krbem-3.png" },
-    { "label": "Opuštěná chata (edit chalupy)", "asset_id": "362f72b1-cd60-4335-a420-390e76e18d46", "file": "Opuštěná chata.jpg", "sha12": "6a344239292a" }
+    {
+      "label": "Útulná chalupa (zdroj)",
+      "asset_id": "f777962c-01ea-4103-8af1-9bac560d50c6",
+      "file": "Útulná chalupa s poutníkem a krbem-3.png"
+    },
+    {
+      "label": "Opuštěná chata (edit chalupy)",
+      "asset_id": "362f72b1-cd60-4335-a420-390e76e18d46",
+      "file": "Opuštěná chata.jpg",
+      "sha12": "6a344239292a"
+    },
+    {
+      "label": "Hvězdárna s Mágem (zdroj)",
+      "asset_id": "5b15e85c-52d9-4fc0-ae6e-5e09fad23744",
+      "file": "Kouzelnická pracovna plná magie.png"
+    },
+    {
+      "label": "Opuštěná hvězdárna (edit pracovny, po Mágově smrti)",
+      "asset_id": "0f5b09e2-fd1a-4bad-b63d-fd80999ec447",
+      "file": "Opuštěná hvězdárna.jpg",
+      "sha12": "31123fbfa245"
+    }
   ]
 }

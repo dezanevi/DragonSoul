@@ -45,8 +45,8 @@ export default class HerbalistShopScene extends Phaser.Scene {
     normalizeHerbalism(this.state);
     this.state.gold = Math.max(0, Math.floor(Number(this.state.gold) || 0));
     this.cart = new ShopCart(this, this.state, {
-      sellValue: (id, qty) => sellPrice(id, wantedHerb()) * qty,
-      sellOne: (id) => (removeItem(this.state, id, 1) ? sellPrice(id, wantedHerb()) : null),
+      sellValue: (id, qty) => sellPrice(id, wantedHerb(this.state)) * qty,
+      sellOne: (id) => (removeItem(this.state, id, 1) ? sellPrice(id, wantedHerb(this.state)) : null),
       buyOne: (good) => this.buyOne(good),
       onDone: (text) => { this.messageText.setText(text); this.refresh(); }
     });
@@ -127,7 +127,7 @@ export default class HerbalistShopScene extends Phaser.Scene {
     });
 
     // Výkup: rostliny a vzácné nálezy Sběru bylin (souhrnně podle druhu).
-    const wanted = wantedHerb();
+    const wanted = wantedHerb(this.state);
     this.layer.add(cardText(this, X + 1210, Y + 134, `Dnes hledám: ${getItem(wanted)?.name ?? wanted} (dvojnásobná cena)`, { size: 18, color: '#7fd67a' }));
     const owned = [];
     for (const slot of this.state.inventory.slots) {

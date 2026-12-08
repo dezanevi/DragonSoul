@@ -11,6 +11,39 @@ import { locationById } from '../systems/FishingSystem.js';
 import { HERB_BY_ID } from '../data/herbalism.js';
 import { createCardTabBar, slideCardIn, slideCardOut } from '../ui/cardTabBar.js';
 import { tr } from '../i18n/lang.js';
+import { QUESTS, QUEST_STATUS, getQuestStatus, questTarget, questStep } from '../systems/QuestSystem.js';
+
+// Místa probíhajících úkolů v oblasti: cíl (modrý „?“) nebo zadavatel, když je úkol splněný
+// (zlatý „?“) – stejně jako značky ve světě. Vrací [{ x, y, ready, text }] v polích mapy.
+function questSpots(state, regionId, map) {
+  const out = [];
+  const center = (z) => ({ x: Math.round((z.x0 + z.x1) / 2), y: Math.round((z.y0 + z.y1) / 2) });
+  for (const quest of Object.values(QUESTS)) {
+    const status = getQuestStatus(state, quest.id);
+    if (status !== QUEST_STATUS.active && status !== QUEST_STATUS.ready) continue;
+    const target = questTarget(state, quest.id);
+    if (!target || target.region !== regionId) continue;
+    let cells = [];
+    if (target.type === 'building') {
+      const b = (map.buildings ?? []).find((item) => item.id === target.id);
+      if (b) cells = [b.door ?? { x: b.x + Math.floor(b.width / 2), y: b.y + b.height }];
+    } else if (target.type === 'herbSite') cells = (map.herbSpots ?? []).filter((p) => p.site === target.site).slice(0, 1);
+    else if (target.type === 'fishingSpot') cells = (map.fishingSpots ?? []).filter((p) => p.location === target.location).slice(0, 1);
+    else if (target.type === 'miningSpot') cells = (map.miningSpots ?? []).filter((p) => p.deposit === target.deposit).slice(0, 1);
+    else if (target.type === 'meadow') {
+      const zones = (map.encounterZones ?? []).filter((z) => (target.zone ? z.id === target.zone : target.species ? z.species?.includes(target.species) : false));
+      cells = zones.map(center);
+    } else if (target.type === 'cave' && target.x != null) cells = [{ x: target.x, y: target.y }];
+    const ready = status === QUEST_STATUS.ready;
+    const text = [tr('Úkol: {title}', { title: tr(quest.title) }), questStep(state, quest.id)].join('\n');
+    for (const c of cells) {
+      // Víc úkolů na jednom místě: jedna značka, popisy pod sebou (zlatá, když je některý splněný).
+      const same = out.find((o) => o.x === c.x && o.y === c.y);
+      if (same) { same.text += `\n\n${text}`; same.ready ||= ready; } else out.push({ x: c.x, y: c.y, ready, text });
+    }
+  }
+  return out;
+}
 
 // Karta Mapa (klávesa M, záložka Mapa). Po otevření náhled oblasti, kde hrdina je: terén z dlaždic,
 // brány, sběrná místa (byliny, těžba, rybolov – popis při najetí myší) a šipka hrdiny podle směru,
@@ -501,6 +534,16 @@ export default class WorldMapScene extends Phaser.Scene {
       mark(spot.x, spot.y, 0x4fa8ff, tr('Rybolov: {name} (úr. {level})', { name: tr(info.name), level: info.minLevel ?? 1 }), 'square');
     }
 
+    // Místa úkolů: kruh se „?“ (modrý cíl, zlatý = splněno, vrať se k zadavateli).
+    for (const spot of questSpots(this.state, regionId, map)) {
+      const p = at(spot.x, spot.y);
+      const qr = r + 5;
+      g.fillStyle(0x05080c, 0.95).fillCircle(p.x, p.y, qr + 2);
+      g.fillStyle(spot.ready ? 0xffd23a : 0x5ab8ff, 1).fillCircle(p.x, p.y, qr);
+      layer.add(cardText(this, p.x, p.y, '?', { size: Math.round(qr * 1.7), bold: true, color: '#10161e', originX: 0.5, originY: 0.5, strokeThickness: 0 }));
+      this.markers.push({ x: p.x, y: p.y, text: spot.text });
+    }
+
     // Šipka hrdiny (míří doprava, otáčí se podle směru chůze; update ji posouvá).
     if (isHere) {
       const arrow = this.add.graphics();
@@ -515,9 +558,10 @@ export default class WorldMapScene extends Phaser.Scene {
     const ly = AREA.y + AREA.h + 18;
     const legend = this.add.graphics();
     layer.add(legend);
-    [...(isHere ? [[0x6fc8ff, 'Ty (šipka = směr)']] : []), [0xffd76a, 'Cesta do jiné oblasti'], [0x6fdc6a, 'Byliny'], [0xd8925a, 'Těžba'], [0x4fa8ff, 'Rybolov']].forEach(([color, label], i) => {
-      const x = AREA.x + 110 + i * 250;
-      legend.fillStyle(color, 1).fillCircle(x, ly + 12, 7);
+    [...(isHere ? [[0x6fc8ff, 'Ty (šipka = směr)']] : []), [0xffd76a, 'Cesta do jiné oblasti'], [0x6fdc6a, 'Byliny'], [0xd8925a, 'Těžba'], [0x4fa8ff, 'Rybolov'], [0x5ab8ff, 'Úkol (?)']].forEach(([color, label], i) => {
+      const x = AREA.x + 90 + i * 225;
+      legend.fillStyle(color, 1).fillCircle(x, ly + 12, label === 'Úkol (?)' ? 9 : 7);
+      if (label === 'Úkol (?)') layer.add(cardText(this, x, ly + 12, '?', { size: 14, bold: true, color: '#10161e', originX: 0.5, originY: 0.5, strokeThickness: 0 }));
       layer.add(cardText(this, x + 16, ly + 2, label, { size: 17, color: '#dbe6f3' }));
     });
     layer.add(cardText(this, AREA.x + AREA.w - 24, AREA.y + AREA.h - 38, 'Najeď myší na značku – ukáže se popis.', { size: 18, color: '#c9d3dd', originX: 1, originY: 1, strokeThickness: 4 }));

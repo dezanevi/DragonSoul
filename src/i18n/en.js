@@ -9,12 +9,14 @@ import { EN_MAGIC } from './en-magic.js';
 import { EN_LEVEL_QUESTS } from './en-level-quests.js';
 import { EN_ACT_TWO } from '../data/actTwoQuests.js';
 import { EN_KARMA_REMARKS } from '../data/karmaRemarks.js';
+import { EN_STORY_CHOICES } from '../data/storyChoices.js';
 
 export const EN = {
   ...EN_MAGIC,
   ...EN_LEVEL_QUESTS,
   ...EN_ACT_TWO,
   ...EN_KARMA_REMARKS,
+  ...EN_STORY_CHOICES,
   ...EN_HERO,
   ...EN_WORLD,
   ...EN_ITEM_NAMES,

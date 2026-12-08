@@ -30,7 +30,7 @@ export const MARKET_FOOD_GOODS = [
   { id: 'wood', price: 2, qty: 1 }
 ];
 
-// Tržiště – zboží (Obchodník s látkami).
+// Tržiště – zboží (Obchodník se zbožím).
 export const MARKET_WARES_GOODS = [
   { id: 'fiber', price: 4, qty: 2 },
   { id: 'leather', price: 6, qty: 1 }, // úkol Kožený řemínek (řemínek z ní na Koželužském stole – koupit nejde)
@@ -116,7 +116,7 @@ export const AZURE_STALL_GOODS = [
 export const MERCHANTS = {
   tavern: { name: 'Výčepní', title: 'Hostinec – jídlo a suroviny', goods: TAVERN_GOODS },
   marketFood: { name: 'Trhovkyně', title: 'Tržiště – potraviny', goods: MARKET_FOOD_GOODS },
-  marketWares: { name: 'Obchodník s látkami', title: 'Tržiště – zboží', goods: MARKET_WARES_GOODS },
+  marketWares: { name: 'Obchodník se zbožím', title: 'Tržiště – zboží', goods: MARKET_WARES_GOODS },
   verdantStall: { name: 'Kramář', title: 'Stánek se zbožím', goods: VERDANT_STALL_GOODS },
   stonehelmStall: { name: 'Trhovec Hadrian', title: 'Stánek s výstrojí', goods: STONEHELM_STALL_GOODS },
   sandwraithStall: { name: 'Trhovkyně Zahra', title: 'Stánek s ovocem z oázy', goods: SANDWRAITH_STALL_GOODS },

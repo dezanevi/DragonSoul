@@ -18,7 +18,7 @@
 
 import { SKILL_XP_RATE } from '../data/skillXp.js';
 import { tr } from '../i18n/lang.js';
-import { formatGameDuration } from './TimeSystem.js';
+import { gameNow, normalizeTime, formatGameDuration } from './TimeSystem.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { luckGatherBonus } from './HeroStatsSystem.js';
@@ -31,7 +31,6 @@ import { getItemCount, equippedToolId, wearTool, wearMessage } from './Inventory
 import { exploreBonus, professionXpMultiplier, gatherXpTier } from './AlchemySystem.js';
 import { TOOL_MOD, toolModOf } from '../data/items.js';
 
-const DAY = 86400000;
 const FOREST = new Set(['forest']);
 
 export function normalizeHerbalism(state) {
@@ -66,14 +65,14 @@ const ownedSickle = (state) => SICKLES.find((s) => s.id === equippedToolId(state
 const sickleInBag = (state) => [...SICKLES].reverse().find((s) => getItemCount(state, s.id) > 0) ?? null;
 
 // Hlavní rostlina naleziště (u osetého záhonu podle semen).
-export function siteMain(state, site, now = Date.now()) {
+export function siteMain(state, site, now = gameNow(state)) {
   const seeded = normalizeHerbalism(state).seeded[site.id];
   return seeded && seeded.until > now ? seeded.herb : site.main;
 }
 
 // ------------------------------------------------------------ stav naleziště
 
-export function herbSiteStatus(state, site, now = Date.now()) {
+export function herbSiteStatus(state, site, now = gameNow(state)) {
   const h = normalizeHerbalism(state);
   const until = h.depleted[site.id] ?? 0;
   if (until && until <= now) delete h.depleted[site.id];
@@ -84,7 +83,7 @@ export function herbSiteStatus(state, site, now = Date.now()) {
 export const formatHerbWait = (ms) => formatGameDuration(ms);
 
 // Může hráč naleziště sbírat? { ok, reason }
-export function checkHerbSite(state, site, { now = Date.now() } = {}) {
+export function checkHerbSite(state, site, { now = gameNow(state) } = {}) {
   const level = herbLevel(state);
   if (level < site.minLevel) return { ok: false, reason: tr("Potřebuješ Sběr bylin na úrovni {minLevel} (máš {level}).", { minLevel: tr(site.minLevel), level: tr(level) }) };
   const sickle = bestSickle(state);
@@ -222,7 +221,7 @@ function pickWeighted(table, random, level) {
 
 // Sebere naleziště: kořist, obnova, herbář a zkušenosti.
 // Vrací { ok, reason } nebo { ok, items, xp, levelsGained, level, rare, firstHerbs, revealedHidden }.
-export function harvestHerbSite(state, site, { random = Math.random, now = Date.now(), region = 'Greenvale' } = {}) {
+export function harvestHerbSite(state, site, { random = Math.random, now = gameNow(state), region = 'Greenvale' } = {}) {
   const h = normalizeHerbalism(state);
   const check = checkHerbSite(state, site, { now });
   if (!check.ok) return check;
@@ -325,7 +324,7 @@ function addHerbXpRaw(state, amount) {
 
 // ------------------------------------------------------------ Skryté lesní naleziště
 
-export function activeHiddenHerbs(state, now = Date.now()) {
+export function activeHiddenHerbs(state, now = gameNow(state)) {
   const hidden = normalizeHerbalism(state).hidden;
   if (!hidden) return null;
   if (hidden.until <= now) {
@@ -335,14 +334,14 @@ export function activeHiddenHerbs(state, now = Date.now()) {
   return hidden;
 }
 
-export function revealHiddenHerbs(state, region = 'Greenvale', now = Date.now()) {
+export function revealHiddenHerbs(state, region = 'Greenvale', now = gameNow(state)) {
   state.herbalism.hidden = { region, until: now + HERB_RULES.hiddenMinutes * 60000 };
   delete state.herbalism.depleted.SH2;
   return state.herbalism.hidden;
 }
 
 // Použití Botanického zápisu z inventáře.
-export function useBotanicalNote(state, now = Date.now()) {
+export function useBotanicalNote(state, now = gameNow(state)) {
   normalizeHerbalism(state);
   if (activeHiddenHerbs(state, now)) return { ok: false, message: 'Skryté lesní naleziště už máš odhalené – nejdřív ho sesbírej.' };
   const hidden = revealHiddenHerbs(state, state.region || 'Greenvale', now);
@@ -350,7 +349,7 @@ export function useBotanicalNote(state, now = Date.now()) {
 }
 
 // Vzácná semena na záhon statku: záhon na 2 h ponese neobvyklou rostlinu.
-export function seedBed(state, siteId, herbId = 'forest_sage', now = Date.now()) {
+export function seedBed(state, siteId, herbId = 'forest_sage', now = gameNow(state)) {
   const h = normalizeHerbalism(state);
   h.seeded[siteId] = { herb: herbId, until: now + 2 * 3600000 };
   delete h.depleted[siteId];
@@ -360,23 +359,23 @@ export function seedBed(state, siteId, herbId = 'forest_sage', now = Date.now())
 // ------------------------------------------------------------ Bylinkářka
 
 // Denní zásoba obchodu: kolik kusů ještě jde dnes koupit.
-export function herbalistStock(state, now = Date.now()) {
+export function herbalistStock(state) {
   const h = normalizeHerbalism(state);
-  const day = Math.floor(now / DAY);
+  const day = normalizeTime(state).day; // herní den – po přespání nová zásoba
   if (h.shop.day !== day) h.shop = { day, sold: {} };
   return HERBALIST_STOCK.map((s) => ({ ...s, left: Math.max(0, s.daily - (h.shop.sold[s.id] ?? 0)) }));
 }
 
-export function recordHerbalistSale(state, itemId, qty, now = Date.now()) {
-  herbalistStock(state, now);
+export function recordHerbalistSale(state, itemId, qty) {
+  herbalistStock(state);
   state.herbalism.shop.sold[itemId] = (state.herbalism.shop.sold[itemId] ?? 0) + qty;
 }
 
 // Hledaná bylina dne (výkup za dvojnásobek) – běžná nebo neobvyklá podle dne.
-export function wantedHerb(now = Date.now()) {
+export function wantedHerb(state) {
   const pool = HERB_SITES.filter((s) => !s.cultivated && (s.rarity === 'common' || s.rarity === 'uncommon')).map((s) => s.main);
   const unique = [...new Set(pool)];
-  return unique[Math.floor(now / DAY) % unique.length];
+  return unique[normalizeTime(state).day % unique.length];
 }
 
 // ------------------------------------------------------------ specializace

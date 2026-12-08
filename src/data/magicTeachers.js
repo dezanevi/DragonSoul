@@ -1,6 +1,6 @@
 // Učitelé magie (dokument Kouzla): Vzduch má hrdina od začátku (Mág), další živly ho naučí
-// postavy ve světě – každá za něco. Učitel odemkne školu na úrovni 1 se základním kouzlem,
-// další kouzla přibývají sesíláním (MagicMasterySystem).
+// postavy ve světě – každá za něco. Učitel odemkne školu na úrovni 1 se základním kouzlem.
+// Úroveň školy roste sesíláním; kouzla od úrovně 2 hrdina kupuje u téhož učitele (learnSpell).
 import { getItemCount, removeItem } from '../systems/InventorySystem.js';
 import { unlockMagicSchool, isMagicSchoolUnlocked } from '../systems/MagicMasterySystem.js';
 import { getItem } from './items.js';
@@ -21,7 +21,7 @@ export const MAGIC_TEACHERS = {
     ],
     learned: [
       'Perla… Vidíš, umíš čekat. Natáhni ruku nad vodu. Cítíš, jak se k tobě tiskne?',
-      'Teď tě poslechne. Začni léčivým pramenem – zbytek ti voda ukáže sama, když s ní budeš pracovat.'
+      'Teď tě poslechne. Začni léčivým pramenem. Až s vodou porosteš, přijď – naučím tě víc.'
     ]
   },
   earth: {
@@ -36,7 +36,7 @@ export const MAGIC_TEACHERS = {
     ],
     learned: [
       'Polož na jádro dlaň… Tak. Síla země teď proudí tebou.',
-      'Až budou tvoje monstra potřebovat oporu, hora jim ji dá. Začni proutěnou zbrojí, kámen přijde s praxí.'
+      'Až budou tvoje monstra potřebovat oporu, hora jim ji dá. Začni proutěnou zbrojí. Až zesílíš, přijď si ke mně pro kámen.'
     ]
   },
   fire: {

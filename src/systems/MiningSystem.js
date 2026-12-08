@@ -9,13 +9,13 @@
 //     depleted: { depositId: čas obnovy },  vytěžená naleziště čekají na obnovu
 //     specialization: null | 'deep' | 'gems' | 'explorer', specChanges,
 //     hidden: { region, deposit, until },   Skrytá žíla (mapa / Průzkumník)
-//     meteor: { region, landedAt, mined }   Hvězdný meteorit (jednou za 24 h)
+//     meteor: { region, landedAt, mined }   Hvězdný meteorit (jednou za herní den)
 //   }
 // Kořist se do inventáře nedává tady – potvrdí ji hráč v okně kořisti.
 // ======================================================================
 
 import { tr } from '../i18n/lang.js';
-import { formatGameDuration } from './TimeSystem.js';
+import { gameNow, normalizeTime, formatGameDuration, REAL_MS_PER_GAME_MINUTE } from './TimeSystem.js';
 import { skillXpBefore, reportSkillXp } from './SkillXpEvents.js';
 import { countQuestEvent } from './QuestCounters.js';
 import { luckGatherBonus } from './HeroStatsSystem.js';
@@ -28,7 +28,7 @@ import { getTalentBonuses } from './TalentSystem.js';
 import { exploreBonus, professionXpMultiplier, gatherXpTier } from './AlchemySystem.js';
 import { TOOL_MOD, toolModOf, getItem } from '../data/items.js';
 
-const HOUR = 3600000;
+const HOUR = 60 * REAL_MS_PER_GAME_MINUTE; // herní hodina (herní hodiny TimeSystem.gameNow)
 const GEMLIKE = new Set(['gem', 'elemental', 'crystal']);
 const ASTRAL = new Set(['crystal_astral', 'astral_shard', 'mat_hvezdny_prach', 'star_ore']);
 const MINES = new Set(['mine', 'deep']);
@@ -65,9 +65,9 @@ const pickaxeInBag = (state) => [...PICKAXES].reverse().find((p) => getItemCount
 
 // ------------------------------------------------------------ stav naleziště
 
-// Hvězdný meteorit: jednou za 24 h dopadne do náhodného odemčeného regionu.
+// Hvězdný meteorit: jednou za herní den (24 herních hodin) dopadne do náhodného odemčeného regionu.
 // Dočasně (testování) dopadá vždy do Greenvale, kde jsou všechna naleziště.
-export function currentMeteor(state, now = Date.now()) {
+export function currentMeteor(state, now = gameNow(state)) {
   const mining = normalizeMining(state);
   if (!mining.meteor || now - mining.meteor.landedAt >= MINING_RULES.meteorHours * HOUR) {
     mining.meteor = { region: 'Greenvale', landedAt: now, mined: false };
@@ -77,7 +77,7 @@ export function currentMeteor(state, now = Date.now()) {
 
 // { ready, until } – vytěžené naleziště čeká na obnovu. spotKey = konkrétní místo (žíla v lomu)
 // – každá žíla odpočívá zvlášť, i když je stejného druhu (bez spotKey = celý druh, starší volání).
-export function depositStatus(state, deposit, now = Date.now(), spotKey = null) {
+export function depositStatus(state, deposit, now = gameNow(state), spotKey = null) {
   const mining = normalizeMining(state);
   if (deposit.special === 'meteor') {
     const meteor = currentMeteor(state, now);
@@ -93,7 +93,7 @@ export function depositStatus(state, deposit, now = Date.now(), spotKey = null) 
 export const formatWait = (ms) => formatGameDuration(ms);
 
 // Může hráč naleziště těžit? { ok, reason }
-export function checkDeposit(state, deposit, { hidden = false, now = Date.now(), spotKey = null } = {}) {
+export function checkDeposit(state, deposit, { hidden = false, now = gameNow(state), spotKey = null } = {}) {
   const level = miningLevel(state);
   if (level < deposit.minLevel) return { ok: false, reason: tr("Potřebuješ Těžbu na úrovni {minLevel} (máš {level}).", { minLevel: tr(deposit.minLevel), level: tr(level) }) };
   const pick = bestPickaxe(state);
@@ -241,7 +241,7 @@ function pickWeighted(rows, random) {
 
 // Vytěží naleziště: spočítá kořist, zapíše obnovu a přidá zkušenosti.
 // Vrací { ok, reason } nebo { ok, items: [{ id, qty }], xp, levelsGained, level, rare: [ids], revealedHidden }.
-export function mineDeposit(state, deposit, { hidden = false, random = Math.random, now = Date.now(), region = 'Greenvale', spotKey = null, rareSpot = false } = {}) {
+export function mineDeposit(state, deposit, { hidden = false, random = Math.random, now = gameNow(state), region = 'Greenvale', spotKey = null, rareSpot = false } = {}) {
   normalizeMining(state);
   const check = checkDeposit(state, deposit, { hidden, now, spotKey });
   if (!check.ok) return check;
@@ -339,7 +339,7 @@ function addMiningXpRaw(state, amount) {
 
 // ------------------------------------------------------------ Skrytá žíla
 
-export function activeHidden(state, now = Date.now()) {
+export function activeHidden(state, now = gameNow(state)) {
   const hidden = normalizeMining(state).hidden;
   if (!hidden) return null;
   if (hidden.until <= now) {
@@ -350,7 +350,7 @@ export function activeHidden(state, now = Date.now()) {
 }
 
 // Odhalí Skrytou žílu: nejlepší běžné naleziště, které hráč zvládne (úroveň a krumpáč).
-export function revealHiddenVein(state, region = 'Greenvale', now = Date.now()) {
+export function revealHiddenVein(state, region = 'Greenvale', now = gameNow(state)) {
   const level = miningLevel(state);
   const tier = bestPickaxe(state)?.tier ?? 1;
   const best = DEPOSITS.filter((d) => d.minLevel <= level && d.tier <= tier).sort((a, b) => b.minLevel - a.minLevel)[0] ?? DEPOSITS[0];
@@ -359,7 +359,7 @@ export function revealHiddenVein(state, region = 'Greenvale', now = Date.now()) 
 }
 
 // Použití Starodávné důlní mapy z inventáře.
-export function useMiningMap(state, now = Date.now()) {
+export function useMiningMap(state, now = gameNow(state)) {
   normalizeMining(state);
   if (activeHidden(state, now)) return { ok: false, message: 'Jednu Skrytou žílu už máš odhalenou – nejdřív ji vytěž.' };
   const hidden = revealHiddenVein(state, state.region || 'Greenvale', now);

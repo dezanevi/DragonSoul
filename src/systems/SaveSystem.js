@@ -18,7 +18,7 @@ import {
 import { INVENTORY_SIZE, normalizeInventory } from './InventorySystem.js';
 import { getItem } from '../data/items.js';
 import { normalizeFishing } from './FishingSystem.js';
-import { normalizeTime } from './TimeSystem.js';
+import { normalizeTime, migrateGatherClock } from './TimeSystem.js';
 import { normalizeCooking } from './CookingSystem.js';
 import { normalizeAlchemy } from './AlchemySystem.js';
 import { normalizeMining } from './MiningSystem.js';
@@ -194,6 +194,7 @@ talentProgress: createInitialTalentProgress(1),
       }
       normalizeFishing(data);
       normalizeTime(data);
+      migrateGatherClock(data);
       normalizeCooking(data);
       normalizeAlchemy(data);
       normalizeMining(data);

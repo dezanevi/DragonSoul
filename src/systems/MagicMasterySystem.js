@@ -12,9 +12,12 @@ function experienceNeededForNextLevel(currentLevel) {
 
 // Kouzla školy do dané úrovně. Poslední kouzla Světla a Temné magie (final) se neučí úrovní –
 // hrdina dostane jen jedno z nich podle volby na úrovni 70 (grantFinalSpell).
+// Živly (Vzduch, Voda, Země, Oheň) dostanou samy jen kouzlo úrovně 1 (od učitele při odemčení
+// školy). Kouzla od úrovně 2 se hrdina musí naučit u učitele školy za zlato (learnSpell).
 function unlockSpellsForMastery(save, school, level) {
   save.spellbook ??= [];
   const unlockedSpellIds = [];
+  const autoLevel = EVENT_SCHOOLS.includes(school) ? level : Math.min(level, 1);
 
   for (const spell of spellRows) {
     const requiredLevel = Number(spell.requiredMastery) || 0;
@@ -22,7 +25,7 @@ function unlockSpellsForMastery(save, school, level) {
 
     if (
       spell.school === school &&
-      requiredLevel <= level &&
+      requiredLevel <= autoLevel &&
       !save.spellbook.includes(spell.id)
     ) {
       save.spellbook.push(spell.id);
@@ -145,7 +148,41 @@ export function syncSpellbook(save) {
   return save;
 }
 
-const NO_GAIN = { gained: 0, levelsGained: 0, level: 0, experience: 0, experienceToNext: 0, unlockedSpellIds: [] };
+const NO_GAIN = { gained: 0, levelsGained: 0, level: 0, experience: 0, experienceToNext: 0, unlockedSpellIds: [], learnableSpellIds: [] };
+
+// ------------------------------------------------------------ výuka kouzel živlů
+// Po dosažení úrovně školy se nové kouzlo hrdina naučí u učitele školy (InteriorScene).
+export const SPELL_LESSON_PRICE = { 2: 50, 3: 120, 4: 250, 5: 450, 6: 700 };
+export const spellLessonPrice = (spell) => SPELL_LESSON_PRICE[Number(spell?.requiredMastery) || 0] ?? 0;
+// Kdo učí kterou školu (Vzduch Mág; po jeho smrti jeho spisy v Hvězdárně).
+export function schoolTeacher(save, school) {
+  if (school === 'air') return save?.flags?.mageKilled ? 'Mágovy spisy v Hvězdárně (Greenvale)' : 'Mág v Hvězdárně (Greenvale)';
+  return { water: 'Rybář Ota (Verdant Forest)', earth: 'Poustevník Radomír (Stonehelm)', fire: 'Starý Kasim (Sandwraith)' }[school] ?? null;
+}
+
+// Kouzla školy (od úrovně 2), na která už hrdina má úroveň, ale ještě je neumí (jen živly).
+// Kouzlo úrovně 1 dává učitel při odemčení školy.
+export function learnableSpells(save, school) {
+  if (!save || EVENT_SCHOOLS.includes(school) || !isMagicSchoolUnlocked(save, school)) return [];
+  const level = Number(save.magicMastery?.[school]?.level) || 0;
+  const known = new Set(save.spellbook ?? []);
+  return spellRows
+    .filter((s) => s.school === school && !s.final && !known.has(s.id) && (Number(s.requiredMastery) || 0) >= 2 && (Number(s.requiredMastery) || 0) <= level)
+    .sort((a, b) => a.requiredMastery - b.requiredMastery);
+}
+
+// Zaplatí a naučí kouzlo. { ok, spell, price } nebo { ok: false, reason }.
+export function learnSpell(save, spellId) {
+  const spell = spellRows.find((s) => s.id === spellId);
+  if (!spell || !learnableSpells(save, spell.school).some((s) => s.id === spellId)) return { ok: false, reason: 'Toto kouzlo se teď naučit nemůžeš.' };
+  const price = spellLessonPrice(spell);
+  const gold = Math.max(0, Math.floor(Number(save.gold) || 0));
+  if (gold < price) return { ok: false, reason: 'Nemáš dost zlata.', price };
+  save.gold = gold - price;
+  save.spellbook ??= [];
+  save.spellbook.push(spell.id);
+  return { ok: true, spell, price };
+}
 
 export function gainMagicExperience(save, school, amount = 5) {
   // Zamčená škola ani Světlo / Temná magie zkušenosti nezískávají.
@@ -178,7 +215,8 @@ export function gainMagicExperience(save, school, amount = 5) {
       level: mastery.level,
       experience: mastery.exp,
       experienceToNext: 0,
-      unlockedSpellIds: []
+      unlockedSpellIds: [],
+      learnableSpellIds: []
     };
   }
 
@@ -206,6 +244,10 @@ export function gainMagicExperience(save, school, amount = 5) {
     school,
     mastery.level
   );
+  // Nová úroveň školy: kouzla, která se teď dají naučit u učitele.
+  const learnableSpellIds = levelsGained > 0
+    ? learnableSpells(save, school).filter((s) => (Number(s.requiredMastery) || 0) > mastery.level - levelsGained).map((s) => s.id)
+    : [];
 
   const experienceToNext =
     mastery.level >= MAX_MASTERY_LEVEL
@@ -218,6 +260,7 @@ export function gainMagicExperience(save, school, amount = 5) {
     level: mastery.level,
     experience: mastery.exp,
     experienceToNext,
-    unlockedSpellIds
+    unlockedSpellIds,
+    learnableSpellIds
   };
 }

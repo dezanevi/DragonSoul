@@ -50,7 +50,7 @@ import { markQuestObjective, QUESTS, QUEST_STATUS, getQuestStatus, syncLightDark
 import { cardText, cardButton, nineImage } from '../ui/fantasyCard.js';
 import { askName } from '../ui/nameInput.js';
 import { estimateBattle, runSimulation, applySimulationResult, SIMULATION_HANDICAP, SIMULATION_REWARD, averageDamage, xpDifficultyMultiplier, XP_DIFFICULTY_MIN, XP_DIFFICULTY_MAX } from '../systems/BattleSimulationSystem.js';
-import { gainMagicExperience, unlockMagicSchool, isMagicSchoolUnlocked } from '../systems/MagicMasterySystem.js';
+import { gainMagicExperience, unlockMagicSchool, isMagicSchoolUnlocked, schoolTeacher } from '../systems/MagicMasterySystem.js';
 import {
   rewardBondForVictory,
   changeMonsterBond,
@@ -2796,7 +2796,7 @@ export default class BattleScene extends Phaser.Scene {
 
   spellCost(spell) {
     this.state.mp -= this.spellManaCost(spell);
-    // Počítadlo seslaných kouzel (úkol Píseň živlů).
+    // Počítadlo seslaných kouzel (statistika).
     this.state.flags ??= {};
     this.state.flags.spellsCast = (Number(this.state.flags.spellsCast) || 0) + 1;
     // Pevná koncentrace / Široké znalosti zvyšují zkušenosti školy.
@@ -2811,6 +2811,11 @@ export default class BattleScene extends Phaser.Scene {
     if (mastery.unlockedSpellIds.length > 0) {
       const names = spellRows.filter((entry) => mastery.unlockedSpellIds.includes(entry.id)).map((entry) => entry.name);
       note += tr(" Odemčeno: {v}.", { v: tr(names.join(', ')) });
+    }
+    // Nová úroveň živlu: kouzlo se hrdina naučí u učitele školy (za zlato).
+    if (mastery.learnableSpellIds?.length > 0) {
+      const names = spellRows.filter((entry) => mastery.learnableSpellIds.includes(entry.id)).map((entry) => tr(entry.name));
+      note += tr(" Nové kouzlo k naučení: {spells} – nauč se ho u: {teacher}.", { spells: names.join(', '), teacher: tr(schoolTeacher(this.state, spell.school)) });
     }
     return note;
   }
@@ -3475,6 +3480,8 @@ export default class BattleScene extends Phaser.Scene {
       }
       // Komiksová cutscéna po návratu do světa (WorldScene.playPendingComic).
       if (this.storyCave.comic) this.state.pendingComic = this.storyCave.comic;
+      // Příběhové rozhodnutí po komiksu (WorldScene – ui/storyChoice.js), jen jednou za hru.
+      if (this.storyCave.choice && !this.state.flags?.[`choice_${this.storyCave.choice}`]) this.state.pendingChoice = this.storyCave.choice;
       // Další příběhové předměty (Lovecké známky zmizelých lovců) – jen jednou za hru.
       for (const extra of this.storyCave.extraItems ?? []) {
         this.state.flags ??= {};

@@ -10,7 +10,7 @@ import { getItem } from '../data/items.js';
 import { ENCHANT_STATS, ENCHANT_TIERS } from '../data/enchanting.js';
 import { hasEnchanting, enchantingRank, enchantTargets, canEnchant, applyEnchant, SLOT_LIMIT_REASON } from '../systems/EnchantSystem.js';
 import { getItemCount } from '../systems/InventorySystem.js';
-import { MAX_MASTERY_LEVEL, EVENT_SCHOOLS } from '../systems/MagicMasterySystem.js';
+import { MAX_MASTERY_LEVEL, EVENT_SCHOOLS, schoolTeacher, spellLessonPrice } from '../systems/MagicMasterySystem.js';
 import { changeMonsterBond } from '../systems/MonsterBondSystem.js';
 import { askName } from '../ui/nameInput.js';
 import { TILE_SIZE } from '../data/tiles.js';
@@ -151,7 +151,10 @@ export default class SpellbookScene extends Phaser.Scene {
     const need = Number(spell.requiredMastery) || 0;
     const known = this.state.spellbook.includes(spell.id);
     const ready = m.unlocked && known && m.level >= need;
-    const state = ready ? 'umíš' : spell.final ? tr('úroveň 70') : !m.unlocked ? 'zamčená škola' : tr("od úrovně {need}", { need: tr(need) });
+    // Úroveň školy už stačí, ale kouzlo se musí naučit u učitele školy (za zlato).
+    const teacher = m.unlocked && !known && !spell.final && need >= 2 && m.level >= need ? schoolTeacher(this.state, spell.school) : null;
+    const state = ready ? 'umíš' : spell.final ? tr('úroveň 70') : !m.unlocked ? 'zamčená škola'
+      : teacher ? tr('k naučení · {price} zl.', { price: spellLessonPrice(spell) }) : tr("od úrovně {need}", { need: tr(need) });
 
     const g = this.add.graphics();
     g.fillStyle(ready ? 0x13233a : 0x0c141e, 0.9).fillRoundedRect(x, y, w, 66, 10);
@@ -162,8 +165,9 @@ export default class SpellbookScene extends Phaser.Scene {
     const right = heal ? 330 : 170;
     this.text(x + 16, y + 6, `${need}. ${tr(spell.name)}`, { size: 21, bold: true, color: ready ? '#f3e4bd' : '#a7b1bb', maxWidth: 300 });
     this.text(x + 330, y + 9, this.describe(spell), { size: 18, color: ready ? '#dbe6f3' : '#a7b1bb', maxWidth: w - 330 - right });
-    this.text(x + 16, y + 36, spell.description, { size: 17, color: ready ? '#c6d4e3' : '#8f99a3', maxWidth: w - right - 30 });
-    this.text(x + w - 16, y + 22, state, { size: 19, bold: true, color: ready ? '#7fd67a' : '#c9b98f', originX: 1 });
+    if (teacher) this.text(x + 16, y + 36, tr('Nauč se ho u: {teacher}', { teacher: tr(teacher) }), { size: 17, bold: true, color: '#ffd76a', maxWidth: w - right - 30 });
+    else this.text(x + 16, y + 36, spell.description, { size: 17, color: ready ? '#c6d4e3' : '#8f99a3', maxWidth: w - right - 30 });
+    this.text(x + w - 16, y + 22, state, { size: 19, bold: true, color: ready ? '#7fd67a' : teacher ? '#ffd76a' : '#c9b98f', originX: 1 });
     if (heal) {
       const cost = getSpellManaCost(this.state, spell);
       const b = cardButton(this, null, x + w - 300, y + 6, 190, 54, tr('Seslat ({mp} MP)', { mp: cost }), () => this.castOutside(spell), { size: 20, disabled: (this.state.mp ?? 0) < cost });

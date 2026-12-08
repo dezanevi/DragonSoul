@@ -23,7 +23,7 @@ export function cardText(scene, x, y, value, options = {}) {
     .text(x, y, tr(value), {
       fontFamily: CARD_FONT,
       fontSize: `${options.size ?? 20}px`,
-      fontStyle: options.bold ? 'bold' : 'normal',
+      fontStyle: [options.bold ? 'bold' : '', options.italic ? 'italic' : ''].join(' ').trim() || 'normal',
       color: options.color ?? '#f3e4bd',
       stroke: options.stroke ?? '#0a0603',
       strokeThickness: options.strokeThickness ?? 3,

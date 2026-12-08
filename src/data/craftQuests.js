@@ -379,7 +379,7 @@ export const CRAFT_QUESTS = {
           { item: 'copper_ore', qty: 2, text: 'Vytěž 2× Měděnou rudu (lom, Měděná žíla, E)', target: quarry('N01', 'Lom – Měděná žíla') },
           { item: 'coal', qty: 1, text: 'Vytěž 1× Uhlí (lom, Uhelná sloj, E)', target: quarry('N33', 'Lom – Uhelná sloj') }
         ] },
-      { key: 'sold:sm_copper_ingot', need: 1, text: 'Prodej 1× Měděný ingot Obchodníkovi s látkami (Tržiště – zboží → Obchod → filtr Materiály)', target: { ...WARES, interaction: true },
+      { key: 'sold:sm_copper_ingot', need: 1, text: 'Prodej 1× Měděný ingot Obchodníkovi se zbožím (Tržiště – zboží → Obchod → filtr Materiály)', target: { ...WARES, interaction: true },
         shop: 'marketWares', sellItem: 'sm_copper_ingot' }
     ],
     giverTarget: MINER,
@@ -404,7 +404,7 @@ export const CRAFT_QUESTS = {
     goals: [{ key: 'craft:smithing:A01', need: 1, text: 'Vykovej Měděnou dýku u výhně (Kovárna)', target: MINER, craftItem: 'smith_A01',
       needs: [
         { item: 'sm_copper_ingot', qty: 2, text: 'Vykovej 2× Měděný ingot u výhně (každý 2× Měděná ruda + Uhlí)', target: MINER },
-        { item: 'leather_strap', qty: 1, text: 'Vyrob Kožený řemínek (Kůže od Obchodníka s látkami, Koželužský stůl v Řemeslné dílně)', target: WORKSHOP }
+        { item: 'leather_strap', qty: 1, text: 'Vyrob Kožený řemínek (Kůže od Obchodníka se zbožím, Koželužský stůl v Řemeslné dílně)', target: WORKSHOP }
       ] }],
     giverTarget: MINER,
     flags: flags('smithWeapon'),
@@ -455,7 +455,7 @@ export const CRAFT_QUESTS = {
           { item: 'sm_copper_wire', qty: 1, text: 'Vyrob Měděný drát u výhně v Kovárně (z Měděného ingotu)', target: MINER },
           { item: 'quartz', qty: 1, text: 'Vytěž Křemen (lom, Křemenná žíla, Těžba 3)', target: quarry('N34', 'Lom – Křemenná žíla') }
         ] },
-      { key: 'sell:jewel', need: 1, text: 'Prodej prsten nebo amulet Obchodníkovi s látkami (Tržiště – zboží → Obchod → filtr Vybavení)', target: { ...WARES, interaction: true },
+      { key: 'sell:jewel', need: 1, text: 'Prodej prsten nebo amulet Obchodníkovi se zbožím (Tržiště – zboží → Obchod → filtr Vybavení)', target: { ...WARES, interaction: true },
         shop: 'marketWares', sellItem: 'jewel' }
     ],
     giverTarget: WORKSHOP,
@@ -471,7 +471,7 @@ export const CRAFT_QUESTS = {
     title: 'Výroba III – Krystal duše',
     brief: 'Vyrob Basic Soul Crystal na Soul Crystal Workbench v Hvězdárně.',
     giver: 'Řemeslnice',
-    description: 'Soul Crystal je Křišťálový střep (lom, Krystalová puklina, nebo kořist) a Vlákno (Obchodník s látkami). Vyrábí se u Mága v Hvězdárně.',
+    description: 'Soul Crystal je Křišťálový střep (lom, Krystalová puklina, nebo kořist) a Vlákno (Obchodník se zbožím). Vyrábí se u Mága v Hvězdárně.',
     returnTo: 'Vrať se za Řemeslnicí do Řemeslné dílny.',
     reward: '35 zlata a 400 XP Řemeslnictví.',
     requires: ['greenvale_craft_jewel'],
@@ -482,25 +482,25 @@ export const CRAFT_QUESTS = {
     goals: [{ key: 'craft:crafting:E01', need: 1, text: 'Vyrob Basic Soul Crystal na Soul Crystal Workbench v Hvězdárně', target: B('greenvale_observatory', 'Hvězdárna'), craftItem: 'basic_crystal', craftedOnly: true,
       needs: [
         { item: 'mat_kristalovy_strep', qty: 1, text: 'Získej Křišťálový střep (lom – Krystalová puklina, Těžba 10, nebo kořist z monster)', target: quarry('N27', 'Lom – Krystalová puklina') },
-        { item: 'fiber', qty: 1, kind: 'buy', text: 'Kup Vlákno u Obchodníka s látkami (Tržiště – zboží)', target: { ...WARES, interaction: true } }
+        { item: 'fiber', qty: 1, kind: 'buy', text: 'Kup Vlákno u Obchodníka se zbožím (Tržiště – zboží)', target: { ...WARES, interaction: true } }
       ] }],
     giverTarget: WORKSHOP,
     flags: flags('craftCrystal'),
     dialog: {
       offer: ['Krotitel, který si umí vyrobit vlastní Soul Crystal, nikdy nezůstane bez společníka. Křišťálový střep a vlákno – a Mágův pracovní stůl v Hvězdárně.'],
-      active: ['Křišťálový střep, vlákno od Obchodníka s látkami, stůl u Mága v Hvězdárně.'],
+      active: ['Křišťálový střep, vlákno od Obchodníka se zbožím, stůl u Mága v Hvězdárně.'],
       ready: ['Vlastní krystal duše! Teď jsi opravdový řemeslník.'],
       done: ['Kůže, šperky, krystaly – dílna je ti kdykoli k dispozici.']
     }
   }),
 
-  // ------------------------------------------------------------------ Do zbroje (Obchodník s látkami)
+  // ------------------------------------------------------------------ Do zbroje (Obchodník se zbožím)
   greenvale_gear: quest('greenvale_gear', {
     title: 'Do zbroje',
     brief: 'Kup nebo vyrob kus výbavy a nasaď ho (inventář, Vybavit).',
-    giver: 'Obchodník s látkami',
+    giver: 'Obchodník se zbožím',
     description: 'Výbava (zbraň, zbroj, prsten, amulet) přidá hrdinovi statistiky. Vyrobíš ji v kovárně a dílně, nasadíš v inventáři nebo na kartě Hrdina.',
-    returnTo: 'Vrať se za Obchodníkem s látkami (Tržiště – zboží).',
+    returnTo: 'Vrať se za Obchodníkem se zbožím (Tržiště – zboží).',
     reward: '15 zlata.',
     requires: ['greenvale_leather_strap', 'greenvale_craft_hide'],
     rewardGold: 15,

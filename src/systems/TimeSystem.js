@@ -39,6 +39,31 @@ export function advanceMinutes(state, minutes) {
   t.minute = m;
 }
 
+// Herní hodiny v ms (1 herní minuta = REAL_MS_PER_GAME_MINUTE) od začátku hry. Běží jen při hraní
+// a spánek je posune – podle nich se obnovují suroviny (naleziště rud a bylin, rybářská místa).
+export function gameNow(state) {
+  const t = normalizeTime(state);
+  return ((t.day - 1) * MINUTES_PER_DAY + t.minute) * REAL_MS_PER_GAME_MINUTE;
+}
+
+// Starší uložené hry měly časy obnovy surovin ve skutečném čase (Date.now). Jednou je převede
+// na herní hodiny: zbývající doba zůstane stejná. Časy poznáme podle velikosti (> 1e11).
+export function migrateGatherClock(state) {
+  const t = normalizeTime(state);
+  if (t.gatherClock) return;
+  const real = Date.now();
+  const game = gameNow(state);
+  const walk = (obj) => {
+    if (!obj || typeof obj !== 'object') return;
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'number' && v > 1e11) obj[k] = Math.round(game + (v - real));
+      else if (v && typeof v === 'object') walk(v);
+    }
+  };
+  walk(state.mining); walk(state.herbalism); walk(state.fishing);
+  t.gatherClock = 1;
+}
+
 // Přeskočí na nejbližší úsvit (05:00) – přenocování.
 export function sleepUntilDawn(state) {
   const t = normalizeTime(state);
